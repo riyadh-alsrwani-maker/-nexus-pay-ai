@@ -184,3 +184,42 @@ ON audit_logs(user_id);
 -- ==================================================
 -- END OF NEXUS DATABASE SCHEMA
 -- ==================================================
+-- ==================================================
+-- 10. SECURE OWNER SESSIONS
+-- ==================================================
+
+CREATE TABLE IF NOT EXISTS owner_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    user_id INTEGER NOT NULL,
+
+    token_hash TEXT NOT NULL UNIQUE,
+
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    expires_at TEXT NOT NULL,
+
+    last_seen_at TEXT,
+
+    revoked_at TEXT,
+
+    FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE RESTRICT
+);
+
+-- Session lookup
+CREATE INDEX IF NOT EXISTS idx_owner_sessions_user
+ON owner_sessions(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_owner_sessions_expiry
+ON owner_sessions(expires_at);
+
+-- Prevent multiple owner accounts
+CREATE UNIQUE INDEX IF NOT EXISTS idx_single_owner
+ON users(role)
+WHERE role = 'owner';
+
+-- ==================================================
+-- END OF OWNER SECURITY SCHEMA
+-- ==================================================
