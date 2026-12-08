@@ -2,7 +2,7 @@
   "name": "nexus-pay-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "NEXUS PAY AI Financial Intelligence Backend",
+  "description": "NEXUS PAY AI - Central Financial Intelligence Backend",
   "main": "server.js",
   "engines": {
     "node": ">=22.0.0"
@@ -12,6 +12,7 @@
     "dev": "node --watch server.js"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
