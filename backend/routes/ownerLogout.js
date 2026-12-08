@@ -1,36 +1,40 @@
 "use strict";
 
 const express = require("express");
-const crypto = require("crypto");
 
 const db = require("../database/db");
 const ownerAuth = require("../security/ownerAuth");
 
 const router = express.Router();
 
-function hashToken(token) {
-    return crypto
-        .createHash("sha256")
-        .update(token)
-        .digest("hex");
-}
-
 // Secure owner logout
 router.post("/", ownerAuth, (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+
     try {
-        const authorization = req.get("Authorization");
-        const token = authorization.slice(7).trim();
-        const tokenHash = hashToken(token);
+        if (
+            !req.owner ||
+            !req.owner.id ||
+            !req.owner.sessionId
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized"
+            });
+        }
+
+        const now = new Date().toISOString();
 
         const result = db.prepare(`
             UPDATE owner_sessions
             SET revoked_at = ?
-            WHERE token_hash = ?
+            WHERE id = ?
               AND user_id = ?
+              AND session_type = 'owner_full'
               AND revoked_at IS NULL
         `).run(
-            new Date().toISOString(),
-            tokenHash,
+            now,
+            req.owner.sessionId,
             req.owner.id
         );
 
@@ -40,8 +44,6 @@ router.post("/", ownerAuth, (req, res) => {
                 message: "Session could not be revoked"
             });
         }
-
-        res.setHeader("Cache-Control", "no-store");
 
         return res.status(200).json({
             success: true,
