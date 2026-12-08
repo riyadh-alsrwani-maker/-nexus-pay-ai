@@ -1,1 +1,54 @@
+name: NEXUS PAY AI - Backend Checks
 
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-test:
+    name: Backend and Database Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+
+      - name: Test Database Initialization
+        working-directory: backend
+        run: |
+          node -e "
+          const db = require('./database/db');
+
+          const tables = db.prepare(
+            \"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'\"
+          ).all();
+
+          console.log('Database tables:', tables.map(t => t.name));
+
+          if (tables.length < 8) {
+            console.error('Database test failed');
+            db.close();
+            process.exit(1);
+          }
+
+          console.log('NEXUS DATABASE TEST PASSED');
+
+          db.close();
+          "
