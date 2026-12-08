@@ -4,7 +4,7 @@ const express = require("express");
 const crypto = require("crypto");
 
 const db = require("../database/db");
-const ownerAuth = require("../security/ownerAuth");
+const ownerMfaSetupAuth = require("../security/ownerMfaSetupAuth");
 
 const {
     createMfaSetup,
