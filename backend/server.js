@@ -79,7 +79,9 @@ app.get("/api/ready", (_req, res) => {
 app.use("/owner", express.static(require("node:path").join(__dirname, "public", "owner")));
 
 // Owner routes are mounted only after the security middleware and request limits.
-app.use("/api/owner", require("./routes/ownerSetup"));
+const ownerSetup = require("./routes/ownerSetup");
+app.use("/owner", ownerSetup);
+app.use("/api/owner", ownerSetup);
 app.use("/api/owner", require("./routes/ownerLogin"));
 app.use("/api/owner/mfa", require("./routes/ownerMfa"));
 app.use("/api/owner/dashboard", require("./routes/ownerDashboard"));

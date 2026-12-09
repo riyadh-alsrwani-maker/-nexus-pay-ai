@@ -29,12 +29,39 @@ function verifySetupToken(provided, expected) {
     return crypto.timingSafeEqual(a, b);
 }
 
+const registrationMessages = {
+    "Owner setup is not configured": "التسجيل الأول غير مهيأ.",
+    "Access denied": "رمز التسجيل المحلي غير صحيح.",
+    "Owner account already exists": "حساب المالك موجود بالفعل. سجّل الدخول.",
+    "Invalid owner username": "اسم حساب المالك غير صالح.",
+    "Invalid email address": "أدخل بريدًا إلكترونيًا صالحًا.",
+    "Password must be 12-128 characters": "اختر كلمة مرور من 12 إلى 128 حرفًا.",
+    "Initial owner account created": "تم إنشاء حساب المالك. سجّل الدخول لتفعيل المصادقة.",
+    "Account already exists": "هذا الحساب موجود بالفعل. سجّل الدخول.",
+    "Owner initialization failed": "تعذر إنشاء حساب المالك. حاول مجددًا."
+};
+
 // Create the first owner account
 router.post("/setup", ipLimit, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const form = req.baseUrl === "/owner";
+    function reply(status, result) {
+        if (!form) return res.status(status).json(result);
+        return res.status(status).type("html").send(`<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل المالك | NEXUS PAY AI</title>
+<link rel="stylesheet" href="/owner/portal.css"></head>
+<body><main><h1>تسجيل المالك</h1>
+<p role="status">${registrationMessages[result.message]}</p>
+<a href="/owner/">العودة إلى بوابة المالك</a>
+</main></body></html>`);
+    }
     try {
         const expectedToken = process.env.OWNER_SETUP_TOKEN;
-        const providedToken = req.get("x-owner-setup-token");
+        const providedToken = form && req.is("application/x-www-form-urlencoded")
+            ? req.body?.setupToken
+            : req.get("x-owner-setup-token");
 
         // Security configuration check
         if (
@@ -42,7 +69,7 @@ router.post("/setup", ipLimit, async (req, res) => {
             expectedToken.length < 32 ||
             expectedToken === "REPLACE_WITH_A_SECURE_RANDOM_SECRET"
         ) {
-            return res.status(503).json({
+            return reply(503, {
                 success: false,
                 message: "Owner setup is not configured"
             });
@@ -50,7 +77,7 @@ router.post("/setup", ipLimit, async (req, res) => {
 
         // Verify setup authorization
         if (!verifySetupToken(providedToken, expectedToken)) {
-            return res.status(403).json({
+            return reply(403, {
                 success: false,
                 message: "Access denied"
             });
@@ -62,14 +89,14 @@ router.post("/setup", ipLimit, async (req, res) => {
         ).get();
 
         if (existingOwner) {
-            return res.status(409).json({
+            return reply(409, {
                 success: false,
                 message: "Owner account already exists"
             });
         }
 
         if (req.body?.username !== undefined && req.body.username !== username) {
-            return res.status(400).json({ success: false, message: "Invalid owner username" });
+            return reply(400, { success: false, message: "Invalid owner username" });
         }
 
         const email = String((req.body || {}).email || "")
@@ -83,7 +110,7 @@ router.post("/setup", ipLimit, async (req, res) => {
             email.length > 254 ||
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
         ) {
-            return res.status(400).json({
+            return reply(400, {
                 success: false,
                 message: "Invalid email address"
             });
@@ -95,7 +122,7 @@ router.post("/setup", ipLimit, async (req, res) => {
             password.length < 12 ||
             password.length > 128
         ) {
-            return res.status(400).json({
+            return reply(400, {
                 success: false,
                 message: "Password must be 12-128 characters"
             });
@@ -132,7 +159,7 @@ router.post("/setup", ipLimit, async (req, res) => {
 
         const ownerId = createOwner.immediate();
 
-        return res.status(201).json({
+        return reply(201, {
             success: true,
             message: "Initial owner account created",
             ownerId,
@@ -143,14 +170,14 @@ router.post("/setup", ipLimit, async (req, res) => {
     } catch (error) {
 
         if (error.message === "OWNER_ALREADY_EXISTS") {
-            return res.status(409).json({
+            return reply(409, {
                 success: false,
                 message: "Owner account already exists"
             });
         }
 
         if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
-            return res.status(409).json({
+            return reply(409, {
                 success: false,
                 message: "Account already exists"
             });
@@ -158,7 +185,7 @@ router.post("/setup", ipLimit, async (req, res) => {
 
         console.error("Owner initialization failed");
 
-        return res.status(500).json({
+        return reply(500, {
             success: false,
             message: "Owner initialization failed"
         });

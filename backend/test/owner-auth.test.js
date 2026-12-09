@@ -65,18 +65,37 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
         }
     });
 
-    await t.test("bootstrap rejects bad setup token and creates one owner", async () => {
+    await t.test("native registration form reports errors without echoing credentials", async () => {
+        const result = await fetch(origin + "/owner/setup", {
+            method: "POST",
+            body: new URLSearchParams({ email, password, setupToken: "invalid-fixture-code" })
+        });
+        assert.equal(result.status, 403);
+        assert.equal(result.headers.get("cache-control"), "no-store");
+        const html = await result.text();
+        assert.match(html, /<p role="status">/);
+        assert.ok(!html.includes(password) && !html.includes("invalid-fixture-code"));
+    });
+
+    await t.test("bootstrap rejects bad setup token and accepts exactly one API or form submission", async () => {
         let r = await call("/api/owner/setup", { body: credentials, setupToken: "x".repeat(64) });
         assert.equal(r.status, 403);
-        const attempts = await Promise.all([1, 2].map(() =>
-            call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN })));
+        const attempts = await Promise.all([
+            call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN }),
+            fetch(origin + "/owner/setup", { method: "POST", body: new URLSearchParams({
+                ...credentials, setupToken: process.env.OWNER_SETUP_TOKEN
+            }) })
+        ]);
         assert.deepEqual(attempts.map(attempt => attempt.status).sort(), [201, 409]);
-        r = attempts.find(attempt => attempt.status === 201);
-        ownerId = r.body.ownerId;
-        assert.equal(r.body.username, username);
+        if (attempts[1].status === 201) {
+            assert.match(await attempts[1].text(), /<a href="\/owner\/">/);
+        } else {
+            assert.equal(attempts[0].body.username, username);
+            assert.deepEqual(attempts[0].body.roles, ["SUPER_ADMIN", "PROJECT_OWNER"]);
+        }
+        ownerId = db.prepare("SELECT id FROM users WHERE role = 'owner'").get().id;
         assert.deepEqual(db.prepare("SELECT user_id, details FROM audit_logs WHERE action = ? AND resource_type = ?")
             .all("owner_registered", "owner_auth"), [{ user_id: ownerId, details: null }]);
-        assert.deepEqual(r.body.roles, ["SUPER_ADMIN", "PROJECT_OWNER"]);
         r = await call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN });
         assert.equal(r.status, 409);
     });

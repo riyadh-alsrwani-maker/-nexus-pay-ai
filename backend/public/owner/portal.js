@@ -4,11 +4,10 @@ const element = id => document.getElementById(id);
 let token;
 let expiration;
 
-async function request(path, { body, setupToken, accept = "application/json" } = {}) {
+async function request(path, { body, accept = "application/json" } = {}) {
     const headers = { Accept: accept };
     const requestToken = token;
     if (requestToken) headers.Authorization = "Bearer " + requestToken;
-    if (setupToken) headers["X-Owner-Setup-Token"] = setupToken;
     if (body) headers["Content-Type"] = "application/json";
     const response = await fetch("/api/owner/" + path, {
         headers, cache: "no-store", method: body ? "POST" : "GET",
@@ -72,23 +71,6 @@ function action(id, eventName, handler, messageId = "message") {
         }
     });
 }
-
-const setupMessages = {
-    email: "أدخل بريدًا إلكترونيًا صالحًا.",
-    password: "اختر كلمة مرور من 12 إلى 128 حرفًا.",
-    setupToken: "الصق رمز التسجيل المحلي."
-};
-element("setup").addEventListener("invalid", event => {
-    element("setup-message").textContent = setupMessages[event.target.name] || "أكمل جميع الحقول.";
-}, true);
-
-action("setup", "submit", async form => {
-    const { setupToken, ...body } = Object.fromEntries(new FormData(form));
-    await request("setup", { setupToken, body });
-    form.reset();
-    element("enrollment").open = false;
-    element("message").textContent = "تم إنشاء الحساب. سجّل الدخول لتفعيل المصادقة.";
-}, "setup-message");
 
 action("login", "submit", async form => {
     const session = await request("login", { body: Object.fromEntries(new FormData(form)) });

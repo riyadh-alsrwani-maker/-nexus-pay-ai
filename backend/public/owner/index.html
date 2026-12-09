@@ -22,8 +22,7 @@
 </form>
 <details id="enrollment">
 <summary>تسجيل المالك لأول مرة</summary>
-<form id="setup" method="post">
-<p id="setup-message" role="alert"></p>
+<form id="setup" action="/owner/setup" method="post" novalidate>
 <label>البريد الإلكتروني <input name="email" type="email" required autocomplete="email" dir="ltr"></label>
 <label>كلمة مرور جديدة (12 حرفًا على الأقل) <input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
 <label>رمز التسجيل المحلي <input name="setupToken" type="password" required autocomplete="off" dir="ltr"></label>
