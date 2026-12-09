@@ -125,10 +125,12 @@ router.post("/setup", ipLimit, async (req, res) => {
                 VALUES (?, ?, 'owner', 'active')
             `).run(email, passwordHash);
 
+            db.prepare("INSERT INTO audit_logs(user_id, action, resource_type) VALUES (?, ?, ?)")
+                .run(result.lastInsertRowid, "owner_registered", "owner_auth");
             return result.lastInsertRowid;
         });
 
-        const ownerId = createOwner();
+        const ownerId = createOwner.immediate();
 
         return res.status(201).json({
             success: true,

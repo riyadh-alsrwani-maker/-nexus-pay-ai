@@ -68,9 +68,14 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
     await t.test("bootstrap rejects bad setup token and creates one owner", async () => {
         let r = await call("/api/owner/setup", { body: credentials, setupToken: "x".repeat(64) });
         assert.equal(r.status, 403);
-        r = await call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN });
-        assert.equal(r.status, 201); ownerId = r.body.ownerId;
+        const attempts = await Promise.all([1, 2].map(() =>
+            call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN })));
+        assert.deepEqual(attempts.map(attempt => attempt.status).sort(), [201, 409]);
+        r = attempts.find(attempt => attempt.status === 201);
+        ownerId = r.body.ownerId;
         assert.equal(r.body.username, username);
+        assert.deepEqual(db.prepare("SELECT user_id, details FROM audit_logs WHERE action = ? AND resource_type = ?")
+            .all("owner_registered", "owner_auth"), [{ user_id: ownerId, details: null }]);
         assert.deepEqual(r.body.roles, ["SUPER_ADMIN", "PROJECT_OWNER"]);
         r = await call("/api/owner/setup", { body: credentials, setupToken: process.env.OWNER_SETUP_TOKEN });
         assert.equal(r.status, 409);
