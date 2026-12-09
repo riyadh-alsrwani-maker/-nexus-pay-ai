@@ -15,6 +15,8 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
 
 app.disable("x-powered-by");
+// Enable only when a local reverse proxy replaces forwarded headers.
+if (process.env.NEXUS_TRUST_LOOPBACK_PROXY === "true") app.set("trust proxy", "loopback");
 
 app.use(helmet());
 
@@ -61,6 +63,19 @@ app.get("/api/health", (req, res) => {
     });
 });
 
+app.get("/api/ready", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+        if (process.env.NODE_ENV === "production" && !/^[a-f0-9]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY ?? "")) {
+            return res.status(503).json({ status: "unavailable" });
+        }
+        databaseReady.get();
+        return res.status(200).json({ status: "ready" });
+    } catch {
+        return res.status(503).json({ status: "unavailable" });
+    }
+});
+
 app.use("/owner", express.static(require("node:path").join(__dirname, "public", "owner")));
 
 // Owner routes are mounted only after the security middleware and request limits.
@@ -74,6 +89,7 @@ app.use("/api/owner/revenue", require("./routes/ownerRevenue"));
 const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
+const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM users WHERE id = 0");
 
 // معالجة المسارات غير الموجودة
 app.use((req, res) => {

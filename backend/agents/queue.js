@@ -125,6 +125,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             insert.run(id, ownerId, encode(input), now, now);
             return jobFromRow(get.get(ownerId, id));
         },
+        get(ownerId, id) {
+            requireOwner(ownerId);
+            return jobFromRow(get.get(ownerId, id)) || null;
+        },
         list(ownerId) {
             requireOwner(ownerId);
             recover.run({ ownerId, maxAttempts, now: clock() });

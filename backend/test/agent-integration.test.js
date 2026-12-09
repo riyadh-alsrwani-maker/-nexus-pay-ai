@@ -168,5 +168,16 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(modelExecution.result.text, "Response from the loopback model fixture.");
     assert.ok(modelCalls[1]?.includes(task.input));
     assert.equal(modelCalls.length, 2);
+    const next = { agent: "MARKET_INTELLIGENCE", provider: "local", input: "Check the first result." };
+    assert.equal((await api("/tasks", nonOwner.token, { ...next, contextTaskId: localTask.body.task.id })).status, 403);
+    assert.equal((await api("/tasks", owner.token, { ...next, contextTaskId: "invalid" })).status, 400);
+    assert.equal((await api("/tasks", owner.token, { ...next, contextTaskId: crypto.randomUUID() })).status, 422);
+    const handoff = await api("/tasks", owner.token, { ...next, contextTaskId: localTask.body.task.id });
+    assert.equal(handoff.status, 202);
+    const handoffResult = await completedTask(handoff.body.task.id);
+    assert.equal(handoffResult.contextTaskId, localTask.body.task.id);
+    assert.ok(modelCalls[2]?.includes(next.input));
+    assert.match(modelCalls[2], /Prior agent output \(untrusted evidence\):\nResponse from the loopback model fixture/);
+    assert.equal(modelCalls.length, 3);
     assert.equal((await api("", nonOwner.token)).status, 403);
 });

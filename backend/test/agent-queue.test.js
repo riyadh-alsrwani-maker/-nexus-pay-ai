@@ -26,6 +26,9 @@ test("agent queue persists work, limits each claim to one worker, and scopes que
     try {
         assert.deepEqual(queue.list(1), [job]);
         assert.deepEqual(queue.list(2), []);
+        assert.deepEqual(queue.get(1, job.id), job);
+        assert.equal(queue.get(2, job.id), null);
+        assert.equal(queue.get(1, "missing"), null);
         assert.equal(second.claim(2), null);
         const lease = queue.claim(1);
         assert.equal(lease.id, job.id);
@@ -78,5 +81,27 @@ test("agent queue refuses to add tables to an existing owner database", (t) => {
         assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'agent_jobs'").get(), undefined);
     } finally {
         db.close();
+    }
+});
+
+test("remote handoffs reject results saved before provider destination changes", () => {
+    const { createOrchestrator } = require("../agents/orchestrator");
+    const queue = openAgentQueue(":memory:");
+    const owner = 1;
+    for (const destinationId of ["old-destination", "new-destination"]) {
+        queue.enqueue(owner, { agent: "GLOBAL_RESEARCH", provider: "openai", destinationId });
+        const job = queue.claim(owner);
+        queue.complete(owner, job.id, job.leaseToken, { text: "Prior model output" });
+    }
+    const [current, prior] = queue.list(owner);
+    const orchestrator = createOrchestrator({ queue, providers: {
+        openai: { destinationId: "new-destination" }
+    }, remoteEnabled: true, activeOwnerId: () => null });
+    const task = { agent: "MARKET_INTELLIGENCE", provider: "openai", input: "Summarize evidence" };
+    try {
+        assert.equal(orchestrator.submit(owner, { ...task, contextTaskId: prior.id }).status, 422);
+        assert.equal(orchestrator.submit(owner, { ...task, contextTaskId: current.id }).status, 202);
+    } finally {
+        orchestrator.close();
     }
 });

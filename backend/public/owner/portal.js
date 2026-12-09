@@ -132,18 +132,20 @@ const agentStatusLabels = {
 const statusName = status => agentStatusLabels[status] || status || "غير معروف";
 let agentRegistry = [];
 let agentProviders = [];
+let agentTasks = [];
 let agentPoll;
 
 function clearAgentPanel() {
     clearTimeout(agentPoll);
     agentRegistry = [];
     agentProviders = [];
+    agentTasks = [];
     element("agents").hidden = true;
     element("agent-status").setAttribute("aria-expanded", "false");
     element("agent-task").reset();
     element("agent-probe").reset();
     for (const id of ["agent-worker", "agent-name", "agent-description", "agent-providers",
-        "task-provider", "probe-provider", "agent-tasks"]) element(id).replaceChildren();
+        "task-provider", "task-context", "probe-provider", "agent-tasks"]) element(id).replaceChildren();
     element("agent-empty").hidden = true;
 }
 
@@ -165,6 +167,20 @@ function setTaskProviders() {
     const providers = agentProviders.filter(provider => agent?.allowedProviders.includes(provider.name));
     fillSelect("task-provider", providers.map(provider => ({ value: provider.name, label: provider.name + " · " + statusName(provider.status) })));
     element("agent-task").querySelector("button").disabled = providers.length === 0;
+    setTaskContext();
+}
+
+function setTaskContext() {
+    const provider = element("task-provider").value;
+    const matching = agentTasks.filter(task => task.status === "completed" &&
+        (["local", "simulation"].includes(provider) || task.provider === provider));
+    fillSelect("task-context", [
+        { value: "", label: "دون نتيجة سابقة" },
+        ...matching.map(task => ({
+            value: task.id,
+            label: [task.agent, task.provider, task.id.slice(0, 8)].join(" · ")
+        }))
+    ]);
 }
 
 function appendListItem(list, text) {
@@ -181,6 +197,7 @@ async function loadAgents(pollsRemaining = 8) {
     if (token !== currentToken || !token || element("agents").hidden) return;
     agentRegistry = data.registry;
     agentProviders = data.providers;
+    agentTasks = data.tasks;
     element("agent-worker").textContent = "حالة معالجة المهام · " + statusName(data.worker.status);
     fillSelect("agent-name", agentRegistry.map(agent => ({ value: agent.id, label: agent.id })));
     fillSelect("probe-provider", agentProviders.map(provider => ({ value: provider.name, label: provider.name + " · " + statusName(provider.status) })));
@@ -194,9 +211,14 @@ async function loadAgents(pollsRemaining = 8) {
 
     const tasks = element("agent-tasks");
     tasks.replaceChildren();
-    element("agent-empty").hidden = data.tasks.length !== 0;
-    for (const task of data.tasks) {
+    element("agent-empty").hidden = agentTasks.length !== 0;
+    for (const task of agentTasks) {
         const item = appendListItem(tasks, [task.id, task.agent, task.provider, statusName(task.status)].filter(Boolean).join(" · "));
+        if (task.contextTaskId) {
+            const lineage = document.createElement("div");
+            lineage.textContent = "نتيجة المهمة السابقة · " + task.contextTaskId;
+            item.append(lineage);
+        }
         const result = task.result ?? task.error;
         if (result == null) continue;
         const details = document.createElement("details");
@@ -208,7 +230,7 @@ async function loadAgents(pollsRemaining = 8) {
         details.append(summary, output);
         item.append(details);
     }
-    if (pollsRemaining && data.tasks.some(task => ["queued", "pending", "running"].includes(task.status))) {
+    if (pollsRemaining && agentTasks.some(task => ["queued", "pending", "running"].includes(task.status))) {
         agentPoll = setTimeout(() => {
             loadAgents(pollsRemaining - 1).catch(error => {
                 element("message").textContent = error.message;
@@ -218,6 +240,7 @@ async function loadAgents(pollsRemaining = 8) {
 }
 
 element("agent-name").addEventListener("change", setTaskProviders);
+element("task-provider").addEventListener("change", setTaskContext);
 
 action("agent-status", "click", async () => {
     const panel = element("agents");
@@ -231,11 +254,12 @@ action("agent-status", "click", async () => {
 });
 action("agent-refresh", "click", () => loadAgents());
 action("agent-task", "submit", async form => {
-    const { agent, provider, input } = Object.fromEntries(new FormData(form));
+    const { agent, provider, input, contextTaskId } = Object.fromEntries(new FormData(form));
     const currentToken = token;
-    await request("agents/tasks", { body: { agent, provider, input } });
+    await request("agents/tasks", { body: { agent, provider, input, ...(contextTaskId && { contextTaskId }) } });
     if (!currentToken || token !== currentToken) return;
     form.elements.namedItem("input").value = "";
+    form.elements.namedItem("contextTaskId").value = "";
     await loadAgents();
 });
 action("agent-probe", "submit", async form => {

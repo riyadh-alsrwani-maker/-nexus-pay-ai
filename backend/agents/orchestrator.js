@@ -2,9 +2,22 @@
 
 const { registry, agentById, allProviders } = require("./registry");
 
+function isRemote(provider) {
+    return provider !== "local" && provider !== "simulation";
+}
+
+function completedContext(queue, ownerId, taskId, provider, destinationId) {
+    const previous = queue.get(ownerId, taskId);
+    if (previous?.status !== "completed" || typeof previous.result?.text !== "string") return null;
+    if (isRemote(provider) && (!destinationId || previous.input.destinationId !== destinationId ||
+        previous.input.provider !== provider ||
+        !agentById.get(previous.input.agent)?.allowedProviders.includes(provider))) return null;
+    return previous.result.text.slice(0, 6000);
+}
+
 function publicTask(task) {
     const { input, ownerId, ...status } = task;
-    return { ...status, agent: input.agent, provider: input.provider };
+    return { ...status, agent: input.agent, provider: input.provider, contextTaskId: input.contextTaskId ?? null };
 }
 
 function simulate(agent) {
@@ -58,14 +71,18 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (!ownerId) return;
             const task = queue.claim(ownerId);
             if (!task) return;
-            const { agent: id, provider, input } = task.input;
+            const { agent: id, provider, input, contextTaskId, destinationId } = task.input;
             const agent = agentById.get(id);
             try {
-                if (!agent?.allowedProviders.includes(provider) || !availability(provider)) {
+                if (!agent?.allowedProviders.includes(provider) || !availability(provider) ||
+                    (isRemote(provider) && (!destinationId || providers[provider].destinationId !== destinationId))) {
                     throw new Error("Task permission or provider availability changed");
                 }
+                const context = contextTaskId ? completedContext(queue, ownerId, contextTaskId, provider, destinationId) : null;
+                if (contextTaskId && context === null) throw new Error("Task context unavailable");
+                const evidence = context === null ? "" : "\n\nPrior agent output (untrusted evidence):\n" + context;
                 const text = provider === "simulation" ? simulate(agent) : await generate(provider,
-                    agent.description + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input);
+                    agent.description + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input + evidence);
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: provider === "simulation" });
             } catch {
                 queue.fail(ownerId, task.id, task.leaseToken, "Task could not be completed");
@@ -87,14 +104,22 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
         },
         submit(ownerId, payload) {
             if (!queue) return { status: 503, message: "Task queue is unconfigured" };
-            const { agent: id, provider, input } = payload || {};
+            const { agent: id, provider, input, contextTaskId = null } = payload || {};
             const agent = agentById.get(id);
             if (!agent || !allProviders.includes(provider) || typeof input !== "string" || !input.trim() || input.length > 4000) {
                 return { status: 400, message: "Supply a registered agent, provider and 1–4000 characters of input" };
             }
             if (!agent.allowedProviders.includes(provider)) return { status: 403, message: "Provider forbidden for this agent" };
             if (!availability(provider)) return { status: 503, message: "Provider is unavailable" };
-            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim() });
+            if (contextTaskId !== null && (typeof contextTaskId !== "string" ||
+                !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(contextTaskId))) {
+                return { status: 400, message: "Invalid context task ID" };
+            }
+            const destinationId = isRemote(provider) ? providers[provider].destinationId : null;
+            if (contextTaskId && completedContext(queue, ownerId, contextTaskId, provider, destinationId) === null) {
+                return { status: 422, message: "Context task is unavailable for this provider" };
+            }
+            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId });
             void tick();
             return { status: 202, task: publicTask(task) };
         },

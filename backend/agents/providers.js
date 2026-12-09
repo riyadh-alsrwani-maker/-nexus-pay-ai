@@ -1,5 +1,7 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
+
 const openaiCompatible = {
     request: (model, prompt, key) => ({
         headers: key ? { Authorization: `Bearer ${key}` } : {},
@@ -89,6 +91,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             name,
             model,
             authenticated: Boolean(key),
+            destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
             async generate(prompt) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
