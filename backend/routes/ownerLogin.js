@@ -1,118 +1,71 @@
 "use strict";
-
 const express = require("express");
 const crypto = require("crypto");
-
 const db = require("../database/db");
 const { verifyPassword } = require("../security/password");
-
+const { decryptSecret } = require("../security/mfa");
+const { matchingStep } = require("../security/ownerTotp");
+const { createSession } = require("../security/ownerSessions");
+const { ipLimit, ownerLimit } = require("../security/ownerRateLimit");
+const { username } = require("../security/ownerIdentity");
 const router = express.Router();
 
-const SESSION_DURATION_HOURS = 12;
-
-// Hash session token before storing it
-function hashToken(token) {
-    return crypto
-        .createHash("sha256")
-        .update(token)
-        .digest("hex");
+function auditLogin(action, userId = null) {
+    db.prepare("INSERT INTO audit_logs(user_id, action, resource_type) VALUES (?, ?, ?)")
+        .run(userId, action, "owner_auth");
 }
+const dummySalt = Buffer.alloc(16);
+const dummyHash = `scrypt$16384$8$1$${dummySalt.toString("hex")}$${crypto.scryptSync("dummy-password", dummySalt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex")}`;
+const unauthorized = res => res.status(401).json({ success: false, message: "Invalid login credentials or verification code" });
 
-// Owner login
-router.post("/login", async (req, res) => {
+router.post("/login", ipLimit, ownerLimit, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     try {
-        res.setHeader("Cache-Control", "no-store");
-
-        const email = String(req.body.email || "")
-            .trim()
-            .toLowerCase();
-
-        const password = req.body.password;
-
-        if (
-            !email ||
-            typeof password !== "string" ||
-            email.length > 254 ||
-            password.length > 128
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid login credentials"
-            });
+        const input = req.body || {};
+        const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+        const usernameLogin = input.email === undefined && input.username === username;
+        const password = input.password;
+        if ((!usernameLogin && (!email || email.length > 254)) || typeof password !== "string" || password.length > 128) {
+            auditLogin("owner_login_rejected");
+            return unauthorized(res);
+        }
+        const owner = db.prepare(`SELECT id, email, password_hash, account_status, mfa_enabled
+            FROM users WHERE role = 'owner' AND (? OR email = ?) ORDER BY id LIMIT 1`).get(Number(usernameLogin), email);
+        const passwordValid = await verifyPassword(password, owner ? owner.password_hash : dummyHash);
+        if (!owner || owner.account_status !== "active" || !passwordValid) {
+            auditLogin("owner_login_rejected", owner?.id ?? null);
+            return unauthorized(res);
         }
 
-        // Find owner account
-        const owner = db.prepare(`
-            SELECT id, email, password_hash, account_status
-            FROM users
-            WHERE email = ? AND role = 'owner'
-            LIMIT 1
-        `).get(email);
-
-        if (!owner || owner.account_status !== "active") {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid login credentials"
-            });
-        }
-
-        // Verify password
-        const passwordValid = await verifyPassword(
-            password,
-            owner.password_hash
-        );
-
-        if (!passwordValid) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid login credentials"
-            });
-        }
-
-        // Generate secure session token
-        const sessionToken = crypto
-            .randomBytes(32)
-            .toString("hex");
-
-        const tokenHash = hashToken(sessionToken);
-
-        const expiresAt = new Date(
-            Date.now() +
-            SESSION_DURATION_HOURS * 60 * 60 * 1000
-        ).toISOString();
-
-        // Store only the hashed token
-        db.prepare(`
-            INSERT INTO owner_sessions (
-                user_id,
-                token_hash,
-                expires_at,
-                last_seen_at
-            )
-            VALUES (?, ?, ?, ?)
-        `).run(
-            owner.id,
-            tokenHash,
-            expiresAt,
-            new Date().toISOString()
-        );
-
-        return res.status(200).json({
-            success: true,
-            message: "Owner login successful",
-            token: sessionToken,
-            tokenType: "Bearer",
-            expiresAt
+        // Recheck current account inside an immediate transaction after the async
+        // password verification. MFA step use and session issuance are atomic.
+        const authorize = db.transaction(() => {
+            const current = db.prepare(`SELECT id, password_hash, account_status, mfa_enabled,
+                mfa_secret_encrypted, mfa_last_verified_step FROM users WHERE id = ? AND role = 'owner'`).get(owner.id);
+            if (!current || current.account_status !== "active" || current.password_hash !== owner.password_hash) return null;
+            if (current.mfa_enabled === 0) {
+                auditLogin("owner_login_mfa_setup", current.id);
+                return { requiresMfaSetup: true, ...createSession(db, current.id, "mfa_setup", 10 * 60 * 1000) };
+            }
+            if (current.mfa_enabled !== 1 || !current.mfa_secret_encrypted) return null;
+            const step = matchingStep(decryptSecret(current.mfa_secret_encrypted), input.code);
+            if (step === null || (current.mfa_last_verified_step !== null && step <= current.mfa_last_verified_step)) return null;
+            const updated = db.prepare(`UPDATE users SET mfa_last_verified_step = ? WHERE id = ? AND mfa_enabled = 1
+                AND (mfa_last_verified_step IS NULL OR mfa_last_verified_step < ?)`).run(step, current.id, step);
+            if (updated.changes !== 1) return null;
+            const now = new Date().toISOString();
+            auditLogin("owner_login_succeeded", current.id);
+            return { requiresMfaSetup: false, ...createSession(db, current.id, "owner_full", 12 * 60 * 60 * 1000, now) };
         });
-
-    } catch (error) {
+        const session = authorize.immediate();
+        if (!session) {
+            auditLogin("owner_login_rejected", owner.id);
+            return unauthorized(res);
+        }
+        return res.status(200).json({ success: true, ...session });
+    } catch {
         console.error("Owner login failed");
-
-        return res.status(500).json({
-            success: false,
-            message: "Login service temporarily unavailable"
-        });
+        return res.status(500).json({ success: false, message: "Login service temporarily unavailable" });
     }
 });
-
 module.exports = router;

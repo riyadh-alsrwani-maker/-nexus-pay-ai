@@ -1,0 +1,131 @@
+"use strict";
+
+const openaiCompatible = {
+    request: (model, prompt, key) => ({
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        body: { model, messages: [{ role: "user", content: prompt }], max_tokens: 1024 }
+    }),
+    text: result => result?.choices?.[0]?.message?.content
+};
+
+const adapters = {
+    openai: openaiCompatible,
+    anthropic: {
+        request: (model, prompt, key) => ({
+            headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+            body: { model, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }
+        }),
+        text: result => result?.content?.filter(part => part.type === "text").map(part => part.text).join("\n")
+    },
+    google: {
+        request: (model, prompt, key) => ({
+            headers: { "x-goog-api-key": key },
+            body: {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { maxOutputTokens: 1024 }
+            }
+        }),
+        text: result => result?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n")
+    },
+    local: openaiCompatible,
+    external: openaiCompatible
+};
+
+function endpointFor(value, name, model) {
+    try {
+        const endpoint = new URL(value);
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+        const permittedProtocol = name === "local"
+            ? loopback && ["http:", "https:"].includes(endpoint.protocol)
+            : endpoint.protocol === "https:";
+        if (!permittedProtocol || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+            throw new Error();
+        }
+        if (name === "google") {
+            endpoint.pathname = endpoint.pathname.replace(/\/$/, "") + "/" +
+                encodeURIComponent(model) + ":generateContent";
+        }
+        return endpoint.href;
+    } catch {
+        throw new Error(`Invalid ${name} provider endpoint`);
+    }
+}
+
+async function readJson(response) {
+    const limit = 1024 * 1024;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > limit) {
+                void reader.cancel().catch(() => {});
+                throw new Error("Provider response exceeds limit");
+            }
+            chunks.push(value);
+        }
+        return JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
+    } finally {
+        reader.releaseLock();
+    }
+}
+
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+    const providers = {};
+    for (const [name, adapter] of Object.entries(adapters)) {
+        const prefix = `NEXUS_AI_${name.toUpperCase()}`;
+        const url = env[`${prefix}_URL`];
+        const model = env[`${prefix}_MODEL`];
+        const key = env[`${prefix}_API_KEY`];
+        if ((name === "external" && env.NEXUS_AI_EXTERNAL_AUTHORIZED !== "true") ||
+            !url || !model || (!key && name !== "local")) {
+            continue;
+        }
+        const endpoint = endpointFor(url, name, model);
+        providers[name] = {
+            name,
+            model,
+            authenticated: Boolean(key),
+            async generate(prompt) {
+                if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
+                    throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
+                }
+                const request = adapter.request(model, prompt, key);
+                const signal = AbortSignal.timeout(timeoutMs);
+                let response;
+                try {
+                    response = await fetchImpl(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", ...request.headers },
+                        body: JSON.stringify(request.body),
+                        redirect: "error",
+                        signal
+                    });
+                } catch {
+                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
+                }
+                if (!response.ok) {
+                    await response.body?.cancel().catch(() => {});
+                    throw new Error(`${name} provider returned HTTP ${response.status}`);
+                }
+                let output;
+                try {
+                    output = adapter.text(await readJson(response));
+                } catch {
+                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
+                }
+                if (typeof output !== "string" || !output.trim()) {
+                    throw new Error(`${name} provider returned no text`);
+                }
+                return output;
+            }
+        };
+    }
+
+    return providers;
+}
+
+module.exports = { createProviders };

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev/nexus-owner-agent-integration
   pull_request:
     branches:
       - main
@@ -14,41 +15,48 @@ permissions:
 
 jobs:
   backend-test:
-    name: Backend and Database Test
+    name: Backend, isolated migrations, and security checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install Dependencies
-        working-directory: backend
-        run: npm install --no-audit --no-fund
-
-      - name: Test Database Initialization
-        working-directory: backend
+      - name: Install dependencies
         run: |
-          node -e "
-          const db = require('./database/db');
+          mkdir -p "$RUNNER_TEMP/nexus-checks"
+          npm install --no-audit --no-fund 2>&1 | tee "$RUNNER_TEMP/nexus-checks/install.log"
 
-          const tables = db.prepare(
-            \"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'\"
-          ).all();
+      - name: Validate JavaScript syntax
+        run: |
+          git ls-files -z '*.js' | xargs -0 -r -n 1 node --check 2>&1 | tee "$RUNNER_TEMP/nexus-checks/syntax.log"
 
-          console.log('Database tables:', tables.map(t => t.name));
+      - name: Run backend security and isolated database migration tests
+        run: |
+          node --test --test-reporter=junit test/*.test.js | tee "$RUNNER_TEMP/nexus-checks/backend-junit.xml"
 
-          if (tables.length < 8) {
-            console.error('Database test failed');
-            db.close();
-            process.exit(1);
-          }
+      - name: Audit installed dependencies
+        if: success() || failure()
+        run: |
+          npm audit --omit=dev --audit-level=high --json > "$RUNNER_TEMP/nexus-checks/dependency-audit.json"
 
-          console.log('NEXUS DATABASE TEST PASSED');
-
-          db.close();
-          "
+      - name: Upload backend test and audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-backend-checks
+          path: ${{ runner.temp }}/nexus-checks/
+          if-no-files-found: error
+          retention-days: 14

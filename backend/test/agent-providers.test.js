@@ -1,0 +1,73 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { createProviders } = require("../agents/providers");
+
+test("all five provider adapters construct requests and extract text", async () => {
+    const examples = [
+        ["openai", "https://api.example/v1/chat/completions", "Authorization", { choices: [{ message: { content: "text" } }] }],
+        ["anthropic", "https://api.example/v1/messages", "x-api-key", { content: [{ type: "text", text: "text" }] }],
+        ["google", "https://api.example/v1beta/models", "x-goog-api-key", { candidates: [{ content: { parts: [{ text: "text" }] } }] }],
+        ["local", "http://127.0.0.1:11434/v1/chat/completions", null, { choices: [{ message: { content: "text" } }] }],
+        ["external", "https://external.example/v1/chat/completions", "Authorization", { choices: [{ message: { content: "text" } }] }]
+    ];
+    for (const [name, url, authHeader, body] of examples) {
+        const prefix = `NEXUS_AI_${name.toUpperCase()}`;
+        const env = { [`${prefix}_URL`]: url, [`${prefix}_MODEL`]: "model", NEXUS_AI_EXTERNAL_AUTHORIZED: "true" };
+        if (authHeader) env[`${prefix}_API_KEY`] = "fake-secret";
+        const providers = createProviders({ env, fetchImpl: async (endpoint, options) => {
+            assert.equal(endpoint, name === "google" ? url + "/model:generateContent" : url);
+            assert.equal(options.redirect, "error");
+            assert.equal(options.method, "POST");
+            assert.match(options.body, /Local evidence/);
+            if (authHeader) assert.match(options.headers[authHeader], /fake-secret/);
+            assert.doesNotMatch(options.body, /fake-secret/);
+            return Response.json(body);
+        } });
+        assert.equal(await providers[name].generate("Local evidence"), "text");
+        assert.doesNotMatch(JSON.stringify(providers), /fake-secret/);
+    }
+});
+
+test("disabled providers and non-loopback local configuration", () => {
+    const env = {
+        NEXUS_AI_EXTERNAL_URL: "https://example.test",
+        NEXUS_AI_EXTERNAL_MODEL: "model",
+        NEXUS_AI_EXTERNAL_API_KEY: "fake-secret"
+    };
+    assert.deepEqual(createProviders({ env }), {});
+    assert.throws(() => createProviders({ env: {
+        NEXUS_AI_LOCAL_URL: "http://example.test/?key=fake-secret",
+        NEXUS_AI_LOCAL_MODEL: "model"
+    } }), /^Error: Invalid local provider endpoint$/);
+});
+
+test("provider errors redact sensitive URLs, request data and response bodies", async () => {
+    const env = { NEXUS_AI_LOCAL_URL: "http://localhost:3000", NEXUS_AI_LOCAL_MODEL: "model" };
+    const { local } = createProviders({ env, fetchImpl: async () => new Response("fake-secret", { status: 401 }) });
+    await assert.rejects(local.generate("prompt"), /^Error: local provider returned HTTP 401$/);
+    const requestFailure = createProviders({ env, fetchImpl: async () => { throw new Error("fake-secret"); } });
+    await assert.rejects(requestFailure.local.generate("prompt"), /^Error: local provider request failed$/);
+});
+
+test("aborts a pending request at the provider deadline", async () => {
+    const env = { NEXUS_AI_LOCAL_URL: "http://localhost:3000", NEXUS_AI_LOCAL_MODEL: "model" };
+    const { local } = createProviders({ env, timeoutMs: 5, fetchImpl: async (_url, { signal }) => {
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, 1000);
+            signal.addEventListener("abort", () => {
+                clearTimeout(timer);
+                reject(signal.reason);
+            }, { once: true });
+        });
+    } });
+    await assert.rejects(local.generate("prompt"), /^Error: local provider timed out$/);
+});
+
+
+test("rejects oversized provider responses", async () => {
+    const env = { NEXUS_AI_LOCAL_URL: "http://localhost:3000", NEXUS_AI_LOCAL_MODEL: "model" };
+    const { local } = createProviders({ env, fetchImpl: async () => new Response(Buffer.alloc(1024 * 1024 + 1)) });
+    await assert.rejects(local.generate("prompt"), /^Error: local provider returned invalid data$/);
+});

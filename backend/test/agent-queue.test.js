@@ -1,0 +1,82 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { rmSync, mkdtempSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { test } = require("node:test");
+const Database = require("better-sqlite3");
+const { openAgentQueue } = require("../agents/queue");
+
+function queuePath(t) {
+    const directory = mkdtempSync(join(tmpdir(), "nexus-agent-queue-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    return join(directory, "jobs.db");
+}
+
+test("agent queue persists work, limits each claim to one worker, and scopes queries to the owner", (t) => {
+    const path = queuePath(t);
+    const input = { category: "market_research" };
+    const initial = openAgentQueue(path);
+    const job = initial.enqueue(1, input);
+    initial.close();
+
+    const queue = openAgentQueue(path);
+    const second = openAgentQueue(path);
+    try {
+        assert.deepEqual(queue.list(1), [job]);
+        assert.deepEqual(queue.list(2), []);
+        assert.equal(second.claim(2), null);
+        const lease = queue.claim(1);
+        assert.equal(lease.id, job.id);
+        assert.equal(second.claim(1), null);
+        assert.equal(second.complete(2, lease.id, lease.leaseToken, { other: true }), null);
+        assert.equal(queue.complete(1, lease.id, "wrong", { other: true }), null);
+        assert.equal(queue.list(1)[0].leaseToken, undefined);
+        const result = { observations: ["validated local workflow"] };
+        assert.equal(second.complete(1, lease.id, lease.leaseToken, result).status, "completed");
+        assert.deepEqual(queue.list(1)[0].result, result);
+        assert.equal(queue.complete(1, lease.id, lease.leaseToken, { other: true }), null);
+    } finally {
+        second.close();
+        queue.close();
+    }
+});
+
+test("expired and explicitly failed leases retry within their limit", (t) => {
+    let now = Date.UTC(2026, 0, 1);
+    const queue = openAgentQueue(queuePath(t), { clock: () => now, maxAttempts: 2, leaseMs: 50 });
+    try {
+        queue.enqueue(1, { mode: "research" });
+        const expired = queue.claim(1);
+        now += 50;
+        assert.equal(queue.complete(1, expired.id, expired.leaseToken, {}), null);
+        const retried = queue.claim(1);
+        assert.equal(retried.id, expired.id);
+        assert.equal(retried.attempts, 2);
+        assert.notEqual(retried.leaseToken, expired.leaseToken);
+        assert.equal(queue.fail(1, retried.id, retried.leaseToken, "local source unavailable").status, "failed");
+        assert.equal(queue.claim(1), null);
+
+        const another = queue.enqueue(1, { mode: "report" });
+        const lease = queue.claim(1);
+        assert.equal(queue.fail(1, lease.id, lease.leaseToken, "retryable").status, "queued");
+        assert.equal(queue.claim(1).id, another.id);
+        now += 50;
+        assert.equal(queue.list(1).find(({ id }) => id === another.id).status, "failed");
+    } finally {
+        queue.close();
+    }
+});
+
+test("agent queue refuses to add tables to an existing owner database", (t) => {
+    const path = queuePath(t);
+    const db = new Database(path);
+    try {
+        db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY)");
+        assert.throws(() => openAgentQueue(path), /separate SQLite database/);
+        assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'agent_jobs'").get(), undefined);
+    } finally {
+        db.close();
+    }
+});

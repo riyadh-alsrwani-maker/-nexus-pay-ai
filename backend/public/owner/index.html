@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXUS PAY AI | بوابة المالك</title>
+<link rel="stylesheet" href="/owner/portal.css">
+<script src="/owner/portal.js" defer></script>
+</head>
+<body>
+<main>
+<h1>NEXUS PAY AI</h1>
+<p>بوابة المالك</p>
+<p id="message" role="status"></p>
+<section id="access">
+<form id="login">
+<h2>تسجيل الدخول</h2>
+<label>اسم المستخدم <input name="username" value="naifalsrwanii-dot" readonly autocomplete="username" dir="ltr"></label>
+<label>كلمة المرور <input name="password" type="password" required autocomplete="current-password"></label>
+<label>رمز المصادقة بعد تفعيلها <input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<button>دخول</button>
+</form>
+<details id="enrollment">
+<summary>تسجيل المالك لأول مرة</summary>
+<form id="setup">
+<label>البريد الإلكتروني <input name="email" type="email" required autocomplete="email" dir="ltr"></label>
+<label>كلمة مرور جديدة <input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+<label>رمز التسجيل المحلي <input name="setupToken" type="password" required autocomplete="off" dir="ltr"></label>
+<button>إنشاء الحساب</button>
+</form>
+</details>
+</section>
+<form id="mfa" hidden>
+<h2>ربط تطبيق المصادقة</h2>
+<p>أضف المفتاح إلى تطبيق المصادقة واختر رمزًا يستند إلى الوقت.</p>
+<output id="secret" dir="ltr"></output>
+<label>رمز التطبيق <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<button>تفعيل المصادقة</button>
+</form>
+<section id="private" hidden>
+<div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
+<section id="agents" class="agent-panel" aria-labelledby="agents-title" hidden>
+<h2 id="agents-title">وكلاء الذكاء الاصطناعي</h2>
+<p id="agent-worker" role="status"></p><button id="agent-refresh">تحديث حالة الوكلاء</button>
+<div class="agent-grid">
+<form id="agent-task">
+<h3>إضافة مهمة</h3>
+<label>الوكيل <select id="agent-name" name="agent" required></select></label>
+<p id="agent-description"></p>
+<label>المزوّد <select id="task-provider" name="provider" required></select></label>
+<label>المهمة <textarea name="input" rows="3" maxlength="4000" required></textarea></label>
+<button>إضافة إلى قائمة المهام</button>
+</form>
+<form id="agent-probe">
+<h3>اتصال المزوّدين</h3>
+<ul id="agent-providers"></ul>
+<label>المزوّد <select id="probe-provider" name="provider" required></select></label>
+<button>اختبار الاتصال</button>
+</form>
+</div>
+<h3>المهام الأخيرة</h3>
+<p id="agent-empty" hidden>لا توجد مهام.</p>
+<ul id="agent-tasks" class="agent-tasks"></ul>
+</section>
+<iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>
+<pre id="opportunities" dir="ltr" hidden></pre>
+</section>
+</main>
+</body>
+</html>

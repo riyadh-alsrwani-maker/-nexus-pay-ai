@@ -12,6 +12,7 @@ const rateLimit = require("express-rate-limit");
 const app = express();
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || "127.0.0.1";
 
 app.disable("x-powered-by");
 
@@ -60,6 +61,20 @@ app.get("/api/health", (req, res) => {
     });
 });
 
+app.use("/owner", express.static(require("node:path").join(__dirname, "public", "owner")));
+
+// Owner routes are mounted only after the security middleware and request limits.
+app.use("/api/owner", require("./routes/ownerSetup"));
+app.use("/api/owner", require("./routes/ownerLogin"));
+app.use("/api/owner/mfa", require("./routes/ownerMfa"));
+app.use("/api/owner/dashboard", require("./routes/ownerDashboard"));
+app.use("/api/owner/logout", require("./routes/ownerLogout"));
+app.use("/api/owner/wallets", require("./routes/ownerWallets"));
+app.use("/api/owner/revenue", require("./routes/ownerRevenue"));
+const ownerAgents = require("./routes/ownerAgents");
+app.use("/api/owner/agents", ownerAgents);
+app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
+
 // معالجة المسارات غير الموجودة
 app.use((req, res) => {
     res.status(404).json({
@@ -70,8 +85,14 @@ app.use((req, res) => {
 
 // معالجة الأخطاء
 app.use((err, req, res, next) => {
-    console.error("System Error:", err.message);
+    if (err.type === "entity.parse.failed") {
+        return res.status(400).json({ success: false, message: "Invalid JSON" });
+    }
+    if (err.type === "entity.too.large") {
+        return res.status(413).json({ success: false, message: "Request too large" });
+    }
 
+    console.error("Unhandled backend request error");
     res.status(500).json({
         success: false,
         message: "Internal Server Error"
@@ -79,10 +100,10 @@ app.use((err, req, res, next) => {
 });
 
 // تشغيل الخادم
-app.listen(PORT, () => {
-    console.log("--------------------------------");
-    console.log("NEXUS PAY AI");
-    console.log("Central Backend Started");
-    console.log("Port:", PORT);
-    console.log("--------------------------------");
-});
+if (require.main === module) {
+    app.listen(PORT, HOST, () => {
+        console.log("NEXUS PAY AI backend listening on port", PORT);
+    });
+}
+
+module.exports = app;

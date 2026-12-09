@@ -1,0 +1,172 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const http = require("node:http");
+const { setTimeout: wait } = require("node:timers/promises");
+
+test("owner agent integration authenticates, probes locally, enforces policy and executes a queued task", async t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-agent-test-"));
+    process.env.NODE_ENV = "test";
+    process.env.DATABASE_PATH = path.join(directory, "owner.sqlite");
+    process.env.NEXUS_INIT_NEW_DATABASE = "true";
+    process.env.NEXUS_AI_QUEUE_PATH = path.join(directory, "agents.sqlite");
+    process.env.NEXUS_AI_REMOTE_ENABLED = "false";
+    for (const provider of ["OPENAI", "ANTHROPIC", "GOOGLE", "EXTERNAL"]) {
+        process.env["NEXUS_AI_" + provider + "_URL"] = "";
+    }
+    const modelKey = crypto.randomBytes(24).toString("hex");
+    const modelCalls = [];
+    const localModel = http.createServer(async (req, res) => {
+        if (req.method !== "POST" || req.url !== "/v1/chat/completions" || req.headers.authorization !== "Bearer " + modelKey) {
+            res.writeHead(401).end();
+            return;
+        }
+        const pieces = [];
+        for await (const piece of req) pieces.push(piece);
+        try {
+            const { model, messages } = JSON.parse(Buffer.concat(pieces).toString("utf8"));
+            if (model !== "test-local-model" || typeof messages?.[0]?.content !== "string") throw new Error("Invalid mock request");
+            modelCalls.push(messages[0].content);
+            res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+                choices: [{ message: { content: "Response from the loopback model fixture." } }]
+            }));
+        } catch {
+            res.writeHead(400).end();
+        }
+    });
+    await new Promise((resolve, reject) => {
+        localModel.listen(0, "127.0.0.1", resolve);
+        localModel.once("error", reject);
+    });
+    t.after(() => new Promise(resolve => {
+        localModel.close(resolve);
+        localModel.closeAllConnections();
+    }));
+    process.env.NEXUS_AI_LOCAL_URL = `http://127.0.0.1:${localModel.address().port}/v1/chat/completions`;
+    process.env.NEXUS_AI_LOCAL_MODEL = "test-local-model";
+    process.env.NEXUS_AI_LOCAL_API_KEY = modelKey;
+
+    const app = require("../server");
+    const db = require("../database/db");
+    const { hashToken } = require("../security/ownerSessions");
+    const server = await new Promise((resolve, reject) => {
+        const instance = app.listen(0, "127.0.0.1", () => resolve(instance));
+        instance.once("error", reject);
+    });
+    t.after(async () => {
+        await new Promise(resolve => server.close(resolve));
+        app.locals.closeAgentQueue();
+        db.close();
+        fs.rmSync(directory, { recursive: true });
+    });
+
+    function createSession(role, sessionType) {
+        const id = db.prepare(`
+            INSERT INTO users (email, password_hash, role, account_status, mfa_enabled, mfa_secret_encrypted)
+            VALUES (?, 'test-fixture', ?, 'active', 1, 'test-fixture')
+        `).run(role + "@example.test", role).lastInsertRowid;
+        const token = crypto.randomBytes(32).toString("hex");
+        db.prepare(`
+            INSERT INTO owner_sessions (user_id,token_hash,expires_at,session_type,mfa_verified_at)
+            VALUES (?,?,?,?,?)
+        `).run(id, hashToken(token), new Date(Date.now() + 60000).toISOString(), sessionType,
+            new Date(Date.now() - 1000).toISOString());
+        return { id, token };
+    }
+
+    const owner = createSession("owner", "owner_full");
+    const nonOwner = createSession("user", "owner_full");
+    const limited = crypto.randomBytes(32).toString("hex");
+    db.prepare(`
+        INSERT INTO owner_sessions (user_id,token_hash,expires_at,session_type)
+        VALUES (?,?,?,'mfa_setup')
+    `).run(owner.id, hashToken(limited), new Date(Date.now() + 60000).toISOString());
+
+    const base = `http://127.0.0.1:${server.address().port}`;
+    async function api(route = "", token, body) {
+        const headers = {};
+        if (token) headers.authorization = `Bearer ${token}`;
+        if (body !== undefined) headers["content-type"] = "application/json";
+        const response = await fetch(base + "/api/owner/agents" + route, {
+            method: body === undefined ? "GET" : "POST",
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body)
+        });
+        return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() };
+    }
+
+    const portal = await fetch(base + "/owner/");
+    assert.equal(portal.status, 200);
+    assert.match(await portal.text(), /id="agent-task"/);
+    assert.equal((await api()).status, 401);
+    assert.equal((await api("", nonOwner.token)).status, 403);
+    assert.equal((await api("", limited)).status, 401);
+    assert.equal((await api("/tasks", nonOwner.token, {})).status, 403);
+    assert.equal((await api("/providers/simulation/test", limited, {})).status, 401);
+
+    const dashboard = await api("", owner.token);
+    assert.equal(dashboard.status, 200);
+    assert.equal(dashboard.cache, "no-store");
+    assert.ok(dashboard.body.registry.some(agent => agent.id === "GLOBAL_RESEARCH"));
+    assert.ok(dashboard.body.providers.some(provider => provider.name === "simulation"));
+    assert.equal(typeof dashboard.body.worker.status, "string");
+    assert.deepEqual(dashboard.body.tasks, []);
+
+    const probe = await api("/providers/simulation/test", owner.token, {});
+    assert.equal(probe.status, 200);
+    assert.equal(probe.body.provider.name, "simulation");
+    assert.equal((await api("/providers/unknown-provider/test", owner.token, {})).status, 400);
+    const { allowedProviders } = dashboard.body.registry.find(agent => agent.id === "FINANCIAL_ANALYSIS");
+    const forbiddenProvider = dashboard.body.providers.find(provider =>
+        provider.name !== "simulation" && !allowedProviders.includes(provider.name));
+    assert.ok(forbiddenProvider);
+    assert.equal((await api("/tasks", owner.token, {
+        agent: "FINANCIAL_ANALYSIS", provider: forbiddenProvider.name, input: "Restricted financial analysis"
+    })).status, 403);
+
+    const task = { agent: "GLOBAL_RESEARCH", provider: "simulation", input: "Prioritize zero-capital, local opportunities." };
+    assert.equal((await api("/tasks", owner.token, { ...task, input: "" })).status, 400);
+    const queued = await api("/tasks", owner.token, task);
+    assert.equal(queued.status, 202);
+    assert.ok(queued.body.task.id);
+
+    async function completedTask(id) {
+        const deadline = Date.now() + 8000;
+        let execution;
+        do {
+            const status = await api("", owner.token);
+            assert.equal(status.status, 200);
+            execution = status.body.tasks.find(item => item.id === id);
+            if (["completed", "failed"].includes(execution?.status)) break;
+            await wait(150);
+        } while (Date.now() < deadline);
+        assert.equal(execution?.status, "completed", JSON.stringify(execution));
+        return execution;
+    }
+
+    const execution = await completedTask(queued.body.task.id);
+    assert.equal(execution.agent, task.agent);
+    assert.equal(execution.provider, task.provider);
+    assert.equal(execution.result.simulated, true);
+    assert.match(execution.result.text, /GLOBAL_RESEARCH/);
+    assert.equal(modelCalls.length, 0);
+
+    const localProbe = await api("/providers/local/test", owner.token, {});
+    assert.equal(localProbe.status, 200);
+    assert.equal(localProbe.body.provider.status, "connected");
+    assert.equal(JSON.stringify(localProbe.body).includes(modelKey), false);
+    assert.match(modelCalls[0], /connectivity check/);
+    const localTask = await api("/tasks", owner.token, { ...task, provider: "local" });
+    assert.equal(localTask.status, 202);
+    const modelExecution = await completedTask(localTask.body.task.id);
+    assert.equal(modelExecution.result.simulated, false);
+    assert.equal(modelExecution.result.text, "Response from the loopback model fixture.");
+    assert.ok(modelCalls[1]?.includes(task.input));
+    assert.equal(modelCalls.length, 2);
+    assert.equal((await api("", nonOwner.token)).status, 403);
+});
