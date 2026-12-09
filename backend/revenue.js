@@ -120,10 +120,11 @@ function discover(inputDir) {
 
 function startDiscovery(inputDir, intervalMs = 60_000) {
     let report = discover(inputDir);
-    if (inputDir) {
-        setInterval(() => { report = discover(inputDir); }, intervalMs).unref();
-    }
-    return () => report;
+    const timer = inputDir ? setInterval(() => { report = discover(inputDir); }, intervalMs) : null;
+    timer?.unref();
+    const getReport = () => report;
+    getReport.close = () => clearInterval(timer);
+    return getReport;
 }
 
 module.exports = { discover, startDiscovery };

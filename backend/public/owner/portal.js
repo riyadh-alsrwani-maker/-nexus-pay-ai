@@ -28,7 +28,9 @@ function clearSession() {
     clearTimeout(expiration);
     element("dashboard").removeAttribute("srcdoc");
     element("opportunities").textContent = "";
-    element("opportunities").hidden = true;
+    element("revenue-panel").hidden = true;
+    element("opportunity-stage").reset();
+    element("opportunity-stage").elements.namedItem("id").replaceChildren();
     element("secret").textContent = "";
     element("mfa").reset();
     element("mfa").hidden = true;
@@ -105,12 +107,25 @@ action("mfa", "submit", async form => {
     await showDashboard();
 });
 action("refresh", "click", showDashboard);
-action("revenue", "click", async () => {
+async function showRevenue() {
     const currentToken = token;
     const report = await request("revenue");
     if (!currentToken || token !== currentToken) return;
     element("opportunities").textContent = JSON.stringify(report, null, 2);
-    element("opportunities").hidden = false;
+    element("revenue-panel").hidden = false;
+    const form = element("opportunity-stage");
+    const entries = new Map(report.tracked.map(entry => [entry.id, entry.opportunity]));
+    for (const opportunity of report.opportunities) entries.set(opportunity.id, opportunity);
+    const options = [...entries].map(([id, opportunity]) => new Option(opportunity.market + " — " + opportunity.offer, id));
+    form.elements.namedItem("id").replaceChildren(...options);
+    form.hidden = report.tracking !== "available" || options.length === 0;
+}
+
+action("revenue", "click", showRevenue);
+action("opportunity-stage", "submit", async form => {
+    const { id, stage } = Object.fromEntries(new FormData(form));
+    await request("revenue/opportunities/" + encodeURIComponent(id) + "/stage", { body: { stage } });
+    await showRevenue();
 });
 action("logout", "click", async () => {
     const currentToken = token;

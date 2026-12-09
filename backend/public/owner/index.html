@@ -64,7 +64,18 @@
 <ul id="agent-tasks" class="agent-tasks"></ul>
 </section>
 <iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>
-<pre id="opportunities" dir="ltr" hidden></pre>
+<section id="revenue-panel" hidden>
+<form id="opportunity-stage" hidden>
+<label>الفرصة <select name="id" required></select></label>
+<label>مرحلة التحقق <select name="stage">
+<option value="researching">قيد البحث</option>
+<option value="validated">تحقق المالك منها</option>
+<option value="archived">مؤرشفة</option>
+</select></label>
+<button>حفظ المرحلة</button>
+</form>
+<pre id="opportunities" dir="ltr"></pre>
+</section>
 </section>
 </main>
 </body>

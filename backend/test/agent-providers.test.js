@@ -71,3 +71,16 @@ test("rejects oversized provider responses", async () => {
     const { local } = createProviders({ env, fetchImpl: async () => new Response(Buffer.alloc(1024 * 1024 + 1)) });
     await assert.rejects(local.generate("prompt"), /^Error: local provider returned invalid data$/);
 });
+
+test("native Ollama sends a bounded loopback request and rejects cloud model names", async () => {
+    const env = { NEXUS_AI_LOCAL_PROTOCOL: "ollama", NEXUS_AI_LOCAL_URL: "http://127.0.0.1:11434/api/generate",
+        NEXUS_AI_LOCAL_MODEL: "fixture-local" };
+    const { local } = createProviders({ env, fetchImpl: async (url, options) => {
+        assert.equal(url, env.NEXUS_AI_LOCAL_URL);
+        assert.deepEqual(JSON.parse(options.body), { model: "fixture-local", prompt: "Probe", stream: false,
+            options: { num_predict: 1024 } });
+        return Response.json({ done: true, response: "Fixture response" });
+    } });
+    assert.equal(await local.generate("Probe"), "Fixture response");
+    assert.throws(() => createProviders({ env: { ...env, NEXUS_AI_LOCAL_MODEL: "fixture:cloud" } }), /local model/);
+});

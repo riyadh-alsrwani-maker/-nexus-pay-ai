@@ -12,6 +12,13 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     process.env.NODE_ENV = "test";
     process.env.DATABASE_PATH = path.join(directory, "isolated.sqlite");
     process.env.NEXUS_INIT_NEW_DATABASE = "true";
+    process.env.NEXUS_REVENUE_TRACKING_PATH = path.join(directory, "tracking.sqlite");
+    process.env.NEXUS_REVENUE_INPUT_DIR = directory;
+    process.env.NEXUS_REVENUE_WORLD_BANK_COUNTRIES = "";
+    fs.writeFileSync(path.join(directory, "observations.json"), JSON.stringify([{
+        category: "software services", market: "Riyadh", problem: "Manual reconciliation",
+        offer: "Build sample report", source: "Fixture", requiresUpfrontSpend: false, effortHours: 8
+    }]));
     const db = require("../database/db");
     const app = require("../server");
     const { hashToken } = require("../security/ownerSessions");
@@ -21,6 +28,7 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     });
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
+        app.locals.closeRevenue();
         db.close();
         fs.rmSync(directory, { recursive: true });
     });
@@ -95,6 +103,23 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     }]);
     assert.deepEqual(data.finances.counts, { incoming: 1, outgoing: 1, settlements: 1, excluded: 0 });
     assert.equal(data.finances.settlements[0].status, "pending");
+
+    const revenueUrl = `http://127.0.0.1:${server.address().port}/api/owner/revenue`;
+    const ownerHeaders = { authorization: `Bearer ${owner.token}`, "content-type": "application/json" };
+    assert.equal((await fetch(revenueUrl, { headers: { authorization: `Bearer ${other.token}` } })).status, 403);
+    const revenue = await fetch(revenueUrl, { headers: ownerHeaders });
+    assert.equal(revenue.headers.get("cache-control"), "no-store");
+    const report = await revenue.json();
+    assert.equal(report.ledger.attributedToOpportunities, false);
+    assert.deepEqual(report.ledger.verifiedRevenue, [{ asset: "USD", ...data.finances.byAsset[0].verifiedRevenue }]);
+    const id = report.opportunities[0].id;
+    const stageUrl = revenueUrl + "/opportunities/" + id + "/stage";
+    const stageBody = JSON.stringify({ stage: "validated" });
+    assert.equal((await fetch(stageUrl, { method: "POST", headers: { "content-type": "application/json" }, body: stageBody })).status, 401);
+    assert.equal((await fetch(stageUrl, { method: "POST", headers: ownerHeaders, body: stageBody })).status, 200);
+    const tracked = await (await fetch(revenueUrl, { headers: ownerHeaders })).json();
+    assert.equal(tracked.tracked[0].stage, "validated");
+    assert.deepEqual(tracked.ledger, report.ledger);
 
     const rendered = await call("", owner.token, { headers: { accept: "text/html" } });
     const html = await rendered.text();

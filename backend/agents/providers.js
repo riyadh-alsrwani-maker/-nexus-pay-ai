@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const { readJson } = require("../services/boundedJson");
 
 const openaiCompatible = {
     request: (model, prompt, key) => ({
@@ -8,6 +9,14 @@ const openaiCompatible = {
         body: { model, messages: [{ role: "user", content: prompt }], max_tokens: 1024 }
     }),
     text: result => result?.choices?.[0]?.message?.content
+};
+
+const ollama = {
+    request: (model, prompt, key) => ({
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        body: { model, prompt, stream: false, options: { num_predict: 1024 } }
+    }),
+    text: result => result?.done === true ? result.response : null
 };
 
 const adapters = {
@@ -53,31 +62,9 @@ function endpointFor(value, name, model) {
     }
 }
 
-async function readJson(response) {
-    const limit = 1024 * 1024;
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    try {
-        for (;;) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            size += value.byteLength;
-            if (size > limit) {
-                void reader.cancel().catch(() => {});
-                throw new Error("Provider response exceeds limit");
-            }
-            chunks.push(value);
-        }
-        return JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
-    } finally {
-        reader.releaseLock();
-    }
-}
-
 function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
     const providers = {};
-    for (const [name, adapter] of Object.entries(adapters)) {
+    for (const [name, defaultAdapter] of Object.entries(adapters)) {
         const prefix = `NEXUS_AI_${name.toUpperCase()}`;
         const url = env[`${prefix}_URL`];
         const model = env[`${prefix}_MODEL`];
@@ -86,7 +73,12 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             !url || !model || (!key && name !== "local")) {
             continue;
         }
+        const native = name === "local" && env.NEXUS_AI_LOCAL_PROTOCOL === "ollama";
+        const adapter = native ? ollama : defaultAdapter;
         const endpoint = endpointFor(url, name, model);
+        if (native && (new URL(endpoint).pathname !== "/api/generate" || /(?:-cloud|:cloud)$/i.test(model))) {
+            throw new Error("Native Ollama requires a local model and /api/generate");
+        }
         providers[name] = {
             name,
             model,
