@@ -1,0 +1,37 @@
+"use strict";
+const { username, roles } = require("./ownerIdentity");
+const db = require("../database/db");
+const { hashToken, validTime } = require("./ownerSessions");
+
+function authFor(type) {
+    return (req, res, next) => {
+        res.setHeader("Cache-Control", "no-store");
+        try {
+            const match = /^Bearer ([a-f0-9]{64})$/i.exec(req.get("Authorization") || "");
+            if (!match) return res.status(401).json({ success: false, message: "Authentication required" });
+            const session = db.prepare(`SELECT s.id AS session_id, s.user_id, s.expires_at,
+                s.session_type, s.mfa_verified_at, u.email, u.role, u.account_status, u.mfa_enabled, u.mfa_secret_encrypted
+                FROM owner_sessions s JOIN users u ON u.id = s.user_id
+                WHERE s.token_hash = ? AND s.revoked_at IS NULL LIMIT 1`).get(hashToken(match[1]));
+            if (!session || !validTime(session.expires_at) || session.session_type !== type)
+                return res.status(401).json({ success: false, message: "Invalid session" });
+            if (session.role !== "owner" || session.account_status !== "active")
+                return res.status(403).json({ success: false, message: "Access denied" });
+            const verifiedAt = Date.parse(session.mfa_verified_at);
+            if (type === "owner_full" && (session.mfa_enabled !== 1 || !session.mfa_secret_encrypted || !Number.isFinite(verifiedAt) || verifiedAt > Date.now()))
+                return res.status(401).json({ success: false, message: "MFA verification required" });
+            if (type === "mfa_setup" && session.mfa_enabled !== 0)
+                return res.status(403).json({ success: false, message: "MFA setup is unavailable" });
+            // Ensure a concurrent revocation cannot be overwritten by last-seen.
+            const changed = db.prepare("UPDATE owner_sessions SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL")
+                .run(new Date().toISOString(), session.session_id);
+            if (changed.changes !== 1) return res.status(401).json({ success: false, message: "Invalid session" });
+            req.owner = { id: session.user_id, email: session.email, username, roles, sessionId: session.session_id };
+            return next();
+        } catch {
+            console.error("Owner authentication failed");
+            return res.status(500).json({ success: false, message: "Authentication service unavailable" });
+        }
+    };
+}
+module.exports = authFor;

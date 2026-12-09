@@ -6,6 +6,8 @@ const crypto = require("crypto");
 const db = require("../database/db");
 const { hashPassword } = require("../security/password");
 
+const { username, roles } = require("../security/ownerIdentity");
+const { ipLimit } = require("../security/ownerRateLimit");
 const router = express.Router();
 
 // Secure comparison of setup tokens
@@ -28,7 +30,8 @@ function verifySetupToken(provided, expected) {
 }
 
 // Create the first owner account
-router.post("/setup", async (req, res) => {
+router.post("/setup", ipLimit, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     try {
         const expectedToken = process.env.OWNER_SETUP_TOKEN;
         const providedToken = req.get("x-owner-setup-token");
@@ -36,7 +39,8 @@ router.post("/setup", async (req, res) => {
         // Security configuration check
         if (
             typeof expectedToken !== "string" ||
-            expectedToken.length < 32
+            expectedToken.length < 32 ||
+            expectedToken === "REPLACE_WITH_A_SECURE_RANDOM_SECRET"
         ) {
             return res.status(503).json({
                 success: false,
@@ -64,11 +68,15 @@ router.post("/setup", async (req, res) => {
             });
         }
 
-        const email = String(req.body.email || "")
+        if (req.body?.username !== undefined && req.body.username !== username) {
+            return res.status(400).json({ success: false, message: "Invalid owner username" });
+        }
+
+        const email = String((req.body || {}).email || "")
             .trim()
             .toLowerCase();
 
-        const password = req.body.password;
+        const password = (req.body || {}).password;
 
         // Validate email
         if (
@@ -125,7 +133,9 @@ router.post("/setup", async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "Initial owner account created",
-            ownerId
+            ownerId,
+            username,
+            roles
         });
 
     } catch (error) {

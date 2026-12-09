@@ -1,0 +1,66 @@
+"use strict";
+
+const express = require("express");
+const path = require("node:path");
+const fs = require("node:fs");
+const db = require("../database/db");
+const ownerAuth = require("../security/ownerAuth");
+const { openAgentQueue } = require("../agents/queue");
+const { createProviders } = require("../agents/providers");
+const { createOrchestrator } = require("../agents/orchestrator");
+
+function canonicalPath(filename) {
+    const resolved = path.resolve(filename);
+    try {
+        return fs.realpathSync(resolved);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        return path.join(fs.realpathSync(path.dirname(resolved)), path.basename(resolved));
+    }
+}
+
+let queue;
+if (process.env.NEXUS_AI_QUEUE_PATH) {
+    try {
+        const queuePath = canonicalPath(process.env.NEXUS_AI_QUEUE_PATH);
+        const ledgerPath = canonicalPath(db.name);
+        if (process.platform === "win32" ? queuePath.toLowerCase() === ledgerPath.toLowerCase() : queuePath === ledgerPath) {
+            throw new Error("Queue requires its own SQLite file");
+        }
+        if (fs.existsSync(queuePath) && fs.statSync(queuePath).nlink > 1) throw new Error("Linked queue path");
+        queue = openAgentQueue(queuePath);
+    } catch {
+        console.error("Agent queue unavailable. Check its dedicated SQLite path.");
+    }
+}
+const activeOwner = db.prepare("SELECT id FROM users WHERE role = 'owner' AND account_status = 'active' AND mfa_enabled = 1 ORDER BY id LIMIT 1");
+let providers = {};
+try {
+    providers = createProviders();
+} catch (error) {
+    console.error(error.message);
+}
+const orchestrator = createOrchestrator({
+    queue, providers,
+    activeOwnerId: () => activeOwner.get()?.id,
+    remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true"
+});
+const router = express.Router();
+router.use(ownerAuth);
+
+router.get("/", (req, res) => res.json(orchestrator.status(req.owner.id)));
+router.post("/tasks", (req, res) => {
+    const { status, ...body } = orchestrator.submit(req.owner.id, req.body);
+    res.status(status).json(body);
+});
+router.post("/providers/:provider/test", async (req, res, next) => {
+    try {
+        const { status, ...body } = await orchestrator.probe(req.params.provider);
+        res.status(status).json(body);
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.closeAgentQueue = () => orchestrator.close();
+module.exports = router;

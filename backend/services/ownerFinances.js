@@ -1,0 +1,84 @@
+"use strict";
+
+const ledgerQuery = `
+    SELECT l.id, l.asset_code AS asset, l.amount_atoms AS amountAtoms,
+           l.asset_decimals AS assetDecimals, l.direction, e.id AS entryId,
+           e.entry_status AS status, e.created_at AS createdAt,
+           a.id AS accountId, a.account_name AS accountName,
+           lower(a.account_type) AS accountType, a.asset_code AS accountAsset
+    FROM financial_accounts a
+    JOIN journal_lines l ON l.account_id = a.id
+    JOIN journal_entries e ON e.id = l.journal_entry_id
+    WHERE a.owner_id = ?
+    ORDER BY e.created_at DESC, l.id DESC
+`;
+
+function amountUnits(value, decimals) {
+    const sign = value < 0n ? "-" : "";
+    const digits = (value < 0n ? -value : value).toString().padStart(decimals + 1, "0");
+    return decimals === 0 ? sign + digits : sign + digits.slice(0, -decimals) + "." + digits.slice(-decimals);
+}
+
+function serialize(value, assetDecimals) {
+    return { amount: amountUnits(value, assetDecimals), amountAtoms: value.toString(), assetDecimals };
+}
+
+function addAmount(totals, asset, key, signedAtoms, decimals) {
+    const total = totals.get(asset) || { asset, decimals, revenue: 0n, expense: 0n, assets: 0n };
+    if (decimals > total.decimals) {
+        const scale = 10n ** BigInt(decimals - total.decimals);
+        total.revenue *= scale;
+        total.expense *= scale;
+        total.assets *= scale;
+        total.decimals = decimals;
+    }
+    total[key] += signedAtoms * 10n ** BigInt(total.decimals - decimals);
+    totals.set(asset, total);
+}
+
+function fetchOwnerFinances(db, ownerId) {
+    const totals = new Map();
+    const recent = { incoming: [], outgoing: [], settlements: [] };
+    const counts = { incoming: 0, outgoing: 0, settlements: 0, excluded: 0 };
+    for (const row of db.prepare(ledgerQuery).iterate(ownerId)) {
+        const { id, asset, amountAtoms, assetDecimals, direction, entryId, status, createdAt,
+            accountId, accountName, accountType, accountAsset } = row;
+        if (asset !== accountAsset || !/^\d{1,78}$/.test(amountAtoms) ||
+            !Number.isInteger(assetDecimals) || assetDecimals < 0 || assetDecimals > 30) {
+            counts.excluded++;
+            continue;
+        }
+        const atoms = BigInt(amountAtoms);
+        const record = { id, entryId, accountId, accountName, asset, ...serialize(atoms, assetDecimals),
+            direction, status, createdAt };
+        const debit = direction === "debit";
+        if (accountType === "settlement") {
+            counts.settlements++;
+            if (recent.settlements.length < 100) recent.settlements.push(record);
+        }
+        if (status !== "posted") continue;
+        if (accountType === "revenue") {
+            addAmount(totals, asset, "revenue", debit ? -atoms : atoms, assetDecimals);
+        } else if (accountType === "expense") {
+            addAmount(totals, asset, "expense", debit ? atoms : -atoms, assetDecimals);
+        } else if (accountType === "asset" || accountType === "wallet") {
+            addAmount(totals, asset, "assets", debit ? atoms : -atoms, assetDecimals);
+            const flow = debit ? "incoming" : "outgoing";
+            counts[flow]++;
+            if (recent[flow].length < 100) recent[flow].push(record);
+        }
+    }
+
+    const byAsset = Array.from(totals.values()).sort((a, b) => a.asset.localeCompare(b.asset))
+        .map(({ asset, decimals, revenue, expense, assets }) => ({
+            asset,
+            verifiedRevenue: serialize(revenue, decimals),
+            operatingExpenses: serialize(expense, decimals),
+            netProfit: serialize(revenue - expense, decimals),
+            bookAssetBalance: serialize(assets, decimals)
+        }));
+
+    return { ...recent, counts, byAsset };
+}
+
+module.exports = { fetchOwnerFinances };

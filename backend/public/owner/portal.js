@@ -1,0 +1,249 @@
+"use strict";
+
+const element = id => document.getElementById(id);
+let token;
+let expiration;
+
+async function request(path, { body, setupToken, accept = "application/json" } = {}) {
+    const headers = { Accept: accept };
+    const requestToken = token;
+    if (requestToken) headers.Authorization = "Bearer " + requestToken;
+    if (setupToken) headers["X-Owner-Setup-Token"] = setupToken;
+    if (body) headers["Content-Type"] = "application/json";
+    const response = await fetch("/api/owner/" + path, {
+        headers, cache: "no-store", method: body ? "POST" : "GET",
+        body: body ? JSON.stringify(body) : undefined
+    });
+    if (!response.ok) {
+        if (response.status === 401 && requestToken === token && element("private").hidden === false) clearSession();
+        const data = await response.json();
+        throw new Error(data.message || "تعذر إتمام الطلب");
+    }
+    return accept === "text/html" ? response.text() : response.json();
+}
+
+function clearSession() {
+    token = undefined;
+    clearAgentPanel();
+    clearTimeout(expiration);
+    element("dashboard").removeAttribute("srcdoc");
+    element("opportunities").textContent = "";
+    element("opportunities").hidden = true;
+    element("secret").textContent = "";
+    element("mfa").reset();
+    element("mfa").hidden = true;
+    element("private").hidden = true;
+    element("access").hidden = false;
+}
+
+async function showDashboard() {
+    const currentToken = token;
+    const dashboard = await request("dashboard", { accept: "text/html" });
+    if (!currentToken || token !== currentToken) return;
+    element("dashboard").srcdoc = dashboard;
+    element("access").hidden = true;
+    element("mfa").hidden = true;
+    element("private").hidden = false;
+}
+
+function saveSession(session) {
+    token = session.token;
+    clearTimeout(expiration);
+    expiration = setTimeout(() => {
+        clearSession();
+        element("message").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
+    }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
+}
+
+function action(id, eventName, handler) {
+    element(id).addEventListener(eventName, async event => {
+        event.preventDefault();
+        const button = event.currentTarget.querySelector("button") || event.currentTarget;
+        button.disabled = true;
+        element("message").textContent = "";
+        try {
+            await handler(event.currentTarget);
+        } catch (error) {
+            element("message").textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+}
+
+action("setup", "submit", async form => {
+    const { setupToken, ...body } = Object.fromEntries(new FormData(form));
+    await request("setup", { setupToken, body });
+    form.reset();
+    element("enrollment").open = false;
+    element("message").textContent = "تم إنشاء الحساب. سجّل الدخول لتفعيل المصادقة.";
+});
+
+action("login", "submit", async form => {
+    const session = await request("login", { body: Object.fromEntries(new FormData(form)) });
+    form.reset();
+    saveSession(session);
+    if (session.requiresMfaSetup) {
+        const currentToken = token;
+        const setup = await request("mfa/setup", { body: {} });
+        if (!currentToken || token !== currentToken) return;
+        element("secret").textContent = setup.secret;
+        element("access").hidden = true;
+        element("mfa").hidden = false;
+    } else {
+        await showDashboard();
+    }
+});
+
+action("mfa", "submit", async form => {
+    const currentToken = token;
+    const session = await request("mfa/verify", { body: Object.fromEntries(new FormData(form)) });
+    if (!currentToken || token !== currentToken) return;
+    saveSession(session);
+    form.reset();
+    element("secret").textContent = "";
+    await showDashboard();
+});
+action("refresh", "click", showDashboard);
+action("revenue", "click", async () => {
+    const currentToken = token;
+    const report = await request("revenue");
+    if (!currentToken || token !== currentToken) return;
+    element("opportunities").textContent = JSON.stringify(report, null, 2);
+    element("opportunities").hidden = false;
+});
+action("logout", "click", async () => {
+    const currentToken = token;
+    try {
+        await request("logout", { body: {} });
+    } finally {
+        if (token === currentToken) clearSession();
+    }
+});
+
+const agentStatusLabels = {
+    available: "متاح", configured: "مهيأ", "not-configured": "غير مهيأ",
+    unconfigured: "غير مهيأ", connected: "متصل", unavailable: "غير متاح",
+    queued: "في قائمة الانتظار", running: "قيد التشغيل", completed: "مكتملة",
+    succeeded: "ناجحة", failed: "فشلت", active: "نشط", ready: "جاهز",
+    idle: "خامل", stopped: "متوقف", pending: "قيد الانتظار", simulated: "محاكاة",
+    disabled: "معطّل", unverified: "لم يُختبر", error: "خطأ"
+};
+const statusName = status => agentStatusLabels[status] || status || "غير معروف";
+let agentRegistry = [];
+let agentProviders = [];
+let agentPoll;
+
+function clearAgentPanel() {
+    clearTimeout(agentPoll);
+    agentRegistry = [];
+    agentProviders = [];
+    element("agents").hidden = true;
+    element("agent-status").setAttribute("aria-expanded", "false");
+    element("agent-task").reset();
+    element("agent-probe").reset();
+    for (const id of ["agent-worker", "agent-name", "agent-description", "agent-providers",
+        "task-provider", "probe-provider", "agent-tasks"]) element(id).replaceChildren();
+    element("agent-empty").hidden = true;
+}
+
+function fillSelect(id, options) {
+    const select = element(id);
+    const previous = select.value;
+    select.replaceChildren(...options.map(option => {
+        const item = document.createElement("option");
+        item.value = option.value;
+        item.textContent = option.label;
+        return item;
+    }));
+    if (options.some(option => option.value === previous)) select.value = previous;
+}
+
+function setTaskProviders() {
+    const agent = agentRegistry.find(entry => entry.id === element("agent-name").value);
+    element("agent-description").textContent = agent?.description || "";
+    const providers = agentProviders.filter(provider => agent?.allowedProviders.includes(provider.name));
+    fillSelect("task-provider", providers.map(provider => ({ value: provider.name, label: provider.name + " · " + statusName(provider.status) })));
+    element("agent-task").querySelector("button").disabled = providers.length === 0;
+}
+
+function appendListItem(list, text) {
+    const item = document.createElement("li");
+    item.textContent = text;
+    list.append(item);
+    return item;
+}
+
+async function loadAgents(pollsRemaining = 8) {
+    clearTimeout(agentPoll);
+    const currentToken = token;
+    const data = await request("agents");
+    if (token !== currentToken || !token || element("agents").hidden) return;
+    agentRegistry = data.registry;
+    agentProviders = data.providers;
+    element("agent-worker").textContent = "حالة معالجة المهام · " + statusName(data.worker.status);
+    fillSelect("agent-name", agentRegistry.map(agent => ({ value: agent.id, label: agent.id })));
+    fillSelect("probe-provider", agentProviders.map(provider => ({ value: provider.name, label: provider.name + " · " + statusName(provider.status) })));
+    setTaskProviders();
+
+    const providers = element("agent-providers");
+    providers.replaceChildren();
+    for (const provider of agentProviders) {
+        appendListItem(providers, [provider.name, provider.model, statusName(provider.status)].filter(Boolean).join(" · "));
+    }
+
+    const tasks = element("agent-tasks");
+    tasks.replaceChildren();
+    element("agent-empty").hidden = data.tasks.length !== 0;
+    for (const task of data.tasks) {
+        const item = appendListItem(tasks, [task.id, task.agent, task.provider, statusName(task.status)].filter(Boolean).join(" · "));
+        const result = task.result ?? task.error;
+        if (result == null) continue;
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "النتيجة";
+        const output = document.createElement("pre");
+        output.dir = "auto";
+        output.textContent = typeof result === "string" ? result : result.text || JSON.stringify(result, null, 2);
+        details.append(summary, output);
+        item.append(details);
+    }
+    if (pollsRemaining && data.tasks.some(task => ["queued", "pending", "running"].includes(task.status))) {
+        agentPoll = setTimeout(() => {
+            loadAgents(pollsRemaining - 1).catch(error => {
+                element("message").textContent = error.message;
+            });
+        }, 4000);
+    }
+}
+
+element("agent-name").addEventListener("change", setTaskProviders);
+
+action("agent-status", "click", async () => {
+    const panel = element("agents");
+    panel.hidden = !panel.hidden;
+    element("agent-status").setAttribute("aria-expanded", String(!panel.hidden));
+    if (panel.hidden) {
+        clearTimeout(agentPoll);
+    } else {
+        await loadAgents();
+    }
+});
+action("agent-refresh", "click", () => loadAgents());
+action("agent-task", "submit", async form => {
+    const { agent, provider, input } = Object.fromEntries(new FormData(form));
+    const currentToken = token;
+    await request("agents/tasks", { body: { agent, provider, input } });
+    if (!currentToken || token !== currentToken) return;
+    form.elements.namedItem("input").value = "";
+    await loadAgents();
+});
+action("agent-probe", "submit", async form => {
+    const currentToken = token;
+    const { provider } = Object.fromEntries(new FormData(form));
+    try {
+        await request("agents/providers/" + encodeURIComponent(provider) + "/test", { body: {} });
+    } finally {
+        if (currentToken && token === currentToken) await loadAgents();
+    }
+});
