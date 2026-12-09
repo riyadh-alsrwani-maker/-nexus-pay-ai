@@ -1,5 +1,6 @@
 "use strict";
 const express = require("express");
+const makeQrCode = require("qrcode-generator");
 const db = require("../database/db");
 const ownerMfaSetupAuth = require("../security/ownerMfaSetupAuth");
 const { createMfaSetup, decryptSecret } = require("../security/mfa");
@@ -14,10 +15,14 @@ router.post("/setup", ipLimit, ownerLimit, ownerMfaSetupAuth, (req, res) => {
         const owner = db.prepare("SELECT id, email, mfa_enabled FROM users WHERE id = ? AND role = 'owner' AND account_status = 'active'").get(req.owner.id);
         if (!owner || owner.mfa_enabled !== 0) return res.status(403).json({ success: false, message: "MFA setup is unavailable" });
         const setup = createMfaSetup(owner.email);
+        const qr = makeQrCode(0, "M");
+        qr.addData(setup.otpauthUrl);
+        qr.make();
+        const qrDataUrl = qr.createDataURL(6, 24);
         const updated = db.prepare("UPDATE users SET mfa_pending_secret_encrypted = ? WHERE id = ? AND mfa_enabled = 0")
             .run(setup.encryptedSecret, owner.id);
         if (updated.changes !== 1) return res.status(409).json({ success: false, message: "MFA setup is unavailable" });
-        return res.status(200).json({ success: true, secret: setup.secret, otpauthUrl: setup.otpauthUrl });
+        return res.status(200).json({ success: true, secret: setup.secret, otpauthUrl: setup.otpauthUrl, qrDataUrl });
     } catch {
         console.error("MFA setup failed");
         return res.status(500).json({ success: false, message: "MFA setup unavailable" });

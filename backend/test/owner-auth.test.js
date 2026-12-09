@@ -111,6 +111,10 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
         assert.equal((await call("/api/owner/dashboard", { method: "GET", token: setupToken })).status, 401);
         const setup = await call("/api/owner/mfa/setup", { token: setupToken });
         assert.equal(setup.status, 200); secret = setup.body.secret; assert.equal(typeof secret, "string");
+        assert.equal(new URL(setup.body.otpauthUrl).searchParams.get("secret"), secret);
+        assert.match(setup.body.qrDataUrl, /^data:image\/gif;base64,/);
+        const image = Buffer.from(setup.body.qrDataUrl.split(",")[1], "base64");
+        assert.match(image.subarray(0, 6).toString("ascii"), /^GIF8[79]a$/);
     });
     await t.test("rejects incorrect MFA, then enrolls and revokes the setup token", async () => {
         const valid = [-30000,0,30000].map(offset => generateCode(secret, now + offset));

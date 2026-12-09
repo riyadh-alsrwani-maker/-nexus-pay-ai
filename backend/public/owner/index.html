@@ -32,8 +32,12 @@
 </section>
 <form id="mfa" method="post" hidden>
 <h2>ربط تطبيق المصادقة</h2>
-<p>أضف المفتاح إلى تطبيق المصادقة واختر رمزًا يستند إلى الوقت.</p>
+<p>على الآيفون، افتح تطبيق المصادقة واضغط + ثم اختر «مسح رمز QR» ووجّه الكاميرا إلى الرمز.</p>
+<img id="mfa-qr" alt="رمز QR لتفعيل المصادقة لحساب المالك" hidden>
+<details>
+<summary>إدخال مفتاح الإعداد يدويًا</summary>
 <output id="secret" dir="ltr"></output>
+</details>
 <label>رمز التطبيق <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
 <button>تفعيل المصادقة</button>
 </form>

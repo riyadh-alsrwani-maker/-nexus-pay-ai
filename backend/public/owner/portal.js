@@ -30,11 +30,17 @@ function clearSession() {
     element("revenue-panel").hidden = true;
     element("opportunity-stage").reset();
     element("opportunity-stage").elements.namedItem("id").replaceChildren();
-    element("secret").textContent = "";
+    clearMfaSetup();
     element("mfa").reset();
     element("mfa").hidden = true;
     element("private").hidden = true;
     element("access").hidden = false;
+}
+
+function clearMfaSetup() {
+    element("secret").textContent = "";
+    element("mfa-qr").removeAttribute("src");
+    element("mfa-qr").hidden = true;
 }
 
 async function showDashboard() {
@@ -81,6 +87,9 @@ action("login", "submit", async form => {
         const setup = await request("mfa/setup", { body: {} });
         if (!currentToken || token !== currentToken) return;
         element("secret").textContent = setup.secret;
+        const qr = element("mfa-qr");
+        qr.src = setup.qrDataUrl;
+        qr.hidden = false;
         element("access").hidden = true;
         element("mfa").hidden = false;
     } else {
@@ -94,7 +103,7 @@ action("mfa", "submit", async form => {
     if (!currentToken || token !== currentToken) return;
     saveSession(session);
     form.reset();
-    element("secret").textContent = "";
+    clearMfaSetup();
     await showDashboard();
 });
 action("refresh", "click", showDashboard);
