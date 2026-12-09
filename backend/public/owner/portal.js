@@ -57,21 +57,30 @@ function saveSession(session) {
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
 }
 
-function action(id, eventName, handler) {
+function action(id, eventName, handler, messageId = "message") {
     element(id).addEventListener(eventName, async event => {
         event.preventDefault();
         const button = event.currentTarget.querySelector("button") || event.currentTarget;
         button.disabled = true;
-        element("message").textContent = "";
+        element(messageId).textContent = "";
         try {
             await handler(event.currentTarget);
         } catch (error) {
-            element("message").textContent = error.message;
+            element(messageId).textContent = error.message;
         } finally {
             button.disabled = false;
         }
     });
 }
+
+const setupMessages = {
+    email: "أدخل بريدًا إلكترونيًا صالحًا.",
+    password: "اختر كلمة مرور من 12 إلى 128 حرفًا.",
+    setupToken: "الصق رمز التسجيل المحلي."
+};
+element("setup").addEventListener("invalid", event => {
+    element("setup-message").textContent = setupMessages[event.target.name] || "أكمل جميع الحقول.";
+}, true);
 
 action("setup", "submit", async form => {
     const { setupToken, ...body } = Object.fromEntries(new FormData(form));
@@ -79,7 +88,7 @@ action("setup", "submit", async form => {
     form.reset();
     element("enrollment").open = false;
     element("message").textContent = "تم إنشاء الحساب. سجّل الدخول لتفعيل المصادقة.";
-});
+}, "setup-message");
 
 action("login", "submit", async form => {
     const session = await request("login", { body: Object.fromEntries(new FormData(form)) });
