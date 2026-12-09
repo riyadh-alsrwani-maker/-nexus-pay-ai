@@ -14,7 +14,8 @@ let market;
 let tracking;
 try {
     market = startMarketSignals(process.env.NEXUS_REVENUE_WORLD_BANK_COUNTRIES ??
-        (process.env.NODE_ENV === "test" ? "" : undefined));
+        (process.env.NODE_ENV === "test" ? "" : undefined),
+        { statePath: process.env.NEXUS_WORLD_BANK_STATE_PATH });
 } catch {
     console.error("Invalid public market data configuration");
 }
@@ -36,7 +37,7 @@ function discovery() {
             .sort((a, b) => Number(a.requiresUpfrontSpend) - Number(b.requiresUpfrontSpend)),
         publicMarket: publicMarket
             ? { status: publicMarket.status, checkedAt: publicMarket.checkedAt, failedCountries: publicMarket.failedCountries,
-                countryStatus: publicMarket.countryStatus }
+                countryStatus: publicMarket.countryStatus, cache: publicMarket.cache }
             : { status: "misconfigured" }
     };
 }

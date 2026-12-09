@@ -36,3 +36,5 @@ temp/
 # Backups
 *.bak
 *.backup
+
+world_bank_state.json

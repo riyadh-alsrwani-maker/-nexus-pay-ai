@@ -2,6 +2,9 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { startMarketSignals } = require("../services/marketSignals");
 
 test("collects public-only market evidence and distinguishes missing markets", async t => {
@@ -57,4 +60,50 @@ test("default scans exactly twenty configured countries and only HTTP 200 with d
     assert.equal(snapshot.status, "unavailable");
     assert.equal(Object.keys(snapshot.countryStatus).length, 20);
     assert.equal(snapshot.countryStatus.ARE.status, "unavailable");
+});
+
+test("restores verified observations across restarts and preserves GDP on a partial outage", async t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-world-bank-state-"));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const statePath = path.join(directory, "world_bank_state.json");
+    const fetchImpl = async url => Response.json([{}, [{
+        countryiso3code: "ARE", indicator: { id: url.pathname.split("/").at(-1) }, date: "2024", value: 85
+    }]]);
+    const first = startMarketSignals("ARE,SAU", { statePath, fetchImpl });
+    t.after(first.close);
+    const initial = await first.refresh();
+    first.close();
+    assert.equal(initial.cache, "available");
+    assert.equal(initial.countryStatus.ARE.status, "verified");
+    const verifiedAt = initial.opportunities[0].marketEvidence.gdpLastVerifiedAt;
+
+    const reopened = startMarketSignals("ARE", {
+        statePath,
+        fetchImpl: url => url.pathname.endsWith("NY.GDP.MKTP.CD") ? new Response(null, { status: 503 }) : fetchImpl(url)
+    });
+    t.after(reopened.close);
+    assert.equal(reopened.get().opportunities[0].marketEvidence.stale, true);
+    assert.equal(reopened.get().countryStatus.ARE.checkedAt, initial.countryStatus.ARE.checkedAt);
+    const result = await reopened.refresh();
+    assert.equal(result.status, "partial");
+    assert.deepEqual(result.countryStatus.ARE.indicators, { internetUse: true, gdp: false });
+    assert.equal(result.opportunities[0].marketEvidence.gdpUsd, 85);
+    assert.equal(result.opportunities[0].marketEvidence.gdpLastVerifiedAt, verifiedAt);
+    assert.equal(result.opportunities[0].marketEvidence.stale, true);
+    const stored = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    assert.deepEqual(Object.keys(stored.countries), ["ARE"]);
+    assert.deepEqual(fs.readdirSync(directory), ["world_bank_state.json"]);
+});
+
+test("an unrelated state file is preserved and the scan continues", async t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-world-bank-invalid-"));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const statePath = path.join(directory, "existing.json");
+    fs.writeFileSync(statePath, '{"unrelated":true}');
+    const monitor = startMarketSignals("ARE", { statePath, fetchImpl: async () => new Response(null, { status: 503 }) });
+    t.after(monitor.close);
+    const report = await monitor.refresh();
+    assert.equal(report.cache, "unavailable");
+    assert.equal(report.countryStatus.ARE.status, "unavailable");
+    assert.equal(fs.readFileSync(statePath, "utf8"), '{"unrelated":true}');
 });
