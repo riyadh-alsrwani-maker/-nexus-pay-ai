@@ -10,6 +10,7 @@ const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
 const { createMaster } = require("../agents/master");
+const { publicMarketEvidence } = require("./ownerRevenue");
 
 function canonicalPath(filename) {
     const resolved = path.resolve(filename);
@@ -31,7 +32,10 @@ if (process.env.NEXUS_AI_QUEUE_PATH) {
         }
         if (fs.existsSync(queuePath) && fs.statSync(queuePath).nlink > 1) throw new Error("Linked queue path");
         const key = process.env.NEXUS_AI_AUDIT_KEY || process.env.MFA_ENCRYPTION_KEY;
-        queue = openAgentQueue(queuePath, { auditKey: /^[a-f0-9]{64}$/i.test(key ?? "") ? Buffer.from(key, "hex") : undefined });
+        const checkpointPath = process.env.NEXUS_AI_AUDIT_CHECKPOINT_PATH;
+        const checkpoint = checkpointPath ? JSON.parse(fs.readFileSync(checkpointPath, "utf8")) : undefined;
+        queue = openAgentQueue(queuePath, { checkpoint,
+            auditKey: /^[a-f0-9]{64}$/i.test(key ?? "") ? Buffer.from(key, "hex") : undefined });
     } catch {
         console.error("Agent queue unavailable. Check its dedicated SQLite path.");
     }
@@ -44,7 +48,13 @@ const activeOwner = db.prepare(`SELECT u.id FROM users u WHERE u.role = 'owner' 
     ))) ORDER BY u.id LIMIT 1`);
 let providers = {};
 try {
-    providers = createProviders();
+    const remoteLimit = Number(process.env.NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT ?? 0);
+    providers = createProviders({
+        reserveRequest: (name, day) => name === "local"
+            ? !queue || queue.reserveRequest(name, day, Number.MAX_SAFE_INTEGER)
+            : queue?.reserveRequest(name, day, remoteLimit) ?? false,
+        recordUsage: (name, day, usage) => queue?.recordUsage(name, day, usage)
+    });
 } catch (error) {
     console.error(error.message);
 }
@@ -52,10 +62,11 @@ const activeOwnerId = () => activeOwner.get(Number(otpChannelEnabled(preferredOt
 const orchestrator = createOrchestrator({
     queue, providers,
     activeOwnerId,
-    remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true"
+    remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true",
+    localFallback: process.env.NEXUS_AI_LOCAL_FALLBACK === "true"
 });
 const databaseProbe = db.prepare("SELECT 1");
-const master = createMaster({ orchestrator, activeOwnerId, store: queue, serviceStatus: () => ({
+const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicMarketEvidence, serviceStatus: () => ({
     database: databaseProbe.get() ? "reachable" : "failed",
     queue: queue ? "available" : "unconfigured",
     resend: otpChannelEnabled("email") ? "configured" : "unconfigured",
@@ -67,6 +78,14 @@ router.use(ownerAuth);
 
 router.get("/", (req, res) => res.json(orchestrator.status(req.owner.id)));
 router.get("/control", (req, res) => res.json(master.status(req.owner.id)));
+router.get("/control/usage", (_req, res) => {
+    const day = new Date().toISOString().slice(0, 10);
+    return res.json({ day, providers: queue?.dailyUsage(day) ?? [], billedCostAvailable: false });
+});
+router.get("/control/audit-checkpoint", (_req, res) => {
+    if (!queue) return res.status(503).json({ message: "Agent queue unavailable" });
+    return res.json({ checkpoint: queue.auditCheckpoint() });
+});
 router.post("/control", async (req, res, next) => {
     try {
         const { status, ...body } = await master.command(req.owner.id, req.body);

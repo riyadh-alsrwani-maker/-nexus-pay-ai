@@ -4,8 +4,10 @@ const { registry, agentById } = require("./registry");
 
 const isActive = task => task.status === "queued" || task.status === "running";
 const verified = new Set(["connected", "reachable_unauthenticated"]);
+const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "REVENUE_GENERATION"]);
 
-function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}), intervalMs = 300_000 }) {
+function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}),
+    publicMarketEvidence = () => [], intervalMs = 300_000 }) {
     const pausedAgents = new Set();
     const events = [];
     let mode = "running";
@@ -45,10 +47,13 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     }
 
     function suggest(agent) {
+        const publicData = marketAgents.has(agent.id) ? publicMarketEvidence() : [];
         return [
             "Act only as a read-only reviewer. Do not execute commands, access external systems, modify data or make commitments.",
             agent.description,
-            "No live evidence is supplied. Provide a short, hypothetical checklist for this role using synthetic examples only.",
+            publicData.length
+                ? "Use these public World Bank indicators as background only. They do not establish demand, revenue, or investment returns. " + JSON.stringify(publicData)
+                : "No live evidence is supplied. Provide a short, hypothetical checklist for this role using synthetic examples only.",
             "Label all unverified observations as such. Include an owner review step."
         ].join(" ");
     }
@@ -59,7 +64,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
         for (const agent of agents) {
             if (queued >= limit) break;
             if (pausedAgents.has(agent.id) || active.has(agent.id)) continue;
-            const response = orchestrator.submit(ownerId, { agent: agent.id, provider: "local", input: suggest(agent) });
+            const response = orchestrator.submit(ownerId, { agent: agent.id, provider: "local", input: suggest(agent) },
+                { uniqueActiveAgent: true });
             if (response.status === 202) {
                 queued += 1;
                 active.add(agent.id);

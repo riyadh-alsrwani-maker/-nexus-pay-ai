@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev/nexus-launch-readiness
   pull_request:
     branches:
       - main
@@ -32,4 +33,14 @@ jobs:
 
       - name: Run isolated security and database tests
         working-directory: backend
-        run: npm test
+        run: |
+          set -o pipefail
+          node --check public/owner/portal.js
+          npm test 2>&1 | tee backend-test-results.txt
+      - name: Upload backend test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/backend-test-results.txt
+          if-no-files-found: ignore

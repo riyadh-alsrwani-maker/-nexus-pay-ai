@@ -11,6 +11,7 @@ function completedContext(queue, ownerId, taskId, provider, destinationId) {
     if (previous?.status !== "completed" || typeof previous.result?.text !== "string") return null;
     if (isRemote(provider) && (!destinationId || previous.input.destinationId !== destinationId ||
         previous.input.provider !== provider ||
+        (previous.result.actualProvider && previous.result.actualProvider !== provider) ||
         !agentById.get(previous.input.agent)?.allowedProviders.includes(provider))) return null;
     return previous.result.text.slice(0, 6000);
 }
@@ -24,8 +25,9 @@ function simulate(agent) {
     return "Simulation for " + agent.id + ". " + agent.description + " No model request was sent.";
 }
 
-function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = false }) {
+function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = false, localFallback = false }) {
     const health = new Map();
+    const usage = new Map();
     let busy = false;
     let stopped = false;
     let paused = false;
@@ -44,10 +46,12 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
         const provider = providers[name];
         const state = name === "simulation" ? "simulated" : !provider ? "unconfigured" :
             !permitted(name) ? "disabled" : health.get(name)?.status || "unverified";
-        return { name, model: provider?.model ?? null, status: state, checkedAt: health.get(name)?.checkedAt ?? null };
+        return { name, model: provider?.model ?? null, status: state, checkedAt: health.get(name)?.checkedAt ?? null,
+            requestsSinceStartup: usage.get(name) ?? 0 };
     }
 
     async function generate(name, prompt) {
+        usage.set(name, (usage.get(name) ?? 0) + 1);
         try {
             const text = await providers[name].generate(prompt);
             if (typeof text !== "string" || !text.trim()) throw new Error("Empty model response");
@@ -83,9 +87,18 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 const context = contextTaskId ? completedContext(queue, ownerId, contextTaskId, provider, destinationId) : null;
                 if (contextTaskId && context === null) throw new Error("Task context unavailable");
                 const evidence = context === null ? "" : "\n\nPrior agent output (untrusted evidence):\n" + context;
-                const text = provider === "simulation" ? simulate(agent) : await generate(provider,
-                    agent.description + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input + evidence);
-                queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: provider === "simulation" });
+                const prompt = agent.description + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input + evidence;
+                let actualProvider = provider;
+                let text;
+                try {
+                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt);
+                } catch (error) {
+                    if (!localFallback || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
+                        !providers.local?.authenticated) throw error;
+                    actualProvider = "local";
+                    text = await generate(actualProvider, prompt);
+                }
+                queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
             } catch {
                 queue.fail(ownerId, task.id, task.leaseToken, "Task could not be completed");
             }
@@ -109,7 +122,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 worker: { status: busy ? "running" : paused ? "paused" : workerStatus, lastPollAt }
             };
         },
-        submit(ownerId, payload) {
+        submit(ownerId, payload, options) {
             if (!queue) return { status: 503, message: "Task queue is unconfigured" };
             const { agent: id, provider, input, contextTaskId = null } = payload || {};
             const agent = agentById.get(id);
@@ -126,7 +139,8 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (contextTaskId && completedContext(queue, ownerId, contextTaskId, provider, destinationId) === null) {
                 return { status: 422, message: "Context task is unavailable for this provider" };
             }
-            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId });
+            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId }, options);
+            if (!task) return { status: 409, message: "Agent already has active work" };
             void tick();
             return { status: 202, task: publicTask(task) };
         },

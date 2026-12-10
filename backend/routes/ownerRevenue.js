@@ -71,4 +71,10 @@ router.post("/opportunities/:id/stage", (req, res) => {
 });
 
 router.closeRevenue = () => { getReport.close(); market?.close(); tracking?.close(); };
+router.publicMarketEvidence = () => (market?.get()?.opportunities ?? [])
+    .map(opportunity => opportunity.marketEvidence)
+    .filter(evidence => evidence && !evidence.stale)
+    .slice(0, 3)
+    .map(({ countryCode, internetUsePercent, internetUseYear, gdpUsd, gdpYear }) =>
+        ({ countryCode, internetUsePercent, internetUseYear, gdpUsd, gdpYear }));
 module.exports = router;

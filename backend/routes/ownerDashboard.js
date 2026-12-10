@@ -3,7 +3,8 @@
 const express = require("express");
 const db = require("../database/db");
 const ownerAuth = require("../security/ownerAuth");
-const { fetchOwnerFinances } = require("../services/ownerFinances");
+const { fetchOwnerFinances, fetchOwnerInvestments } = require("../services/ownerFinances");
+const { readInvestmentLinks, reconcileInvestment } = require("../services/investmentReconciliation");
 const { listWallets } = require("../services/ownerWallets");
 const { renderOwnerDashboard } = require("../services/ownerDashboardView");
 
@@ -23,7 +24,13 @@ router.get("/", (req, res) => {
         FROM approval_requests WHERE requested_by = ?
         ORDER BY id DESC LIMIT 100
     `).all(owner.id);
-    const data = { owner, wallets: listWallets(), finances: fetchOwnerFinances(db, owner.id), approvals };
+    const { status: investmentLinkStatus, links } = readInvestmentLinks(process.env.NEXUS_OWNER_INVESTMENT_LINKS_PATH);
+    const investments = fetchOwnerInvestments(db, owner.id).map(position => {
+        const reconciliation = reconcileInvestment(db, owner.id, position, links.get(position.id));
+        return { ...position, reconciliation, postedTransactionLinked: reconciliation.status === "principal_matched" };
+    });
+    const data = { owner, wallets: listWallets(), finances: fetchOwnerFinances(db, owner.id),
+        investments, investmentLinkStatus, approvals };
 
     res.vary("Accept");
     if (req.accepts(["json", "html"]) === "html")

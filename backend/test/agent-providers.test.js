@@ -4,6 +4,25 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createProviders } = require("../agents/providers");
 
+test("request reservation occurs before inference and captures provider-reported tokens only", async () => {
+    let allowed = false;
+    let calls = 0;
+    const measured = [];
+    const { anthropic } = createProviders({ env: {
+        NEXUS_AI_ANTHROPIC_URL: "https://fixture.example/v1/messages",
+        NEXUS_AI_ANTHROPIC_MODEL: "fixture", NEXUS_AI_ANTHROPIC_API_KEY: "fixture"
+    }, reserveRequest: () => allowed, recordUsage: (name, _day, usage) => measured.push({ name, ...usage }),
+    fetchImpl: async () => {
+        calls++;
+        return Response.json({ content: [{ type: "text", text: "result" }], usage: { input_tokens: 42, output_tokens: 7 } });
+    } });
+    await assert.rejects(anthropic.generate("Fixture"), /limit reached/);
+    assert.equal(calls, 0);
+    allowed = true;
+    assert.equal(await anthropic.generate("Fixture"), "result");
+    assert.deepEqual(measured, [{ name: "anthropic", input: 42, output: 7 }]);
+});
+
 test("all five provider adapters construct requests and extract text", async () => {
     const examples = [
         ["openai", "https://api.example/v1/chat/completions", "Authorization", { choices: [{ message: { content: "text" } }] }],

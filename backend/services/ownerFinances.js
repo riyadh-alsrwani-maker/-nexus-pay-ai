@@ -23,6 +23,20 @@ function serialize(value, assetDecimals) {
     return { amount: amountUnits(value, assetDecimals), amountAtoms: value.toString(), assetDecimals };
 }
 
+function fetchOwnerInvestments(db, ownerId) {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'investment_positions'").get()) return [];
+    const positions = db.prepare(`SELECT id, investment_name AS name, asset_code AS asset,
+        investment_status AS status, invested_atoms AS principal, current_value_atoms AS valuation,
+        asset_decimals AS decimals FROM investment_positions WHERE owner_id = ? ORDER BY id DESC LIMIT 100`).all(ownerId);
+    const valid = value => typeof value === "string" && /^\d{1,100}$/.test(value);
+    return positions.flatMap(({ principal, valuation, decimals, ...position }) => {
+        if (!valid(principal) || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) return [];
+        const invested = serialize(BigInt(principal), decimals);
+        const recordedValuation = valid(valuation) ? serialize(BigInt(valuation), decimals) : null;
+        return [{ ...position, recordedPrincipal: invested, recordedValuation, postedTransactionLinked: false }];
+    });
+}
+
 function addAmount(totals, asset, key, signedAtoms, decimals) {
     const total = totals.get(asset) || { asset, decimals, revenue: 0n, expense: 0n, assets: 0n };
     if (decimals > total.decimals) {
@@ -81,4 +95,4 @@ function fetchOwnerFinances(db, ownerId) {
     return { ...recent, counts, byAsset };
 }
 
-module.exports = { fetchOwnerFinances };
+module.exports = { fetchOwnerFinances, fetchOwnerInvestments };

@@ -29,7 +29,29 @@ function jobFromRow(row) {
     };
 }
 
-function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 60_000, auditKey } = {}) {
+function verifyAudit(db, auditKey, checkpoint) {
+    let previous = "";
+    let head = null;
+    let matchedCheckpoint = checkpoint === undefined;
+    if (checkpoint !== undefined && (!Number.isSafeInteger(checkpoint?.id) || checkpoint.id < 1 ||
+        !/^[a-f0-9]{64}$/.test(checkpoint.seal ?? ""))) throw new Error("Invalid agent audit checkpoint");
+    for (const row of db.prepare("SELECT id, owner_id, action, ref, at, seal FROM agent_audit ORDER BY id").iterate()) {
+        if (!auditKey || auditSeal(auditKey, previous, row.owner_id, row.action, row.ref, row.at) !== row.seal) {
+            throw new Error("Agent audit integrity verification failed");
+        }
+        if (checkpoint?.id === row.id && checkpoint.seal === row.seal) matchedCheckpoint = true;
+        previous = row.seal;
+        head = { id: row.id, seal: row.seal };
+    }
+    if (!matchedCheckpoint) throw new Error("Agent audit checkpoint missing or altered");
+    return head;
+}
+
+function auditSeal(key, previous, ownerId, action, ref, at) {
+    return createHmac("sha256", key).update(JSON.stringify(["nexus-agent-audit-v1", previous, ownerId, action, ref, at])).digest("hex");
+}
+
+function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 60_000, auditKey, checkpoint } = {}) {
     if (typeof dbPath !== "string" || !dbPath) throw new TypeError("Queue database path is required");
     if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10 ||
         !Number.isSafeInteger(leaseMs) || leaseMs < 1 || leaseMs > 3_600_000) {
@@ -37,13 +59,11 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     }
 
     const db = new Database(dbPath);
-    const sign = (previous, ownerId, action, ref, at) => createHmac("sha256", auditKey)
-        .update(JSON.stringify(["nexus-agent-audit-v1", previous, ownerId, action, ref, at])).digest("hex");
     try {
         db.pragma("busy_timeout = 5000");
         db.transaction(() => {
             const unexpected = db.prepare(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('agent_jobs', 'agent_controls', 'agent_audit', 'sqlite_sequence') LIMIT 1"
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('agent_jobs', 'agent_controls', 'agent_audit', 'agent_usage', 'sqlite_sequence') LIMIT 1"
             ).get();
             if (unexpected) throw new Error("Agent queue requires a separate SQLite database");
             db.exec(`
@@ -70,15 +90,14 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
                     id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, action TEXT NOT NULL,
                     ref TEXT NOT NULL, at INTEGER NOT NULL, seal TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS agent_usage (
+                    provider TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
+                    measured INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
+                    output_tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, day)
+                );
             `);
         }).immediate();
-        let previous = "";
-        for (const row of db.prepare("SELECT owner_id, action, ref, at, seal FROM agent_audit ORDER BY id").iterate()) {
-            if (!auditKey || sign(previous, row.owner_id, row.action, row.ref, row.at) !== row.seal) {
-                throw new Error("Agent audit integrity verification failed");
-            }
-            previous = row.seal;
-        }
+        verifyAudit(db, auditKey, checkpoint);
     } catch (error) {
         db.close();
         throw error;
@@ -88,11 +107,17 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     const readControls = db.prepare("SELECT state FROM agent_controls WHERE owner_id = ?");
     const writeControls = db.prepare(`INSERT INTO agent_controls (owner_id, state) VALUES (?, ?)
         ON CONFLICT(owner_id) DO UPDATE SET state = excluded.state`);
-    const auditHead = db.prepare("SELECT seal FROM agent_audit ORDER BY id DESC LIMIT 1");
+    const auditHead = db.prepare("SELECT id, seal FROM agent_audit ORDER BY id DESC LIMIT 1");
+    const reserveRequest = db.prepare(`INSERT INTO agent_usage (provider, day, requests) VALUES (?, ?, 1)
+        ON CONFLICT(provider, day) DO UPDATE SET requests = requests + 1 WHERE requests < ?`);
+    const recordUsage = db.prepare(`UPDATE agent_usage SET measured = measured + 1,
+        input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE provider = ? AND day = ?`);
+    const dailyUsage = db.prepare(`SELECT provider, requests, measured, input_tokens AS inputTokens,
+        output_tokens AS outputTokens FROM agent_usage WHERE day = ? ORDER BY provider`);
     const insertAudit = db.prepare("INSERT INTO agent_audit (owner_id, action, ref, at, seal) VALUES (?, ?, ?, ?, ?)");
     function audit(ownerId, action, ref, at) {
         if (!auditKey) return;
-        insertAudit.run(ownerId, action, ref, at, sign(auditHead.get()?.seal ?? "", ownerId, action, ref, at));
+        insertAudit.run(ownerId, action, ref, at, auditSeal(auditKey, auditHead.get()?.seal ?? "", ownerId, action, ref, at));
     }
     const saveControls = db.transaction((ownerId, state, action) => {
         writeControls.run(ownerId, encode(state));
@@ -112,7 +137,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             error = 'Worker lease expired',
             lease_token = NULL, lease_until = NULL, updated_at = @now
         WHERE owner_id = @ownerId AND status = 'running' AND lease_until <= @now
+        RETURNING id, status
     `);
+    const activeAgent = db.prepare(`SELECT 1 FROM agent_jobs WHERE owner_id = ?
+        AND status IN ('queued','running') AND json_extract(input,'$.agent') = ? LIMIT 1`);
     const pick = db.prepare(`
         SELECT id FROM agent_jobs WHERE owner_id = ? AND status = 'queued' AND attempts < ?
         AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value = json_extract(agent_jobs.input, '$.agent'))
@@ -140,7 +168,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     `);
     const claimNext = db.transaction((ownerId, pausedAgents) => {
         const now = clock();
-        recover.run({ ownerId, maxAttempts, now });
+        recoverLeases(ownerId, now);
         const job = pick.get(ownerId, maxAttempts, JSON.stringify(pausedAgents));
         if (!job) return null;
         const leaseToken = randomUUID();
@@ -148,10 +176,20 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         audit(ownerId, "claimed", job.id, now);
         return { ...jobFromRow(get.get(ownerId, job.id)), leaseToken };
     });
-    const enqueueJob = db.transaction((id, ownerId, input, now) => {
+    const enqueueJob = db.transaction((id, ownerId, input, now, uniqueActiveAgent) => {
+        if (uniqueActiveAgent && activeAgent.get(ownerId, input.agent)) return null;
         insert.run(id, ownerId, encode(input), now, now);
         audit(ownerId, "queued", id, now);
         return jobFromRow(get.get(ownerId, id));
+    });
+    function recoverLeases(ownerId, now) {
+        for (const job of recover.all({ ownerId, maxAttempts, now })) {
+            audit(ownerId, "lease_expired_" + job.status, job.id, now);
+        }
+    }
+    const inspectJobs = db.transaction((ownerId) => {
+        recoverLeases(ownerId, clock());
+        return listJobs.all(ownerId).map(jobFromRow);
     });
     const transition = db.transaction((statement, parameters) => {
         const row = statement.get(parameters);
@@ -160,6 +198,18 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     });
 
     return {
+        reserveRequest(provider, day, limit) {
+            return Number.isSafeInteger(limit) && limit > 0 && reserveRequest.run(provider, day, limit).changes === 1;
+        },
+        recordUsage(provider, day, usage) {
+            recordUsage.run(usage.input, usage.output, provider, day);
+        },
+        dailyUsage(day) {
+            return dailyUsage.all(day);
+        },
+        auditCheckpoint() {
+            return auditHead.get() ?? null;
+        },
         readControls(ownerId) {
             requireOwner(ownerId);
             const row = readControls.get(ownerId);
@@ -169,11 +219,11 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             saveControls.immediate(ownerId, state, action);
         },
-        enqueue(ownerId, input) {
+        enqueue(ownerId, input, { uniqueActiveAgent = false } = {}) {
             requireOwner(ownerId);
             const id = randomUUID();
             const now = clock();
-            return enqueueJob.immediate(id, ownerId, input, now);
+            return enqueueJob.immediate(id, ownerId, input, now, uniqueActiveAgent);
         },
         get(ownerId, id) {
             requireOwner(ownerId);
@@ -181,8 +231,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         },
         list(ownerId) {
             requireOwner(ownerId);
-            recover.run({ ownerId, maxAttempts, now: clock() });
-            return listJobs.all(ownerId).map(jobFromRow);
+            return inspectJobs.immediate(ownerId);
         },
         claim(ownerId, pausedAgents = []) {
             requireOwner(ownerId);
@@ -205,4 +254,4 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     };
 }
 
-module.exports = { openAgentQueue };
+module.exports = { openAgentQueue, verifyAudit };

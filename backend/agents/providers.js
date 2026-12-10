@@ -62,7 +62,16 @@ function endpointFor(value, name, model) {
     }
 }
 
-function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+function reportedUsage(name, native, result) {
+    const [input, output] = native ? [result?.prompt_eval_count, result?.eval_count] : name === "anthropic"
+        ? [result?.usage?.input_tokens, result?.usage?.output_tokens] : name === "google"
+            ? [result?.usageMetadata?.promptTokenCount, result?.usageMetadata?.candidatesTokenCount]
+            : [result?.usage?.prompt_tokens, result?.usage?.completion_tokens];
+    return [input, output].every(count => Number.isSafeInteger(count) && count >= 0 && count <= 1_000_000_000)
+        ? { input, output } : null;
+}
+
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000, reserveRequest, recordUsage } = {}) {
     const providers = {};
     for (const [name, defaultAdapter] of Object.entries(adapters)) {
         const prefix = `NEXUS_AI_${name.toUpperCase()}`;
@@ -88,6 +97,8 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
+                const day = new Date().toISOString().slice(0, 10);
+                if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
                 const request = adapter.request(model, prompt, key);
                 const signal = AbortSignal.timeout(timeoutMs);
                 let response;
@@ -108,7 +119,10 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 }
                 let output;
                 try {
-                    output = adapter.text(await readJson(response));
+                    const result = await readJson(response);
+                    const usage = reportedUsage(name, native, result);
+                    if (usage) recordUsage?.(name, day, usage);
+                    output = adapter.text(result);
                 } catch {
                     throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
                 }

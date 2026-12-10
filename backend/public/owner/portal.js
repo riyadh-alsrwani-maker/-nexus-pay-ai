@@ -32,7 +32,8 @@ function clearSession() {
     clearTimeout(masterPoll);
     element("dashboard").removeAttribute("srcdoc");
     element("owner-summary").replaceChildren();
-    for (const id of ["master-agent", "master-message", "master-metrics", "master-events"]) element(id).replaceChildren();
+    for (const id of ["master-agent", "master-message", "master-metrics", "master-events", "mission-tracks", "mission-updated"]) element(id).replaceChildren();
+    element("mission-updated").removeAttribute("datetime");
     element("opportunities").textContent = "";
     element("revenue-panel").hidden = true;
     element("opportunity-stage").reset();
@@ -71,7 +72,14 @@ async function showDashboard() {
             ["صافي الربح", netProfit.amount]
         ]));
     if (!profits.length) profits.push(summaryCard("الأرباح", [["حالة السجل", "لا توجد قيود مالية مثبتة"]]));
-    element("owner-summary").replaceChildren(owner, ...profits);
+    const investments = (data.investments ?? []).map(position => summaryCard(position.name, [
+        ["الأصل", position.asset], ["حالة الاستثمار", position.status],
+        ["رأس المال المسجّل", position.recordedPrincipal.amount],
+        ["التقييم المسجّل", position.recordedValuation?.amount],
+        ["مرجع القيد المالي", position.reconciliation?.reference ?? "غير مرتبط بقيد مالي مثبت"]
+    ]));
+    if (!investments.length) investments.push(summaryCard("مركز الاستثمار", [["حالة السجل", "لا توجد استثمارات مسجّلة"]]));
+    element("owner-summary").replaceChildren(owner, ...profits, ...investments);
     element("access").hidden = true;
     element("mfa").hidden = true;
     element("private").hidden = false;
@@ -272,7 +280,8 @@ const agentStatusLabels = {
     queued: "في قائمة الانتظار", running: "قيد التشغيل", completed: "مكتملة",
     succeeded: "ناجحة", failed: "فشلت", active: "نشط", ready: "جاهز",
     idle: "خامل", stopped: "متوقف", pending: "قيد الانتظار", simulated: "محاكاة",
-    disabled: "معطّل", unverified: "لم يُختبر", error: "خطأ"
+    disabled: "معطّل", unverified: "لم يُختبر", error: "خطأ", reachable: "يستجيب",
+    reachable_unauthenticated: "يستجيب دون مصادقة"
 };
 const statusName = status => agentStatusLabels[status] || status || "غير معروف";
 let agentRegistry = [];
@@ -347,6 +356,47 @@ function appendListItem(list, text) {
     return item;
 }
 
+const missionTracks = [
+    { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "MARKETING"] },
+    { title: "الحلول والخدمات المدرة للدخل", agents: ["PROBLEM_SOLVER", "DIGITAL_PRODUCTS", "REVENUE_GENERATION"] },
+    { title: "التحليل المالي والأصول", agents: ["FINANCIAL_ANALYSIS", "OWNER_ASSET_MANAGEMENT"] },
+    { title: "تطوير المشروع والجودة", agents: ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "FRONTEND_DEVELOPMENT", "DATABASE_ENGINEERING", "QUALITY_ASSURANCE", "SECURITY", "SYSTEM_MONITORING", "CENTRAL_ORCHESTRATOR"] }
+];
+
+function showMissionTracks(tasks) {
+    const states = [["queued", "بانتظار التنفيذ"], ["running", "قيد التنفيذ"], ["completed", "مكتملة"], ["failed", "متعثرة"]];
+    const cards = missionTracks.map(({ title, agents }) => {
+        const relevant = tasks.filter(task => task.provider !== "simulation" && agents.includes(task.agent));
+        const bar = document.createElement("div");
+        bar.className = "mission-track";
+        bar.setAttribute("aria-hidden", "true");
+        const list = document.createElement("ul");
+        list.className = "mission-counts";
+        for (const [state, label] of states) {
+            const count = relevant.filter(task => task.status === state).length;
+            const color = document.createElement("span");
+            color.className = "mission-bar";
+            color.dataset.state = state;
+            color.setAttribute("aria-hidden", "true");
+            const item = appendListItem(list, `${label} ${count}`);
+            item.prepend(color);
+            if (count) {
+                const segment = color.cloneNode();
+                segment.style.flexGrow = String(count);
+                bar.append(segment);
+            }
+        }
+        const card = summaryCard(title, [["من أحدث المهام الفعلية", relevant.length]]);
+        card.append(bar, list);
+        return card;
+    });
+    element("mission-tracks").replaceChildren(...cards);
+    const updated = element("mission-updated");
+    const now = new Date();
+    updated.dateTime = now.toISOString();
+    updated.textContent = "آخر تحديث " + now.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+}
+
 async function loadMaster() {
     clearTimeout(masterPoll);
     const currentToken = token;
@@ -371,6 +421,7 @@ async function loadMaster() {
         ...Object.entries(control.services).map(([name, state]) => [name, statusName(state)])
     ]);
     element("master-metrics").replaceChildren(operations, integrations);
+    showMissionTracks(data.tasks);
     const events = element("master-events");
     events.replaceChildren();
     for (const event of control.events) appendListItem(events, `${new Date(event.at).toLocaleString("ar-SA")} · ${event.action} · ${event.queued}`);
@@ -399,6 +450,7 @@ async function loadAgents(pollsRemaining = 8) {
     agentRegistry = data.registry;
     agentProviders = data.providers;
     agentTasks = data.tasks;
+    showMissionTracks(agentTasks);
     element("agent-worker").textContent = "حالة معالجة المهام · " + statusName(data.worker.status);
     fillSelect("agent-name", agentRegistry.map(agent => ({ value: agent.id, label: agent.id })));
     fillSelect("probe-provider", agentProviders.map(provider => ({ value: provider.name, label: provider.name + " · " + statusName(provider.status) })));
@@ -429,6 +481,9 @@ async function loadAgents(pollsRemaining = 8) {
         const output = document.createElement("pre");
         output.dir = "auto";
         output.textContent = typeof result === "string" ? result : result.text || JSON.stringify(result, null, 2);
+        if (task.result?.actualProvider && task.result.actualProvider !== task.provider) {
+            summary.textContent += " · " + task.result.actualProvider;
+        }
         details.append(summary, output);
         item.append(details);
     }
