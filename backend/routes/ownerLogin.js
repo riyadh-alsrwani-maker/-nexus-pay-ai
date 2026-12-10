@@ -17,9 +17,9 @@ function auditLogin(action, userId = null) {
 }
 const dummySalt = Buffer.alloc(16);
 const dummyHash = `scrypt$16384$8$1$${dummySalt.toString("hex")}$${crypto.scryptSync("dummy-password", dummySalt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex")}`;
-const unauthorized = res => res.status(401).json({ success: false, message: "Invalid login credentials or verification code" });
+const unauthorized = res => res.status(401).json({ success: false, message: "بيانات الدخول أو رمز التحقق غير صحيح." });
 
-router.get("/phone-countries", (_req, res) => res.json({ countries: phoneCountries }));
+router.get("/phone-countries", (_req, res) => res.json({ countries: phoneCountries, smsAvailable: smsAuthEnabled() }));
 
 router.post("/login", ipLimit, ownerLimit, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

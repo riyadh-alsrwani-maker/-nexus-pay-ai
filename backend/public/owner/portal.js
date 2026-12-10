@@ -16,9 +16,9 @@ async function request(path, { body, accept = "application/json" } = {}) {
     });
     if (!response.ok) {
         if (response.status === 401 && requestToken === token && element("private").hidden === false) clearSession();
-        const data = await response.json();
-        const error = new Error(data.message || "تعذر إتمام الطلب");
-        error.requiresExistingAuthenticator = data.requiresExistingAuthenticator === true;
+        const data = await response.json().catch(() => null);
+        const error = new Error(data?.message || "تعذّر إتمام الطلب. حاول مجددًا.");
+        error.requiresExistingAuthenticator = data?.requiresExistingAuthenticator === true;
         throw error;
     }
     return accept === "text/html" ? response.text() : response.json();
@@ -68,17 +68,19 @@ function saveSession(session) {
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
 }
 
-function action(id, eventName, handler, messageId = "message") {
+function action(id, eventName, handler, messageId = "message", pendingMessage = "") {
     element(id).addEventListener(eventName, async event => {
         event.preventDefault();
         const button = event.submitter || event.currentTarget.querySelector("button") || event.currentTarget;
         button.disabled = true;
-        element(messageId).textContent = "";
+        const status = element(messageId);
+        status.textContent = pendingMessage;
         try {
             await handler(event.currentTarget, event.submitter);
         } catch (error) {
-            element(messageId).textContent = error.message;
+            status.textContent = error.message;
         } finally {
+            if (pendingMessage && status.textContent === pendingMessage) status.textContent = "";
             button.disabled = false;
         }
     });
@@ -140,7 +142,7 @@ action("login", "submit", async form => {
     } else {
         await showDashboard();
     }
-});
+}, "login-message", "جارٍ التحقق من بيانات الدخول…");
 
 element("sms-cancel").addEventListener("click", clearSession);
 action("sms-verification", "submit", async form => {
@@ -348,7 +350,8 @@ action("agent-probe", "submit", async form => {
 
 async function loadPhoneCountries() {
     try {
-        const { countries } = await request("phone-countries");
+        const { countries, smsAvailable } = await request("phone-countries");
+        element("sms-availability").hidden = smsAvailable !== false;
         fillSelect("owner-phone-country", [
             { value: "", label: "سأدخل الرقم بصيغته الدولية" },
             ...countries.map(({ code, name, callingCode }) => ({

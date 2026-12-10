@@ -25,3 +25,6 @@ output, pre { overflow-wrap: anywhere; white-space: pre-wrap; display: block }
 
 #mfa-qr { display: block; width: min(100%, 19rem); height: auto; margin: 1rem auto; image-rendering: pixelated }
 #mfa-qr[hidden] { display: none }
+
+.login-message { margin-block: .6rem 0; color: #862623 }
+.login-message:empty { display: none }

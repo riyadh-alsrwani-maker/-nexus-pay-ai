@@ -58,7 +58,12 @@ test("SMS login authenticates the password and phone, rejects replay and protect
 
     const countriesResponse = await realFetch(origin + "phone-countries");
     assert.equal(countriesResponse.status, 200);
-    const { countries } = await countriesResponse.json();
+    const { countries, smsAvailable } = await countriesResponse.json();
+    assert.equal(smsAvailable, true);
+    const { normalizeSmsPhone } = require("../security/ownerSmsAuth");
+    assert.equal(normalizeSmsPhone("٠٥٠١٢٣٤٥٦٧", "SA"), "+966501234567");
+    assert.equal(normalizeSmsPhone("+966 50 123 4567"), "+966501234567");
+    assert.equal(normalizeSmsPhone("0501234567"), null);
     assert.ok(countries.length > 200);
     assert.equal(countries.find(country => country.code === "SA").callingCode, "+966");
     assert.equal(countries.find(country => country.code === "EG").callingCode, "+20");
