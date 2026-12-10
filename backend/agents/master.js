@@ -5,6 +5,7 @@ const { registry, agentById } = require("./registry");
 const isActive = task => task.status === "queued" || task.status === "running";
 const verified = new Set(["connected", "reachable_unauthenticated"]);
 const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "REVENUE_GENERATION"]);
+const riyadhDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", dateStyle: "short" });
 
 function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}),
     publicMarketEvidence = () => [], intervalMs = 300_000 }) {
@@ -12,6 +13,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     const events = [];
     let mode = "running";
     let automatic = false;
+    let daily = false;
     let cursor = 0;
     let closed = false;
     let checking = false;
@@ -21,6 +23,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     if (saved) {
         mode = saved.mode;
         automatic = saved.automatic === true;
+        daily = saved.daily === true;
         for (const id of saved.pausedAgents) if (agentById.has(id)) pausedAgents.add(id);
         setControls();
     }
@@ -33,7 +36,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     function status(ownerId) {
         const memory = process.memoryUsage();
         return {
-            mode, automatic, pausedAgents: Array.from(pausedAgents).sort(),
+            mode, automatic, daily, pausedAgents: Array.from(pausedAgents).sort(),
             events: events.filter(event => event.ownerId === ownerId)
                 .map(({ at, action, queued }) => ({ at, action, queued })),
             services: serviceStatus(),
@@ -58,14 +61,14 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
         ].join(" ");
     }
 
-    function queueAgents(ownerId, agents, limit) {
+    function queueAgents(ownerId, agents, limit, scheduleDay) {
         const active = new Set(orchestrator.status(ownerId).tasks.filter(isActive).map(task => task.agent));
         let queued = 0;
         for (const agent of agents) {
             if (queued >= limit) break;
             if (pausedAgents.has(agent.id) || active.has(agent.id)) continue;
             const response = orchestrator.submit(ownerId, { agent: agent.id, provider: "local", input: suggest(agent) },
-                { uniqueActiveAgent: true });
+                { uniqueActiveAgent: true, scheduleDay });
             if (response.status === 202) {
                 queued += 1;
                 active.add(agent.id);
@@ -100,7 +103,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
                 priorRevision !== revision || ownerId !== activeOwnerId()) return;
             const ordered = [...registry.slice(cursor), ...registry.slice(0, cursor)];
             cursor = (cursor + 1) % registry.length;
-            const queued = queueAgents(ownerId, ordered, 1);
+            const queued = daily ? queueAgents(ownerId, ordered, ordered.length, riyadhDate.format(new Date())) :
+                queueAgents(ownerId, ordered, 1);
             if (queued) note(ownerId, "automatic-cycle", queued);
         } catch {
             // The polling loop should survive a temporary store failure.
@@ -133,9 +137,16 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
                     break;
                 case "auto-on":
                     automatic = true;
+                    daily = false;
+                    break;
+                case "daily-on":
+                    if (!store) return result(503, { message: "Persistent queue required" });
+                    automatic = true;
+                    daily = true;
                     break;
                 case "auto-off":
                     automatic = false;
+                    daily = false;
                     break;
                 case "stop-agent":
                     pausedAgents.add(agentId);
@@ -150,7 +161,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
                 default:
                     return result(400, { message: "Unknown master command" });
             }
-            store?.writeControls(ownerId, { mode, automatic, pausedAgents: [...pausedAgents] }, command);
+            store?.writeControls(ownerId, { mode, automatic, daily, pausedAgents: [...pausedAgents] }, command);
+            if (command === "daily-on") void tick();
 
             let queued;
             if (["start-all", "start-agent", "restart-failed"].includes(command)) {

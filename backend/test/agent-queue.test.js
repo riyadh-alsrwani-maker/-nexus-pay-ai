@@ -99,6 +99,23 @@ test("scheduled roles deduplicate across queue connections and seal expired leas
     } finally { two.close(); one.close(); }
 });
 
+test("a daily agent job is scheduled once per owner and day across restarts", t => {
+    const path = queuePath(t);
+    const input = { agent: "GLOBAL_RESEARCH" };
+    const options = { uniqueActiveAgent: true, scheduleDay: "2026-12-10" };
+    let queue = openAgentQueue(path);
+    const first = queue.enqueue(1, input, options);
+    const leased = queue.claim(1);
+    queue.complete(1, first.id, leased.leaseToken, { text: "Fixture" });
+    queue.close();
+    queue = openAgentQueue(path);
+    try {
+        assert.equal(queue.enqueue(1, input, options), null);
+        assert.ok(queue.enqueue(2, input, options));
+        assert.ok(queue.enqueue(1, input, { ...options, scheduleDay: "2026-12-11" }));
+    } finally { queue.close(); }
+});
+
 test("agent queue persists work, limits each claim to one worker, and scopes queries to the owner", (t) => {
     const path = queuePath(t);
     const input = { category: "market_research" };

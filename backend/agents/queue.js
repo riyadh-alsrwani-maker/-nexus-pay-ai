@@ -63,7 +63,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         db.pragma("busy_timeout = 5000");
         db.transaction(() => {
             const unexpected = db.prepare(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('agent_jobs', 'agent_controls', 'agent_audit', 'agent_usage', 'sqlite_sequence') LIMIT 1"
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('agent_jobs', 'agent_controls', 'agent_audit', 'agent_usage', 'agent_daily_runs', 'sqlite_sequence') LIMIT 1"
             ).get();
             if (unexpected) throw new Error("Agent queue requires a separate SQLite database");
             db.exec(`
@@ -94,6 +94,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
                     provider TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
                     measured INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
                     output_tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, day)
+                );
+                CREATE TABLE IF NOT EXISTS agent_daily_runs (
+                    owner_id INTEGER NOT NULL, agent TEXT NOT NULL, day TEXT NOT NULL,
+                    PRIMARY KEY(owner_id, agent, day)
                 );
             `);
         }).immediate();
@@ -176,8 +180,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         audit(ownerId, "claimed", job.id, now);
         return { ...jobFromRow(get.get(ownerId, job.id)), leaseToken };
     });
-    const enqueueJob = db.transaction((id, ownerId, input, now, uniqueActiveAgent) => {
+    const reserveDailyRun = db.prepare("INSERT OR IGNORE INTO agent_daily_runs (owner_id, agent, day) VALUES (?, ?, ?)");
+    const enqueueJob = db.transaction((id, ownerId, input, now, uniqueActiveAgent, scheduleDay) => {
         if (uniqueActiveAgent && activeAgent.get(ownerId, input.agent)) return null;
+        if (scheduleDay && !reserveDailyRun.run(ownerId, input.agent, scheduleDay).changes) return null;
         insert.run(id, ownerId, encode(input), now, now);
         audit(ownerId, "queued", id, now);
         return jobFromRow(get.get(ownerId, id));
@@ -219,11 +225,11 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             saveControls.immediate(ownerId, state, action);
         },
-        enqueue(ownerId, input, { uniqueActiveAgent = false } = {}) {
+        enqueue(ownerId, input, { uniqueActiveAgent = false, scheduleDay } = {}) {
             requireOwner(ownerId);
             const id = randomUUID();
             const now = clock();
-            return enqueueJob.immediate(id, ownerId, input, now, uniqueActiveAgent);
+            return enqueueJob.immediate(id, ownerId, input, now, uniqueActiveAgent, scheduleDay);
         },
         get(ownerId, id) {
             requireOwner(ownerId);

@@ -203,4 +203,9 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(batch.status, 200);
     assert.equal(batch.body.queued, dashboard.body.registry.length);
     assert.ok(batch.body.events.some(event => event.action === "start-all"));
+    const daily = await control("daily-on");
+    assert.equal(daily.status, 200);
+    assert.equal(daily.body.automatic, true);
+    assert.equal(daily.body.daily, true);
+    assert.equal((await control("auto-off")).body.daily, false);
 });

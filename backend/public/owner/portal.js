@@ -409,7 +409,8 @@ async function loadMaster() {
     fillSelect("master-agent", data.registry.map(agent => ({ value: agent.id,
         label: agent.id + (control.pausedAgents.includes(agent.id) ? " · متوقف" : running.has(agent.id) ? " · يعمل" : "") })));
     const operations = summaryCard("التشغيل", [
-        ["حالة المركز", states[control.mode] ?? control.mode], ["التشغيل التلقائي", control.automatic ? "مفعّل" : "متوقف"],
+        ["حالة المركز", states[control.mode] ?? control.mode],
+        ["التشغيل التلقائي", control.automatic ? (control.daily ? "دفعة يومية بتوقيت الرياض" : "دوري") : "متوقف"],
         ["وكلاء لديهم مزوّد متصل", data.registry.filter(agent => agent.allowedProviders.some(name => connected.has(name))).length],
         ["وكلاء يعملون الآن", running.size], ["مهام نشطة", taskCount(["queued", "running"])],
         ["مكتملة من أحدث المهام", taskCount(["completed"])], ["متعطلة من أحدث المهام", taskCount(["failed"])],
