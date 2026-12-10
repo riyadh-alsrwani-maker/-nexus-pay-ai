@@ -7,7 +7,7 @@ const { decryptSecret } = require("../security/mfa");
 const { matchingStep } = require("../security/ownerTotp");
 const { createSession } = require("../security/ownerSessions");
 const { ipLimit, ownerLimit } = require("../security/ownerRateLimit");
-const { smsAuthEnabled, smsProtected, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin } = require("../security/ownerSmsAuth");
+const { otpChannelEnabled, preferredOtpChannel, smsProtected, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin } = require("../security/ownerSmsAuth");
 const { username } = require("../security/ownerIdentity");
 const router = express.Router();
 
@@ -19,7 +19,8 @@ const dummySalt = Buffer.alloc(16);
 const dummyHash = `scrypt$16384$8$1$${dummySalt.toString("hex")}$${crypto.scryptSync("dummy-password", dummySalt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex")}`;
 const unauthorized = res => res.status(401).json({ success: false, message: "بيانات الدخول أو رمز التحقق غير صحيح." });
 
-router.get("/phone-countries", (_req, res) => res.json({ countries: phoneCountries, smsAvailable: smsAuthEnabled() }));
+router.get("/phone-countries", (_req, res) => res.json({ countries: phoneCountries, otpChannel: preferredOtpChannel(),
+    smsAvailable: otpChannelEnabled("sms"), emailAvailable: otpChannelEnabled("email") }));
 
 router.post("/login", ipLimit, ownerLimit, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -40,30 +41,32 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
             return unauthorized(res);
         }
 
-        if (input.method === "sms" && owner.mfa_enabled === 1) {
+        if (["sms", "email"].includes(input.method) && owner.mfa_enabled === 1) {
             return res.status(409).json({ success: false, requiresExistingAuthenticator: true, message: "أدخل رمز الحساب المرتبط سابقًا بتطبيق المصادقة." });
         }
         const protectedBySms = owner.mfa_enabled === 0 && smsProtected(db, owner.id);
         if (protectedBySms && input.method === "totp") {
-            return res.status(409).json({ success: false, message: "استخدم رسالة SMS للتحقق من حساب المالك." });
+            return res.status(409).json({ success: false, message: "استخدم طريقة التحقق المعتمدة لحساب المالك." });
         }
-        const useSms = input.method === "sms" || protectedBySms;
-        if (useSms) {
-            const phone = normalizeSmsPhone(input.phone, input.phoneCountry);
-            if (!phone) return res.status(400).json({ success: false, message: "أدخل رقم الجوال مع مفتاح الدولة، مثل +966." });
-            if (!smsAuthEnabled()) return res.status(503).json({
-                success: false, message: "إرسال SMS غير مهيّأ. يلزم إعداد مزوّد الرسائل ورقم هاتف المالك."
+        const channel = input.method === "email" || input.method === "sms" ? input.method : preferredOtpChannel();
+        const useOtp = input.method === "sms" || input.method === "email" || protectedBySms;
+        if (useOtp) {
+            const phone = channel === "sms" ? normalizeSmsPhone(input.phone, input.phoneCountry) : null;
+            if (channel === "sms" && !phone) return res.status(400).json({ success: false, message: "أدخل رقم الجوال مع مفتاح الدولة، مثل +966." });
+            if (!otpChannelEnabled(channel)) return res.status(503).json({
+                success: false, message: channel === "email" ? "إرسال البريد غير مهيّأ على الخادم." : "إرسال SMS غير مهيّأ على الخادم."
             });
-            const result = await beginSmsLogin(db, owner, phone);
+            const result = await beginSmsLogin(db, owner, phone, channel);
             if (result.status === 202) return res.status(202).json({
-                success: true, requiresSmsCode: true, challenge: result.challenge, expiresAt: result.expiresAt
+                success: true, requiresSmsCode: channel === "sms", requiresEmailCode: channel === "email",
+                challenge: result.challenge, expiresAt: result.expiresAt
             });
             if (result.status === 401) return unauthorized(res);
             if (result.status === 403) return res.status(403).json({
                 success: false, message: "رقم الجوال المدخل لا يطابق الرقم المعتمد لحساب المالك."
             });
             return res.status(result.status).json({ success: false,
-                message: result.status === 429 ? "تم بلوغ حد طلب رموز SMS مؤقتًا. حاول لاحقًا." : "تعذّر إرسال رسالة SMS." });
+                message: result.status === 429 ? "تم بلوغ حد طلب رموز التحقق مؤقتًا. حاول لاحقًا." : "تعذّر إرسال رمز التحقق." });
         }
 
         // Recheck current account inside an immediate transaction after the async
@@ -98,17 +101,22 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
         return res.status(500).json({ success: false, message: "Login service temporarily unavailable" });
     }
 });
-router.post("/login/sms/verify", ipLimit, ownerLimit, (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    if (!smsAuthEnabled()) return unauthorized(res);
-    try {
-        const session = completeSmsLogin(db, req.body?.challenge, req.body?.code);
-        if (!session) return res.status(401).json({ success: false, message: "رمز SMS غير صحيح أو انتهت صلاحيته." });
-        return res.json({ success: true, ...session });
-    } catch {
-        console.error("Owner SMS verification failed");
-        return res.status(500).json({ success: false, message: "تعذّر التحقق من رمز SMS." });
-    }
-});
+function verifyOtp(channel) {
+    return (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        if (!otpChannelEnabled(channel)) return unauthorized(res);
+        try {
+            const session = completeSmsLogin(db, req.body?.challenge, req.body?.code, channel);
+            if (!session) return res.status(401).json({ success: false, message: "رمز التحقق غير صحيح أو انتهت صلاحيته." });
+            return res.json({ success: true, ...session });
+        } catch {
+            console.error("Owner SMS verification failed");
+            return res.status(500).json({ success: false, message: "تعذّر التحقق من رمز SMS." });
+        }
+    };
+}
+
+router.post("/login/sms/verify", ipLimit, ownerLimit, verifyOtp("sms"));
+router.post("/login/email/verify", ipLimit, ownerLimit, verifyOtp("email"));
 
 module.exports = router;

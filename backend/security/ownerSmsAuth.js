@@ -43,21 +43,37 @@ const phoneCountries = getCountries().map(code => ({
     code, name: regionNames.of(code), callingCode: "+" + getCountryCallingCode(code)
 })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
 
-function smsSessionProof() {
+function preferredOtpChannel() {
+    return process.env.NEXUS_OWNER_OTP_CHANNEL === "email" ? "email" : "sms";
+}
+
+function emailAuthEnabled() {
+    return preferredOtpChannel() === "email" &&
+        /^[!-~]{16,256}$/.test(process.env.NEXUS_OWNER_RESEND_API_KEY ?? "") &&
+        /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(process.env.NEXUS_OWNER_EMAIL_FROM ?? "") &&
+        /^[a-f0-9]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY ?? "");
+}
+
+function otpChannelEnabled(channel) {
+    return channel === "email" ? emailAuthEnabled() : preferredOtpChannel() === "sms" && smsAuthEnabled();
+}
+
+function smsSessionProof(channel = "sms", email = "") {
     return createHmac("sha256", Buffer.from(process.env.MFA_ENCRYPTION_KEY, "hex"))
-        .update(JSON.stringify(["nexus-owner-sms-session-v1", process.env.NEXUS_OWNER_SMS_TO, smsSessionEpoch]))
+        .update(JSON.stringify(["nexus-owner-otp-session-v1", channel, channel === "email" ? email : process.env.NEXUS_OWNER_SMS_TO, smsSessionEpoch]))
         .digest("hex");
 }
 
 function smsProtected(db, userId) {
-    return smsAuthEnabled() || Boolean(db.prepare(`SELECT 1 FROM audit_logs
-        WHERE user_id = ? AND action = 'owner_sms_login_verified'
-        AND resource_type = 'owner_sms_session' LIMIT 1`).get(userId));
+    return process.env.NEXUS_OWNER_OTP_CHANNEL === "email" || process.env.NEXUS_OWNER_SMS_AUTH === "true" ||
+        Boolean(db.prepare(`SELECT 1 FROM audit_logs
+        WHERE user_id = ? AND action IN ('owner_sms_login_verified','owner_email_login_verified')
+        AND resource_type IN ('owner_sms_session','owner_email_session') LIMIT 1`).get(userId));
 }
 
-function fingerprint(owner, nonce, code) {
+function fingerprint(owner, nonce, code, channel) {
     return createHmac("sha256", Buffer.from(process.env.MFA_ENCRYPTION_KEY, "hex"))
-        .update(JSON.stringify(["nexus-owner-sms-v1", owner.id, owner.email, owner.password_hash, process.env.NEXUS_OWNER_SMS_TO, nonce, code]))
+        .update(JSON.stringify(["nexus-owner-otp-v1", channel, owner.id, owner.email, owner.password_hash, channel === "sms" ? process.env.NEXUS_OWNER_SMS_TO : null, nonce, code]))
         .digest("hex");
 }
 
@@ -103,8 +119,26 @@ async function sendCode(code) {
     return sendWithTwilio(text);
 }
 
-async function beginSmsLogin(db, owner, phone) {
-    if (phone !== process.env.NEXUS_OWNER_SMS_TO) return { status: 403 };
+async function sendEmailCode(email, code) {
+    const response = await fetch("https://api.resend.com/emails", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+        headers: { Authorization: "Bearer " + process.env.NEXUS_OWNER_RESEND_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+            from: process.env.NEXUS_OWNER_EMAIL_FROM, to: [email],
+            subject: "NEXUS PAY AI login code", text: "Your NEXUS PAY AI sign-in code is " + code + ". Expires in 5 minutes."
+        })
+    });
+    if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error("Email delivery rejected");
+    }
+    const result = await readJson(response, 16 * 1024);
+    if (typeof result?.id !== "string" || !result.id) throw new Error("Email delivery rejected");
+}
+
+async function beginSmsLogin(db, owner, phone, channel = "sms") {
+    if (!otpChannelEnabled(channel)) return { status: 503 };
+    if (channel === "sms" && phone !== process.env.NEXUS_OWNER_SMS_TO) return { status: 403 };
     const nonce = randomBytes(32).toString("hex");
     const code = String(randomInt(1_000_000)).padStart(6, "0");
     const challenge = db.transaction(() => {
@@ -121,12 +155,13 @@ async function beginSmsLogin(db, owner, phone) {
             .run(new Date(now).toISOString(), owner.id);
         const expiresAt = new Date(now + 300_000).toISOString();
         const record = db.prepare("INSERT INTO owner_login_challenges (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
-            .run(owner.id, hashToken(nonce) + "." + fingerprint(current, nonce, code), new Date(now).toISOString(), expiresAt);
+            .run(owner.id, hashToken(nonce) + "." + fingerprint(current, nonce, code, channel), new Date(now).toISOString(), expiresAt);
         return { status: 202, id: record.lastInsertRowid, expiresAt };
     }).immediate();
     if (challenge.status !== 202) return challenge;
     try {
-        await sendCode(code);
+        if (channel === "email") await sendEmailCode(owner.email, code);
+        else await sendCode(code);
         return { status: 202, challenge: challenge.id + "." + nonce, expiresAt: challenge.expiresAt };
     } catch {
         db.prepare("UPDATE owner_login_challenges SET revoked_at = ? WHERE id = ?").run(new Date().toISOString(), challenge.id);
@@ -134,7 +169,8 @@ async function beginSmsLogin(db, owner, phone) {
     }
 }
 
-function completeSmsLogin(db, challenge, code) {
+function completeSmsLogin(db, challenge, code, channel = "sms") {
+    if (!otpChannelEnabled(channel)) return null;
     const match = typeof challenge === "string" && /^(\d{1,15})\.([a-f0-9]{64})$/.exec(challenge);
     if (!match || typeof code !== "string" || !/^\d{6}$/.test(code)) return null;
 
@@ -147,7 +183,7 @@ function completeSmsLogin(db, challenge, code) {
         const [nonceHash, codeHash] = record.token_hash.split(".");
         if (!timingSafeEqual(Buffer.from(nonceHash, "hex"), Buffer.from(hashToken(match[2]), "hex"))) return null;
         const expected = Buffer.from(codeHash, "hex");
-        const actual = Buffer.from(fingerprint(record, match[2], code), "hex");
+        const actual = Buffer.from(fingerprint(record, match[2], code, channel), "hex");
         if (!timingSafeEqual(expected, actual)) {
             db.prepare("UPDATE owner_login_challenges SET attempts = attempts + 1 WHERE id = ?").run(record.challenge_id);
             return null;
@@ -157,9 +193,9 @@ function completeSmsLogin(db, challenge, code) {
         const session = createSession(db, record.id, "owner_full", 12 * 60 * 60 * 1000, now);
         const { id } = db.prepare("SELECT id FROM owner_sessions WHERE token_hash = ?").get(hashToken(session.token));
         db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, resource_id, details) VALUES (?, ?, ?, ?, ?)")
-            .run(record.id, "owner_sms_login_verified", "owner_sms_session", String(id), smsSessionProof());
+            .run(record.id, "owner_" + channel + "_login_verified", "owner_" + channel + "_session", String(id), smsSessionProof(channel, record.email));
         return session;
     }).immediate();
 }
 
-module.exports = { smsAuthEnabled, smsProtected, smsSessionProof, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin };
+module.exports = { smsAuthEnabled, smsProtected, smsSessionProof, otpChannelEnabled, preferredOtpChannel, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin };

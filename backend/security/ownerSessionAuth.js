@@ -1,6 +1,6 @@
 "use strict";
 const { username, roles } = require("./ownerIdentity");
-const { smsAuthEnabled, smsProtected, smsSessionProof } = require("./ownerSmsAuth");
+const { otpChannelEnabled, preferredOtpChannel, smsProtected, smsSessionProof } = require("./ownerSmsAuth");
 const db = require("../database/db");
 const { hashToken, validTime } = require("./ownerSessions");
 
@@ -21,11 +21,13 @@ function authFor(type) {
             const verifiedAt = Date.parse(session.mfa_verified_at);
             if (type === "owner_full") {
                 const totp = session.mfa_enabled === 1 && session.mfa_secret_encrypted;
-                const sms = session.mfa_enabled === 0 && smsAuthEnabled() && db.prepare(`
-                    SELECT 1 FROM audit_logs WHERE user_id = ? AND action = 'owner_sms_login_verified'
-                    AND resource_type = 'owner_sms_session' AND resource_id = ? AND details = ? LIMIT 1
-                `).get(session.user_id, String(session.session_id), smsSessionProof());
-                if ((!totp && !sms) || !Number.isFinite(verifiedAt) || verifiedAt > Date.now()) {
+                const channel = preferredOtpChannel();
+                const otp = session.mfa_enabled === 0 && otpChannelEnabled(channel) && db.prepare(`
+                    SELECT 1 FROM audit_logs WHERE user_id = ? AND action = ?
+                    AND resource_type = ? AND resource_id = ? AND details = ? LIMIT 1
+                `).get(session.user_id, "owner_" + channel + "_login_verified", "owner_" + channel + "_session",
+                    String(session.session_id), smsSessionProof(channel, session.email));
+                if ((!totp && !otp) || !Number.isFinite(verifiedAt) || verifiedAt > Date.now()) {
                     return res.status(401).json({ success: false, message: "MFA verification required" });
                 }
             }

@@ -17,15 +17,17 @@
 <h2>تسجيل الدخول</h2>
 <label>اسم المستخدم <input name="username" value="naifalsrwanii-dot" readonly autocomplete="username" dir="ltr"></label>
 <label>كلمة المرور <input name="password" type="password" required autocomplete="current-password"></label>
+<div id="sms-fields" hidden>
 <label>البلد أو الإقليم (عند إدخال رقم محلي) <select id="owner-phone-country" name="phoneCountry" aria-describedby="owner-phone-hint">
 <option value="">سأدخل الرقم بصيغته الدولية</option>
 </select></label>
 <label>رقم الجوال لاستلام رمز SMS <input name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="owner-phone-hint" dir="ltr"></label>
 <p id="owner-phone-hint">أدخل رقم الهاتف المعتمد مسبقًا لحساب المالك. اكتب الرقم الدولي مع علامة +، أو اختر البلد لإدخال الرقم المحلي.</p>
+</div>
 <div id="existing-authenticator" hidden></div>
 <button type="submit">دخول</button>
 <p id="login-message" class="login-message" role="status" aria-live="polite"></p>
-<p id="sms-availability" class="login-message" hidden>إرسال SMS غير مفعّل على هذا الخادم. إدخال الرقم وحده لا يرسل رسالة.</p>
+<p id="otp-availability" class="login-message" role="status" hidden></p>
 </form>
 <details id="enrollment">
 <summary>تسجيل المالك لأول مرة</summary>
@@ -38,11 +40,12 @@
 </details>
 </section>
 <form id="sms-verification" method="post" hidden>
-<h2>التحقق برسالة SMS</h2>
-<p>أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
-<label>رمز SMS <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<h2 id="otp-title">التحقق برسالة SMS</h2>
+<p id="otp-hint">أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
+<label><span id="otp-code-label">رمز SMS</span><input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
 <button>تحقق ودخول</button>
 <button type="button" id="sms-cancel">العودة إلى تسجيل الدخول</button>
+<p id="otp-message" class="login-message" role="status"></p>
 </form>
 <form id="mfa" method="post" hidden>
 <h2>ربط تطبيق المصادقة</h2>

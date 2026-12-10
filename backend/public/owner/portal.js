@@ -3,15 +3,15 @@
 const element = id => document.getElementById(id);
 let token;
 let expiration;
-let smsChallenge;
+let otpChallenge;
 
-async function request(path, { body, accept = "application/json" } = {}) {
+async function request(path, { body, accept = "application/json", signal } = {}) {
     const headers = { Accept: accept };
     const requestToken = token;
     if (requestToken) headers.Authorization = "Bearer " + requestToken;
     if (body) headers["Content-Type"] = "application/json";
     const response = await fetch("/api/owner/" + path, {
-        headers, cache: "no-store", method: body ? "POST" : "GET",
+        headers, cache: "no-store", signal, method: body ? "POST" : "GET",
         body: body ? JSON.stringify(body) : undefined
     });
     if (!response.ok) {
@@ -34,7 +34,8 @@ function clearSession() {
     element("opportunity-stage").reset();
     element("opportunity-stage").elements.namedItem("id").replaceChildren();
     clearMfaSetup();
-    smsChallenge = undefined;
+    otpChallenge = undefined;
+    element("otp-message").textContent = "";
     element("sms-verification").reset();
     element("sms-verification").hidden = true;
     element("mfa").reset();
@@ -88,7 +89,7 @@ function action(id, eventName, handler, messageId = "message", pendingMessage = 
 
 action("login", "submit", async form => {
     const input = Object.fromEntries(new FormData(form));
-    input.method = element("existing-authenticator").hidden ? "sms" : "totp";
+    input.method = element("existing-authenticator").hidden ? await otpConfiguration : "totp";
     if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
     if (input.method === "sms") {
         input.phone = input.phone.trim();
@@ -122,10 +123,8 @@ action("login", "submit", async form => {
     form.reset();
     element("existing-authenticator").replaceChildren();
     element("existing-authenticator").hidden = true;
-    if (session.requiresSmsCode) {
-        smsChallenge = session.challenge;
-        element("access").hidden = true;
-        element("sms-verification").hidden = false;
+    if (session.requiresEmailCode || session.requiresSmsCode) {
+        showOtpVerification(session);
         return;
     }
     saveSession(session);
@@ -144,18 +143,42 @@ action("login", "submit", async form => {
     }
 }, "login-message", "جارٍ التحقق من بيانات الدخول…");
 
+function showOtpVerification(session) {
+    const email = session.requiresEmailCode === true;
+    otpChallenge = { channel: email ? "email" : "sms", challenge: session.challenge };
+    element("otp-title").textContent = email ? "التحقق عبر البريد الإلكتروني" : "التحقق برسالة SMS";
+    element("otp-hint").textContent = email
+        ? "أُرسل رمز إلى البريد الإلكتروني المعتمد لحساب المالك."
+        : "أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.";
+    element("otp-code-label").textContent = email ? "رمز البريد الإلكتروني" : "رمز SMS";
+    element("otp-message").textContent = "";
+    element("access").hidden = true;
+    const form = element("sms-verification");
+    form.hidden = false;
+    form.elements.namedItem("code").focus();
+}
+
 element("sms-cancel").addEventListener("click", clearSession);
 action("sms-verification", "submit", async form => {
-    const challenge = smsChallenge;
+    const pending = otpChallenge;
+    if (!pending) return;
     const code = new FormData(form).get("code");
-    const session = await request("login/sms/verify", { body: { challenge, code } });
-    if (smsChallenge !== challenge) return;
-    smsChallenge = undefined;
+    let session;
+    try {
+        session = await request("login/" + pending.channel + "/verify", {
+            body: { challenge: pending.challenge, code }
+        });
+    } catch (error) {
+        if (otpChallenge === pending) throw error;
+        return;
+    }
+    if (otpChallenge !== pending) return;
+    otpChallenge = undefined;
     form.reset();
     form.hidden = true;
     saveSession(session);
     await showDashboard();
-});
+}, "otp-message");
 
 action("mfa", "submit", async form => {
     const currentToken = token;
@@ -348,20 +371,30 @@ action("agent-probe", "submit", async form => {
 });
 
 
-async function loadPhoneCountries() {
+async function loadOtpConfiguration() {
+    let data;
     try {
-        const { countries, smsAvailable } = await request("phone-countries");
-        element("sms-availability").hidden = smsAvailable !== false;
+        data = await request("phone-countries", { signal: AbortSignal.timeout?.(5000) });
+    } catch {
+        // A full international number remains usable if configuration cannot be loaded.
+    }
+    const email = data?.otpChannel === "email";
+    element("sms-fields").hidden = email;
+    const availability = element("otp-availability");
+    availability.hidden = (email ? data.emailAvailable : data?.smsAvailable) !== false;
+    availability.textContent = email
+        ? "إرسال رمز البريد الإلكتروني غير مفعّل على هذا الخادم."
+        : "إرسال SMS غير مفعّل على هذا الخادم. إدخال الرقم وحده لا يرسل رسالة.";
+    if (!email && Array.isArray(data?.countries)) {
         fillSelect("owner-phone-country", [
             { value: "", label: "سأدخل الرقم بصيغته الدولية" },
-            ...countries.map(({ code, name, callingCode }) => ({
+            ...data.countries.map(({ code, name, callingCode }) => ({
                 value: code,
                 label: name + " (+" + String(callingCode).replace(/^\+/, "") + ")"
             }))
         ]);
-    } catch {
-        // The original option still accepts a full international number.
     }
+    return email ? "email" : "sms";
 }
 
-void loadPhoneCountries();
+const otpConfiguration = loadOtpConfiguration();

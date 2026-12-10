@@ -5,7 +5,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const db = require("../database/db");
 const ownerAuth = require("../security/ownerAuth");
-const { smsAuthEnabled } = require("../security/ownerSmsAuth");
+const { otpChannelEnabled, preferredOtpChannel } = require("../security/ownerSmsAuth");
 const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
@@ -37,7 +37,8 @@ if (process.env.NEXUS_AI_QUEUE_PATH) {
 const activeOwner = db.prepare(`SELECT u.id FROM users u WHERE u.role = 'owner' AND u.account_status = 'active'
     AND (u.mfa_enabled = 1 OR (? AND EXISTS (
         SELECT 1 FROM audit_logs a WHERE a.user_id = u.id
-        AND a.resource_type = 'owner_sms_session' AND a.action = 'owner_sms_login_verified'
+        AND a.resource_type IN ('owner_sms_session','owner_email_session')
+        AND a.action IN ('owner_sms_login_verified','owner_email_login_verified')
     ))) ORDER BY u.id LIMIT 1`);
 let providers = {};
 try {
@@ -47,7 +48,7 @@ try {
 }
 const orchestrator = createOrchestrator({
     queue, providers,
-    activeOwnerId: () => activeOwner.get(Number(smsAuthEnabled()))?.id,
+    activeOwnerId: () => activeOwner.get(Number(otpChannelEnabled(preferredOtpChannel())))?.id,
     remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true"
 });
 const router = express.Router();
