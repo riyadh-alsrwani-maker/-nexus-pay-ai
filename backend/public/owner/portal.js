@@ -84,8 +84,20 @@ function action(id, eventName, handler, messageId = "message") {
 
 action("login", "submit", async (form, submitter) => {
     const input = Object.fromEntries(new FormData(form));
-    input.method = submitter?.value || "sms";
+    input.method = submitter?.value === "totp" ? "totp" : "sms";
     if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
+    if (input.method === "sms") {
+        input.phone = input.phone.trim();
+        if (!input.phone) {
+            form.elements.namedItem("phone").focus();
+            throw new Error("أدخل رقم هاتف المالك المعتمد.");
+        }
+        delete input.code;
+        if (!input.phoneCountry) delete input.phoneCountry;
+    } else {
+        delete input.phone;
+        delete input.phoneCountry;
+    }
     const session = await request("login", { body: input });
     form.reset();
     if (session.requiresSmsCode) {
@@ -312,3 +324,21 @@ action("agent-probe", "submit", async form => {
         if (currentToken && token === currentToken) await loadAgents();
     }
 });
+
+
+async function loadPhoneCountries() {
+    try {
+        const { countries } = await request("phone-countries");
+        fillSelect("owner-phone-country", [
+            { value: "", label: "سأدخل الرقم بصيغته الدولية" },
+            ...countries.map(({ code, name, callingCode }) => ({
+                value: code,
+                label: name + " (+" + String(callingCode).replace(/^\+/, "") + ")"
+            }))
+        ]);
+    } catch {
+        // The original option still accepts a full international number.
+    }
+}
+
+void loadPhoneCountries();

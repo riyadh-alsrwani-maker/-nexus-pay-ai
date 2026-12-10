@@ -8,7 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 test("SMS login authenticates the password and phone, rejects replay and protects existing TOTP", async t => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-email-login-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-sms-login-"));
     Object.assign(process.env, {
         NODE_ENV: "test", DATABASE_PATH: path.join(dir, "isolated.sqlite"), NEXUS_INIT_NEW_DATABASE: "true",
         MFA_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex"),
@@ -20,7 +20,7 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     const delivered = [];
     const realFetch = global.fetch;
     global.fetch = async (url, options) => {
-        if (url !== "https://api.twilio.com/2010-04-01/Accounts/" + process.env.NEXUS_TWILIO_ACCOUNT_SID + "/Messages.json") return realFetch(url, options);
+        assert.equal(url, "https://api.twilio.com/2010-04-01/Accounts/" + process.env.NEXUS_TWILIO_ACCOUNT_SID + "/Messages.json");
         assert.equal(options.redirect, "error");
         assert.equal(options.headers.Authorization, "Basic " + Buffer.from(process.env.NEXUS_TWILIO_ACCOUNT_SID + ":fixture-provider-secret").toString("base64"));
         delivered.push(Object.fromEntries(options.body));
@@ -47,11 +47,28 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     function post(route, data) {
         return realFetch(origin + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     }
-    const login = { username: "naifalsrwanii-dot", password, method: "sms" };
+    const login = { username: "naifalsrwanii-dot", password, method: "sms", phone: "+15550100010" };
     assert.equal((await post("login", { ...login, password: "incorrect" })).status, 401);
+    assert.equal((await post("login", { ...login, phone: undefined })).status, 400);
+    assert.equal((await post("login", { ...login, phone: "555-010-0010" })).status, 400);
+    assert.equal((await post("login", { ...login, phone: 15550100010 })).status, 400);
+    assert.equal((await post("login", { ...login, phone: "+15550100011" })).status, 403);
     assert.equal(delivered.length, 0);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM owner_login_challenges").get().count, 0);
 
-    const start = await post("login", login);
+    const countriesResponse = await realFetch(origin + "phone-countries");
+    assert.equal(countriesResponse.status, 200);
+    const { countries } = await countriesResponse.json();
+    assert.ok(countries.length > 200);
+    assert.equal(countries.find(country => country.code === "SA").callingCode, "+966");
+    assert.equal(countries.find(country => country.code === "EG").callingCode, "+20");
+    assert.equal(countries.find(country => country.code === "CA").callingCode, "+1");
+    const { worldBank } = require("../services/worldBankConfig");
+    for (const { alpha2 } of Object.values(worldBank.countries)) {
+        assert.ok(countries.some(country => country.code === alpha2));
+    }
+    assert.equal((await post("login", { ...login, method: "totp" })).status, 409);
+    const start = await post("login", { ...login, phone: "(٥٥٥) ٠١٠-٠٠١٠", phoneCountry: "US" });
     assert.equal(start.status, 202);
     assert.equal(start.headers.get("cache-control"), "no-store");
     const { challenge, token } = await start.json();
@@ -69,6 +86,9 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     const { token: verifiedToken } = await verified.json();
     const headers = { Authorization: "Bearer " + verifiedToken };
     assert.equal((await realFetch(origin + "dashboard", { headers })).status, 200);
+    process.env.NEXUS_OWNER_SMS_TO = "+15550100011";
+    assert.equal((await realFetch(origin + "dashboard", { headers })).status, 401);
+    process.env.NEXUS_OWNER_SMS_TO = login.phone;
     assert.equal((await post("login/sms/verify", { challenge, code })).status, 401);
 
     db.prepare("UPDATE owner_login_challenges SET created_at = ?").run(new Date(Date.now() - 61_000).toISOString());

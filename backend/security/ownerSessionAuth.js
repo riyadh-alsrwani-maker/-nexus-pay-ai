@@ -1,6 +1,6 @@
 "use strict";
 const { username, roles } = require("./ownerIdentity");
-const { smsAuthEnabled } = require("./ownerSmsAuth");
+const { smsAuthEnabled, smsProtected, smsSessionProof } = require("./ownerSmsAuth");
 const db = require("../database/db");
 const { hashToken, validTime } = require("./ownerSessions");
 
@@ -23,13 +23,13 @@ function authFor(type) {
                 const totp = session.mfa_enabled === 1 && session.mfa_secret_encrypted;
                 const sms = session.mfa_enabled === 0 && smsAuthEnabled() && db.prepare(`
                     SELECT 1 FROM audit_logs WHERE user_id = ? AND action = 'owner_sms_login_verified'
-                    AND resource_type = 'owner_sms_session' AND resource_id = ? LIMIT 1
-                `).get(session.user_id, String(session.session_id));
+                    AND resource_type = 'owner_sms_session' AND resource_id = ? AND details = ? LIMIT 1
+                `).get(session.user_id, String(session.session_id), smsSessionProof());
                 if ((!totp && !sms) || !Number.isFinite(verifiedAt) || verifiedAt > Date.now()) {
                     return res.status(401).json({ success: false, message: "MFA verification required" });
                 }
             }
-            if (type === "mfa_setup" && session.mfa_enabled !== 0)
+            if (type === "mfa_setup" && (session.mfa_enabled !== 0 || smsProtected(db, session.user_id)))
                 return res.status(403).json({ success: false, message: "MFA setup is unavailable" });
             // Ensure a concurrent revocation cannot be overwritten by last-seen.
             const changed = db.prepare("UPDATE owner_sessions SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL")

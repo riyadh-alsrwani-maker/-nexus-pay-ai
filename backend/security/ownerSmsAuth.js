@@ -1,9 +1,22 @@
 "use strict";
 
 const { randomBytes, randomInt, createHmac, timingSafeEqual } = require("node:crypto");
+const { getCountries, getCountryCallingCode, isSupportedCountry, parsePhoneNumberFromString } = require("libphonenumber-js");
 const { createSession, hashToken, validTime } = require("./ownerSessions");
 
 const phoneNumber = /^\+[1-9]\d{7,14}$/;
+const smsSessionEpoch = randomBytes(32).toString("hex");
+
+function normalizeSmsPhone(value, country) {
+    if (typeof value !== "string" || value.length > 40) return null;
+    if (country !== undefined && (typeof country !== "string" || !isSupportedCountry(country))) return null;
+    const formatted = value.trim().replace(/[٠-٩۰-۹]/g, digit =>
+        String(digit.charCodeAt(0) - (digit <= "٩" ? 0x660 : 0x6f0))
+    ).replace(/[ ()-]/g, "");
+    if (!/^(\+)?\d+$/.test(formatted) || (!country && !formatted.startsWith("+"))) return null;
+    const parsed = parsePhoneNumberFromString(formatted, { defaultCountry: country, extract: false });
+    return parsed?.isPossible() ? parsed.number : null;
+}
 
 function smsAuthEnabled(env = process.env) {
     return env.NEXUS_OWNER_SMS_AUTH === "true" &&
@@ -14,6 +27,23 @@ function smsAuthEnabled(env = process.env) {
             ? /^MG[a-f0-9]{32}$/i.test(env.NEXUS_TWILIO_MESSAGING_SERVICE_SID)
             : phoneNumber.test(env.NEXUS_TWILIO_SMS_FROM ?? "")) &&
         /^[a-f0-9]{64}$/i.test(env.MFA_ENCRYPTION_KEY ?? "");
+}
+
+const regionNames = new Intl.DisplayNames(["ar"], { type: "region" });
+const phoneCountries = getCountries().map(code => ({
+    code, name: regionNames.of(code), callingCode: "+" + getCountryCallingCode(code)
+})).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+
+function smsSessionProof() {
+    return createHmac("sha256", Buffer.from(process.env.MFA_ENCRYPTION_KEY, "hex"))
+        .update(JSON.stringify(["nexus-owner-sms-session-v1", process.env.NEXUS_OWNER_SMS_TO, smsSessionEpoch]))
+        .digest("hex");
+}
+
+function smsProtected(db, userId) {
+    return smsAuthEnabled() || Boolean(db.prepare(`SELECT 1 FROM audit_logs
+        WHERE user_id = ? AND action = 'owner_sms_login_verified'
+        AND resource_type = 'owner_sms_session' LIMIT 1`).get(userId));
 }
 
 function fingerprint(owner, nonce, code) {
@@ -40,7 +70,8 @@ async function sendCode(code) {
     if (response.status !== 201) throw new Error("SMS delivery rejected");
 }
 
-async function beginSmsLogin(db, owner) {
+async function beginSmsLogin(db, owner, phone) {
+    if (phone !== process.env.NEXUS_OWNER_SMS_TO) return { status: 403 };
     const nonce = randomBytes(32).toString("hex");
     const code = String(randomInt(1_000_000)).padStart(6, "0");
     const challenge = db.transaction(() => {
@@ -50,7 +81,9 @@ async function beginSmsLogin(db, owner) {
         const now = Date.now();
         const recent = db.prepare(`SELECT 1 FROM owner_login_challenges
             WHERE user_id = ? AND created_at > ? LIMIT 1`).get(owner.id, new Date(now - 60_000).toISOString());
-        if (recent) return { status: 429 };
+        const daily = db.prepare("SELECT COUNT(*) AS n FROM owner_login_challenges WHERE user_id = ? AND created_at > ?")
+            .get(owner.id, new Date(now - 86_400_000).toISOString()).n;
+        if (recent || daily >= 10) return { status: 429 };
         db.prepare("UPDATE owner_login_challenges SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND consumed_at IS NULL")
             .run(new Date(now).toISOString(), owner.id);
         const expiresAt = new Date(now + 300_000).toISOString();
@@ -90,10 +123,10 @@ function completeSmsLogin(db, challenge, code) {
         db.prepare("UPDATE owner_login_challenges SET consumed_at = ? WHERE id = ?").run(now, record.challenge_id);
         const session = createSession(db, record.id, "owner_full", 12 * 60 * 60 * 1000, now);
         const { id } = db.prepare("SELECT id FROM owner_sessions WHERE token_hash = ?").get(hashToken(session.token));
-        db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, resource_id) VALUES (?, ?, ?, ?)")
-            .run(record.id, "owner_sms_login_verified", "owner_sms_session", String(id));
+        db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, resource_id, details) VALUES (?, ?, ?, ?, ?)")
+            .run(record.id, "owner_sms_login_verified", "owner_sms_session", String(id), smsSessionProof());
         return session;
     }).immediate();
 }
 
-module.exports = { smsAuthEnabled, beginSmsLogin, completeSmsLogin };
+module.exports = { smsAuthEnabled, smsProtected, smsSessionProof, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin };

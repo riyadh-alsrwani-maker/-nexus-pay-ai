@@ -7,7 +7,7 @@ const { decryptSecret } = require("../security/mfa");
 const { matchingStep } = require("../security/ownerTotp");
 const { createSession } = require("../security/ownerSessions");
 const { ipLimit, ownerLimit } = require("../security/ownerRateLimit");
-const { smsAuthEnabled, beginSmsLogin, completeSmsLogin } = require("../security/ownerSmsAuth");
+const { smsAuthEnabled, smsProtected, phoneCountries, normalizeSmsPhone, beginSmsLogin, completeSmsLogin } = require("../security/ownerSmsAuth");
 const { username } = require("../security/ownerIdentity");
 const router = express.Router();
 
@@ -18,6 +18,8 @@ function auditLogin(action, userId = null) {
 const dummySalt = Buffer.alloc(16);
 const dummyHash = `scrypt$16384$8$1$${dummySalt.toString("hex")}$${crypto.scryptSync("dummy-password", dummySalt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("hex")}`;
 const unauthorized = res => res.status(401).json({ success: false, message: "Invalid login credentials or verification code" });
+
+router.get("/phone-countries", (_req, res) => res.json({ countries: phoneCountries }));
 
 router.post("/login", ipLimit, ownerLimit, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -41,19 +43,27 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
         if (input.method === "sms" && owner.mfa_enabled === 1) {
             return res.status(409).json({ success: false, message: "هذا الحساب مفعّل بتطبيق المصادقة. استخدم التطبيق لتسجيل الدخول." });
         }
-        const useSms = input.method === "sms" ||
-            (owner.mfa_enabled === 0 && smsAuthEnabled() && input.method !== "totp");
+        const protectedBySms = owner.mfa_enabled === 0 && smsProtected(db, owner.id);
+        if (protectedBySms && input.method === "totp") {
+            return res.status(409).json({ success: false, message: "استخدم رسالة SMS للتحقق من حساب المالك." });
+        }
+        const useSms = input.method === "sms" || protectedBySms;
         if (useSms) {
+            const phone = normalizeSmsPhone(input.phone, input.phoneCountry);
+            if (!phone) return res.status(400).json({ success: false, message: "أدخل رقم الجوال مع مفتاح الدولة، مثل +966." });
             if (!smsAuthEnabled()) return res.status(503).json({
                 success: false, message: "إرسال SMS غير مهيّأ. يلزم إعداد مزوّد الرسائل ورقم هاتف المالك."
             });
-            const result = await beginSmsLogin(db, owner);
+            const result = await beginSmsLogin(db, owner, phone);
             if (result.status === 202) return res.status(202).json({
                 success: true, requiresSmsCode: true, challenge: result.challenge, expiresAt: result.expiresAt
             });
             if (result.status === 401) return unauthorized(res);
+            if (result.status === 403) return res.status(403).json({
+                success: false, message: "رقم الجوال المدخل لا يطابق الرقم المعتمد لحساب المالك."
+            });
             return res.status(result.status).json({ success: false,
-                message: result.status === 429 ? "انتظر دقيقة قبل طلب رمز جديد." : "تعذّر إرسال رمز SMS الإلكتروني." });
+                message: result.status === 429 ? "تم بلوغ حد طلب رموز SMS مؤقتًا. حاول لاحقًا." : "تعذّر إرسال رسالة SMS." });
         }
 
         // Recheck current account inside an immediate transaction after the async
@@ -63,6 +73,7 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
                 mfa_secret_encrypted, mfa_last_verified_step FROM users WHERE id = ? AND role = 'owner'`).get(owner.id);
             if (!current || current.account_status !== "active" || current.password_hash !== owner.password_hash) return null;
             if (current.mfa_enabled === 0) {
+                if (smsProtected(db, current.id)) return null;
                 auditLogin("owner_login_mfa_setup", current.id);
                 return { requiresMfaSetup: true, ...createSession(db, current.id, "mfa_setup", 10 * 60 * 1000) };
             }
