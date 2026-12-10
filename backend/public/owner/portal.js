@@ -69,11 +69,11 @@ function saveSession(session) {
 function action(id, eventName, handler, messageId = "message") {
     element(id).addEventListener(eventName, async event => {
         event.preventDefault();
-        const button = event.currentTarget.querySelector("button") || event.currentTarget;
+        const button = event.submitter || event.currentTarget.querySelector("button") || event.currentTarget;
         button.disabled = true;
         element(messageId).textContent = "";
         try {
-            await handler(event.currentTarget);
+            await handler(event.currentTarget, event.submitter);
         } catch (error) {
             element(messageId).textContent = error.message;
         } finally {
@@ -82,8 +82,11 @@ function action(id, eventName, handler, messageId = "message") {
     });
 }
 
-action("login", "submit", async form => {
-    const session = await request("login", { body: Object.fromEntries(new FormData(form)) });
+action("login", "submit", async (form, submitter) => {
+    const input = Object.fromEntries(new FormData(form));
+    input.method = submitter?.value || "sms";
+    if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
+    const session = await request("login", { body: input });
     form.reset();
     if (session.requiresSmsCode) {
         smsChallenge = session.challenge;

@@ -38,7 +38,15 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
             return unauthorized(res);
         }
 
-        if (owner.mfa_enabled === 0 && smsAuthEnabled() && input.method !== "totp") {
+        if (input.method === "sms" && owner.mfa_enabled === 1) {
+            return res.status(409).json({ success: false, message: "هذا الحساب مفعّل بتطبيق المصادقة. استخدم التطبيق لتسجيل الدخول." });
+        }
+        const useSms = input.method === "sms" ||
+            (owner.mfa_enabled === 0 && smsAuthEnabled() && input.method !== "totp");
+        if (useSms) {
+            if (!smsAuthEnabled()) return res.status(503).json({
+                success: false, message: "إرسال SMS غير مهيّأ. يلزم إعداد مزوّد الرسائل ورقم هاتف المالك."
+            });
             const result = await beginSmsLogin(db, owner);
             if (result.status === 202) return res.status(202).json({
                 success: true, requiresSmsCode: true, challenge: result.challenge, expiresAt: result.expiresAt

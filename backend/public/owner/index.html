@@ -17,8 +17,9 @@
 <h2>تسجيل الدخول</h2>
 <label>اسم المستخدم <input name="username" value="naifalsrwanii-dot" readonly autocomplete="username" dir="ltr"></label>
 <label>كلمة المرور <input name="password" type="password" required autocomplete="current-password"></label>
-<label>رمز المصادقة بعد تفعيلها <input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
-<button>دخول</button>
+<label>رمز تطبيق المصادقة (عند استخدام التطبيق فقط) <input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<button type="submit" name="method" value="sms" formnovalidate>دخول برسالة SMS</button>
+<button type="submit" name="method" value="totp">دخول بتطبيق المصادقة</button>
 </form>
 <details id="enrollment">
 <summary>تسجيل المالك لأول مرة</summary>

@@ -47,7 +47,7 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     function post(route, data) {
         return realFetch(origin + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     }
-    const login = { username: "naifalsrwanii-dot", password };
+    const login = { username: "naifalsrwanii-dot", password, method: "sms" };
     assert.equal((await post("login", { ...login, password: "incorrect" })).status, 401);
     assert.equal(delivered.length, 0);
 
@@ -82,8 +82,11 @@ test("SMS login authenticates the password and phone, rejects replay and protect
 
     process.env.NEXUS_OWNER_SMS_AUTH = "false";
     assert.equal((await realFetch(origin + "dashboard", { headers })).status, 401);
+    const unconfigured = await post("login", login);
+    assert.equal(unconfigured.status, 503);
+    assert.equal(delivered.length, 2);
     process.env.NEXUS_OWNER_SMS_AUTH = "true";
     db.prepare("UPDATE users SET mfa_enabled=1 WHERE role='owner'").run();
-    assert.equal((await post("login", login)).status, 401);
+    assert.equal((await post("login", login)).status, 409);
     assert.equal(delivered.length, 2);
 });
