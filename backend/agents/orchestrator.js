@@ -28,6 +28,8 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
     const health = new Map();
     let busy = false;
     let stopped = false;
+    let paused = false;
+    let pausedAgents = new Set();
     const probes = new Set();
     let lastPollAt = null;
     let workerStatus = queue ? "ready" : "unconfigured";
@@ -62,14 +64,14 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
     }
 
     async function tick() {
-        if (!queue || busy || stopped) return;
+        if (!queue || busy || stopped || paused) return;
         busy = true;
         lastPollAt = new Date().toISOString();
         workerStatus = "ready";
         try {
             const ownerId = activeOwnerId();
             if (!ownerId) return;
-            const task = queue.claim(ownerId);
+            const task = queue.claim(ownerId, [...pausedAgents]);
             if (!task) return;
             const { agent: id, provider, input, contextTaskId, destinationId } = task.input;
             const agent = agentById.get(id);
@@ -95,11 +97,16 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
     }
 
     return {
+        setControls(controls) {
+            paused = controls.paused;
+            pausedAgents = new Set(controls.pausedAgents);
+            if (!paused) void tick();
+        },
         status(ownerId) {
             return {
                 registry, providers: allProviders.map(providerStatus),
                 tasks: queue?.list(ownerId).map(publicTask) ?? [],
-                worker: { status: busy ? "running" : workerStatus, lastPollAt }
+                worker: { status: busy ? "running" : paused ? "paused" : workerStatus, lastPollAt }
             };
         },
         submit(ownerId, payload) {

@@ -60,9 +60,35 @@
 </form>
 <section id="private" hidden>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
+<div id="owner-summary" class="summary-grid"></div>
+<section id="master-control" class="agent-panel" aria-labelledby="master-title">
+<h2 id="master-title">مركز التشغيل الشامل للذكاء الاصطناعي</h2>
+<form id="master-command">
+<div class="actions">
+<button name="command" value="start-all">تشغيل جميع وظائف الذكاء الاصطناعي</button>
+<button name="command" value="pause">إيقاف المهام الجديدة مؤقتًا</button>
+<button name="command" value="maintenance">وضع الصيانة</button>
+<button name="command" value="resume">استئناف التشغيل</button>
+<button name="command" value="restart-failed">إعادة تشغيل الوكلاء المتعثرين</button>
+<button name="command" value="auto-on">تفعيل التشغيل التلقائي</button>
+<button name="command" value="auto-off">إيقاف التشغيل التلقائي</button>
+</div>
+<label>الوكيل <select id="master-agent" name="agent"></select></label>
+<div class="actions"><button name="command" value="start-agent">تشغيل الوكيل المحدد</button><button name="command" value="stop-agent">إيقاف الوكيل المحدد</button></div>
+</form>
+<button id="master-refresh" type="button">تحديث حالة النظام</button>
+<p id="master-message" role="status"></p>
+<div id="master-metrics" class="summary-grid"></div>
+<details><summary>سجل عمليات الجلسة والتشغيل</summary><ul id="master-events"></ul></details>
+</section>
 <section id="agents" class="agent-panel" aria-labelledby="agents-title" hidden>
 <h2 id="agents-title">وكلاء الذكاء الاصطناعي</h2>
-<p id="agent-worker" role="status"></p><button id="agent-refresh">تحديث حالة الوكلاء</button>
+<p id="agent-worker" role="status"></p>
+<div class="actions">
+<button id="agent-run-review" type="button">شغّل البحث عن الفرص</button>
+<button id="agent-refresh" type="button">تحديث حالة الوكلاء</button>
+</div>
+<p id="agent-review-status" role="status"></p>
 <div class="agent-grid">
 <form id="agent-task">
 <h3>إضافة مهمة</h3>
@@ -86,6 +112,8 @@
 </section>
 <iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>
 <section id="revenue-panel" hidden>
+<h2>فرص وتمويل مقترح</h2>
+<div id="opportunities" class="summary-grid"></div>
 <form id="opportunity-stage" hidden>
 <label>الفرصة <select name="id" required></select></label>
 <label>مرحلة التحقق <select name="stage">
@@ -95,7 +123,6 @@
 </select></label>
 <button>حفظ المرحلة</button>
 </form>
-<pre id="opportunities" dir="ltr"></pre>
 </section>
 </section>
 </main>

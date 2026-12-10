@@ -8,6 +8,14 @@ label { display: grid; gap: .3rem; margin-block: .8rem }
 input, button { font: inherit; padding: .55rem .75rem; border-radius: .4rem }
 input { border: 1px solid #728292; width: 100% }
 button { color: white; background: #15586a; border: 0; cursor: pointer }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin-block: 1rem }
+.summary-card { min-width: 0; padding: 1rem; border: 1px solid #c2d0d9; border-radius: .8rem; background: #fff; overflow-wrap: anywhere }
+.summary-card h2, .summary-card h3 { margin: 0 0 .75rem }
+.summary-card dl { margin: 0 }
+.summary-card dt { font-weight: 600 }
+.summary-card dd { margin: 0 0 .6rem }
+.summary-card dd:last-child { margin-bottom: 0 }
 summary { cursor: pointer }
 iframe { border: 0; width: 100%; min-height: 75vh; background: white; margin-top: 1rem }
 output, pre { overflow-wrap: anywhere; white-space: pre-wrap; display: block }

@@ -1,8 +1,8 @@
 "use strict";
 
-require("dotenv").config({
-    path: require("path").join(__dirname, ".env")
-});
+if (process.env.NODE_ENV !== "test") {
+    require("dotenv").config({ path: require("path").join(__dirname, ".env") });
+}
 
 const express = require("express");
 const helmet = require("helmet");

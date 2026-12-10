@@ -47,10 +47,15 @@ router.get("/", (req, res) => {
     const ownerId = req.owner.id;
     const verifiedRevenue = fetchOwnerFinances(db, ownerId).byAsset.map(({ asset, verifiedRevenue }) =>
         ({ asset, ...verifiedRevenue }));
+    const report = discovery();
+    const currentById = new Map(report.opportunities.map(opportunity => [opportunity.id, opportunity]));
     return res.json({
-        ...discovery(),
+        ...report,
         tracking: tracking ? "available" : "unavailable",
-        tracked: tracking?.list(ownerId) ?? [],
+        tracked: tracking?.list(ownerId).map(entry => ({
+            ...entry,
+            opportunity: currentById.get(entry.id) ?? entry.opportunity
+        })) ?? [],
         ledger: { basis: "posted_owner_journal", attributedToOpportunities: false, verifiedRevenue }
     });
 });

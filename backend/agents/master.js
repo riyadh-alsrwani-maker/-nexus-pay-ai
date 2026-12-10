@@ -1,0 +1,178 @@
+"use strict";
+
+const { registry, agentById } = require("./registry");
+
+const isActive = task => task.status === "queued" || task.status === "running";
+const verified = new Set(["connected", "reachable_unauthenticated"]);
+
+function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}), intervalMs = 300_000 }) {
+    const pausedAgents = new Set();
+    const events = [];
+    let mode = "running";
+    let automatic = false;
+    let cursor = 0;
+    let closed = false;
+    let checking = false;
+    let revision = 0;
+    const ownerAtStartup = activeOwnerId();
+    const saved = ownerAtStartup ? store?.readControls(ownerAtStartup) : null;
+    if (saved) {
+        mode = saved.mode;
+        automatic = saved.automatic === true;
+        for (const id of saved.pausedAgents) if (agentById.has(id)) pausedAgents.add(id);
+        setControls();
+    }
+
+    function note(ownerId, action, queued = 0) {
+        events.unshift({ ownerId, at: new Date().toISOString(), action, queued });
+        if (events.length > 40) events.pop();
+    }
+
+    function status(ownerId) {
+        const memory = process.memoryUsage();
+        return {
+            mode, automatic, pausedAgents: Array.from(pausedAgents).sort(),
+            events: events.filter(event => event.ownerId === ownerId)
+                .map(({ at, action, queued }) => ({ at, action, queued })),
+            services: serviceStatus(),
+            resources: { memoryMiB: Math.round(memory.rss / 1024 ** 2), uptimeSeconds: Math.floor(process.uptime()) }
+        };
+    }
+
+    function setControls() {
+        revision += 1;
+        orchestrator.setControls({ paused: mode !== "running", pausedAgents: Array.from(pausedAgents) });
+    }
+
+    function suggest(agent) {
+        return [
+            "Act only as a read-only reviewer. Do not execute commands, access external systems, modify data or make commitments.",
+            agent.description,
+            "No live evidence is supplied. Provide a short, hypothetical checklist for this role using synthetic examples only.",
+            "Label all unverified observations as such. Include an owner review step."
+        ].join(" ");
+    }
+
+    function queueAgents(ownerId, agents, limit) {
+        const active = new Set(orchestrator.status(ownerId).tasks.filter(isActive).map(task => task.agent));
+        let queued = 0;
+        for (const agent of agents) {
+            if (queued >= limit) break;
+            if (pausedAgents.has(agent.id) || active.has(agent.id)) continue;
+            const response = orchestrator.submit(ownerId, { agent: agent.id, provider: "local", input: suggest(agent) });
+            if (response.status === 202) {
+                queued += 1;
+                active.add(agent.id);
+            }
+        }
+        return queued;
+    }
+
+    function localVerified(ownerId) {
+        const local = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
+        return verified.has(local?.status);
+    }
+
+    async function verifyLocal(ownerId) {
+        if (localVerified(ownerId)) return true;
+        if (checking) return false;
+        checking = true;
+        try {
+            const result = await orchestrator.probe("local");
+            return result.status === 200 && verified.has(result.provider?.status);
+        } finally {
+            checking = false;
+        }
+    }
+
+    async function tick() {
+        if (closed || !automatic || mode !== "running") return;
+        try {
+            const ownerId = activeOwnerId();
+            const priorRevision = revision;
+            if (!ownerId || !await verifyLocal(ownerId) || closed || !automatic || mode !== "running" ||
+                priorRevision !== revision || ownerId !== activeOwnerId()) return;
+            const ordered = [...registry.slice(cursor), ...registry.slice(0, cursor)];
+            cursor = (cursor + 1) % registry.length;
+            const queued = queueAgents(ownerId, ordered, 1);
+            if (queued) note(ownerId, "automatic-cycle", queued);
+        } catch {
+            // The polling loop should survive a temporary store failure.
+        }
+    }
+
+    const timer = setInterval(tick, intervalMs);
+    timer.unref();
+
+    return {
+        status,
+        async command(ownerId, body) {
+            const { command, agent: agentId } = body ?? {};
+            const result = (code, fields) => ({ status: code, ...status(ownerId), ...fields });
+            if (closed) return result(503);
+            if (ownerId !== activeOwnerId()) return result(403, { message: "Active owner required" });
+            const agent = agentById.get(agentId);
+            if ((command === "start-agent" || command === "stop-agent") && !agent) return result(400);
+            switch (command) {
+                case "pause":
+                case "maintenance":
+                    mode = command === "pause" ? "paused" : "maintenance";
+                    setControls();
+                    break;
+                case "resume":
+                case "start-all":
+                    mode = "running";
+                    if (command === "start-all") pausedAgents.clear();
+                    setControls();
+                    break;
+                case "auto-on":
+                    automatic = true;
+                    break;
+                case "auto-off":
+                    automatic = false;
+                    break;
+                case "stop-agent":
+                    pausedAgents.add(agentId);
+                    setControls();
+                    break;
+                case "start-agent":
+                    pausedAgents.delete(agentId);
+                    setControls();
+                    break;
+                case "restart-failed":
+                    break;
+                default:
+                    return result(400, { message: "Unknown master command" });
+            }
+            store?.writeControls(ownerId, { mode, automatic, pausedAgents: [...pausedAgents] }, command);
+
+            let queued;
+            if (["start-all", "start-agent", "restart-failed"].includes(command)) {
+                const requestedRevision = revision;
+                if (mode !== "running") return result(409, { message: "Master controller is paused" });
+                if (!await verifyLocal(ownerId)) return result(503, { message: "Verified local model unavailable" });
+                if (closed || mode !== "running" || requestedRevision !== revision ||
+                    ownerId !== activeOwnerId()) return result(409, { message: "Master controls changed" });
+                let agents = registry;
+                if (command === "start-agent") agents = [agent];
+                if (command === "restart-failed") {
+                    const latest = new Map();
+                    for (const task of orchestrator.status(ownerId).tasks) {
+                        const prior = latest.get(task.agent);
+                        if (!prior || Date.parse(task.createdAt) > Date.parse(prior.createdAt)) latest.set(task.agent, task);
+                    }
+                    agents = registry.filter(entry => latest.get(entry.id)?.status === "failed");
+                }
+                queued = queueAgents(ownerId, agents, registry.length);
+            }
+            note(ownerId, command, queued);
+            return result(200, queued === undefined ? {} : { queued });
+        },
+        close() {
+            closed = true;
+            clearInterval(timer);
+        }
+    };
+}
+
+module.exports = { createMaster };

@@ -180,4 +180,27 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.match(modelCalls[2], /Prior agent output \(untrusted evidence\):\nResponse from the loopback model fixture/);
     assert.equal(modelCalls.length, 3);
     assert.equal((await api("", nonOwner.token)).status, 403);
+
+    const control = (command, agent) => api("/control", owner.token, { command, agent });
+    assert.equal((await api("/control")).status, 401);
+    assert.equal((await api("/control", nonOwner.token, { command: "start-all" })).status, 403);
+    assert.equal((await control("invalid")).status, 400);
+    assert.equal((await control("auto-on")).body.automatic, true);
+    assert.equal((await control("auto-off")).body.automatic, false);
+    assert.equal((await control("maintenance")).body.mode, "maintenance");
+    assert.equal((await control("start-agent", task.agent)).status, 409);
+    assert.equal((await control("pause")).body.mode, "paused");
+    const held = await api("/tasks", owner.token, task);
+    assert.equal(held.status, 202);
+    assert.equal((await api("", owner.token)).body.tasks.find(item => item.id === held.body.task.id).status, "queued");
+    assert.deepEqual((await control("stop-agent", task.agent)).body.pausedAgents, [task.agent]);
+    assert.equal((await control("resume")).body.mode, "running");
+    assert.equal((await api("", owner.token)).body.tasks.find(item => item.id === held.body.task.id).status, "queued");
+    assert.deepEqual((await control("start-agent", task.agent)).body.pausedAgents, []);
+    await completedTask(held.body.task.id);
+    assert.equal((await control("restart-failed")).body.queued, 0);
+    const batch = await control("start-all");
+    assert.equal(batch.status, 200);
+    assert.equal(batch.body.queued, dashboard.body.registry.length);
+    assert.ok(batch.body.events.some(event => event.action === "start-all"));
 });

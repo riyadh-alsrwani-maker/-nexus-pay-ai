@@ -14,6 +14,26 @@ function queuePath(t) {
     return join(directory, "jobs.db");
 }
 
+test("master controls and sealed queue events survive reopening and detect alteration", t => {
+    const path = queuePath(t);
+    const auditKey = Buffer.alloc(32, 7);
+    const controls = { mode: "maintenance", automatic: true, pausedAgents: ["GLOBAL_RESEARCH"] };
+    let queue = openAgentQueue(path, { auditKey });
+    queue.writeControls(1, controls, "maintenance");
+    const job = queue.enqueue(1, { agent: "GLOBAL_RESEARCH" });
+    queue.close();
+    queue = openAgentQueue(path, { auditKey });
+    assert.deepEqual(queue.readControls(1), controls);
+    assert.equal(queue.readControls(2), null);
+    assert.equal(queue.claim(1, controls.pausedAgents), null);
+    assert.equal(queue.claim(1).id, job.id);
+    queue.close();
+    const store = new Database(path);
+    store.prepare("UPDATE agent_audit SET action = 'altered' WHERE id = 1").run();
+    store.close();
+    assert.throws(() => openAgentQueue(path, { auditKey }), /integrity verification failed/);
+});
+
 test("agent queue persists work, limits each claim to one worker, and scopes queries to the owner", (t) => {
     const path = queuePath(t);
     const input = { category: "market_research" };

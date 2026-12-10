@@ -9,6 +9,7 @@ const { otpChannelEnabled, preferredOtpChannel } = require("../security/ownerSms
 const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
+const { createMaster } = require("../agents/master");
 
 function canonicalPath(filename) {
     const resolved = path.resolve(filename);
@@ -29,7 +30,8 @@ if (process.env.NEXUS_AI_QUEUE_PATH) {
             throw new Error("Queue requires its own SQLite file");
         }
         if (fs.existsSync(queuePath) && fs.statSync(queuePath).nlink > 1) throw new Error("Linked queue path");
-        queue = openAgentQueue(queuePath);
+        const key = process.env.NEXUS_AI_AUDIT_KEY || process.env.MFA_ENCRYPTION_KEY;
+        queue = openAgentQueue(queuePath, { auditKey: /^[a-f0-9]{64}$/i.test(key ?? "") ? Buffer.from(key, "hex") : undefined });
     } catch {
         console.error("Agent queue unavailable. Check its dedicated SQLite path.");
     }
@@ -46,15 +48,35 @@ try {
 } catch (error) {
     console.error(error.message);
 }
+const activeOwnerId = () => activeOwner.get(Number(otpChannelEnabled(preferredOtpChannel())))?.id;
 const orchestrator = createOrchestrator({
     queue, providers,
-    activeOwnerId: () => activeOwner.get(Number(otpChannelEnabled(preferredOtpChannel())))?.id,
+    activeOwnerId,
     remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true"
 });
+const databaseProbe = db.prepare("SELECT 1");
+const master = createMaster({ orchestrator, activeOwnerId, store: queue, serviceStatus: () => ({
+    database: databaseProbe.get() ? "reachable" : "failed",
+    queue: queue ? "available" : "unconfigured",
+    resend: otpChannelEnabled("email") ? "configured" : "unconfigured",
+    sms: otpChannelEnabled("sms") ? "configured" : "unconfigured"
+}) });
+const auditControl = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)");
 const router = express.Router();
 router.use(ownerAuth);
 
 router.get("/", (req, res) => res.json(orchestrator.status(req.owner.id)));
+router.get("/control", (req, res) => res.json(master.status(req.owner.id)));
+router.post("/control", async (req, res, next) => {
+    try {
+        const { status, ...body } = await master.command(req.owner.id, req.body);
+        if (status < 300) auditControl.run(req.owner.id, "owner_agent_control", "agent_control",
+            JSON.stringify({ command: req.body.command, agent: req.body.agent ?? null }));
+        return res.status(status).json(body);
+    } catch (error) {
+        next(error);
+    }
+});
 router.post("/tasks", (req, res) => {
     const { status, ...body } = orchestrator.submit(req.owner.id, req.body);
     res.status(status).json(body);
@@ -68,5 +90,5 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
-router.closeAgentQueue = () => orchestrator.close();
+router.closeAgentQueue = () => { master.close(); orchestrator.close(); };
 module.exports = router;
