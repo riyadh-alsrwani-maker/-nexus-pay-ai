@@ -17,7 +17,9 @@ async function request(path, { body, accept = "application/json" } = {}) {
     if (!response.ok) {
         if (response.status === 401 && requestToken === token && element("private").hidden === false) clearSession();
         const data = await response.json();
-        throw new Error(data.message || "تعذر إتمام الطلب");
+        const error = new Error(data.message || "تعذر إتمام الطلب");
+        error.requiresExistingAuthenticator = data.requiresExistingAuthenticator === true;
+        throw error;
     }
     return accept === "text/html" ? response.text() : response.json();
 }
@@ -82,24 +84,42 @@ function action(id, eventName, handler, messageId = "message") {
     });
 }
 
-action("login", "submit", async (form, submitter) => {
+action("login", "submit", async form => {
     const input = Object.fromEntries(new FormData(form));
-    input.method = submitter?.value === "totp" ? "totp" : "sms";
+    input.method = element("existing-authenticator").hidden ? "sms" : "totp";
     if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
     if (input.method === "sms") {
         input.phone = input.phone.trim();
-        if (!input.phone) {
-            form.elements.namedItem("phone").focus();
-            throw new Error("أدخل رقم هاتف المالك المعتمد.");
-        }
         delete input.code;
         if (!input.phoneCountry) delete input.phoneCountry;
     } else {
         delete input.phone;
         delete input.phoneCountry;
     }
-    const session = await request("login", { body: input });
+    let session;
+    try {
+        session = await request("login", { body: input });
+    } catch (error) {
+        if (error.requiresExistingAuthenticator) {
+            const section = element("existing-authenticator");
+            const label = document.createElement("label");
+            label.textContent = "رمز تطبيق المصادقة المسجّل سابقًا ";
+            const code = document.createElement("input");
+            code.name = "code";
+            code.inputMode = "numeric";
+            code.autocomplete = "one-time-code";
+            code.pattern = "[0-9]{6}";
+            code.required = true;
+            label.append(code);
+            section.replaceChildren(label);
+            section.hidden = false;
+            code.focus();
+        }
+        throw error;
+    }
     form.reset();
+    element("existing-authenticator").replaceChildren();
+    element("existing-authenticator").hidden = true;
     if (session.requiresSmsCode) {
         smsChallenge = session.challenge;
         element("access").hidden = true;

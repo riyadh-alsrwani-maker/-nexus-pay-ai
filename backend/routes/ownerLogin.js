@@ -41,7 +41,7 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
         }
 
         if (input.method === "sms" && owner.mfa_enabled === 1) {
-            return res.status(409).json({ success: false, message: "هذا الحساب مفعّل بتطبيق المصادقة. استخدم التطبيق لتسجيل الدخول." });
+            return res.status(409).json({ success: false, requiresExistingAuthenticator: true, message: "أدخل رمز الحساب المرتبط سابقًا بتطبيق المصادقة." });
         }
         const protectedBySms = owner.mfa_enabled === 0 && smsProtected(db, owner.id);
         if (protectedBySms && input.method === "totp") {

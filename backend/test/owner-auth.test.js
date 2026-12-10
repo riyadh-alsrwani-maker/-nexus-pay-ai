@@ -57,7 +57,12 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
     await t.test("owner portal loads and secondary private routes reject anonymous requests", async () => {
         const portal = await fetch(origin + "/owner/");
         assert.equal(portal.status, 200);
-        assert.match(await portal.text(), /naifalsrwanii-dot/);
+        const ownerPage = await portal.text();
+        assert.match(ownerPage, /naifalsrwanii-dot/);
+        const loginForm = ownerPage.match(/<form id="login"[\s\S]*?<\/form>/)[0];
+        assert.equal((loginForm.match(/<button /g) || []).length, 1);
+        assert.match(loginForm, />دخول<\/button>/);
+        assert.doesNotMatch(loginForm, /name="code"/);
         const script = await fetch(origin + "/owner/portal.js");
         assert.equal(script.status, 200);
         for (const name of ["wallets", "revenue"]) {

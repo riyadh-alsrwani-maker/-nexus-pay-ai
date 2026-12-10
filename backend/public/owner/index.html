@@ -17,14 +17,13 @@
 <h2>تسجيل الدخول</h2>
 <label>اسم المستخدم <input name="username" value="naifalsrwanii-dot" readonly autocomplete="username" dir="ltr"></label>
 <label>كلمة المرور <input name="password" type="password" required autocomplete="current-password"></label>
-<label>رمز تطبيق المصادقة (عند استخدام التطبيق فقط) <input name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
 <label>البلد أو الإقليم (عند إدخال رقم محلي) <select id="owner-phone-country" name="phoneCountry" aria-describedby="owner-phone-hint">
 <option value="">سأدخل الرقم بصيغته الدولية</option>
 </select></label>
-<label>رقم هاتف المالك (عند استخدام SMS فقط) <input name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="owner-phone-hint" dir="ltr"></label>
+<label>رقم الجوال لاستلام رمز SMS <input name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="owner-phone-hint" dir="ltr"></label>
 <p id="owner-phone-hint">أدخل رقم الهاتف المعتمد مسبقًا لحساب المالك. اكتب الرقم الدولي مع علامة +، أو اختر البلد لإدخال الرقم المحلي.</p>
-<button type="submit" name="method" value="sms" formnovalidate>دخول برسالة SMS</button>
-<button type="submit" name="method" value="totp">دخول بتطبيق المصادقة</button>
+<div id="existing-authenticator" hidden></div>
+<button type="submit">دخول</button>
 </form>
 <details id="enrollment">
 <summary>تسجيل المالك لأول مرة</summary>
