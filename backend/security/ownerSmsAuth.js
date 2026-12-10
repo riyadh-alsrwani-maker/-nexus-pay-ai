@@ -2,6 +2,7 @@
 
 const { randomBytes, randomInt, createHmac, timingSafeEqual } = require("node:crypto");
 const { getCountries, getCountryCallingCode, isSupportedCountry, parsePhoneNumberFromString } = require("libphonenumber-js");
+const { readJson } = require("../services/boundedJson");
 const { createSession, hashToken, validTime } = require("./ownerSessions");
 
 const phoneNumber = /^\+[1-9]\d{7,14}$/;
@@ -18,15 +19,23 @@ function normalizeSmsPhone(value, country) {
     return parsed?.isPossible() ? parsed.number : null;
 }
 
-function smsAuthEnabled(env = process.env) {
-    return env.NEXUS_OWNER_SMS_AUTH === "true" &&
-        /^AC[a-f0-9]{32}$/i.test(env.NEXUS_TWILIO_ACCOUNT_SID ?? "") &&
+function twilioConfigured(env) {
+    return /^AC[a-f0-9]{32}$/i.test(env.NEXUS_TWILIO_ACCOUNT_SID ?? "") &&
         Boolean(env.NEXUS_TWILIO_AUTH_TOKEN?.trim()) &&
-        phoneNumber.test(env.NEXUS_OWNER_SMS_TO ?? "") &&
         (env.NEXUS_TWILIO_MESSAGING_SERVICE_SID
             ? /^MG[a-f0-9]{32}$/i.test(env.NEXUS_TWILIO_MESSAGING_SERVICE_SID)
-            : phoneNumber.test(env.NEXUS_TWILIO_SMS_FROM ?? "")) &&
-        /^[a-f0-9]{64}$/i.test(env.MFA_ENCRYPTION_KEY ?? "");
+            : phoneNumber.test(env.NEXUS_TWILIO_SMS_FROM ?? ""));
+}
+
+function smsAuthEnabled(env = process.env) {
+    if (env.NEXUS_OWNER_SMS_AUTH !== "true" || !phoneNumber.test(env.NEXUS_OWNER_SMS_TO ?? "") ||
+        !/^[a-f0-9]{64}$/i.test(env.MFA_ENCRYPTION_KEY ?? "")) return false;
+    const provider = env.NEXUS_OWNER_SMS_PROVIDER || "twilio";
+    if (provider === "taqnyat") {
+        return /^[!-~]{16,256}$/.test(env.NEXUS_TAQNYAT_TOKEN ?? "") &&
+            /^[a-z0-9][a-z0-9 _-]{0,10}$/i.test(env.NEXUS_TAQNYAT_SENDER ?? "");
+    }
+    return provider === "twilio" && twilioConfigured(env);
 }
 
 const regionNames = new Intl.DisplayNames(["ar"], { type: "region" });
@@ -52,13 +61,13 @@ function fingerprint(owner, nonce, code) {
         .digest("hex");
 }
 
-async function sendCode(code) {
+async function sendWithTwilio(text) {
     const { NEXUS_TWILIO_ACCOUNT_SID: account, NEXUS_TWILIO_AUTH_TOKEN: auth,
         NEXUS_TWILIO_MESSAGING_SERVICE_SID: service, NEXUS_TWILIO_SMS_FROM: from,
         NEXUS_OWNER_SMS_TO: recipient } = process.env;
     const authorization = Buffer.from(account + ":" + auth).toString("base64");
     const params = new URLSearchParams({
-        To: recipient, Body: "NEXUS PAY AI: " + code + " (5 min)",
+        To: recipient, Body: text,
         ...(service ? { MessagingServiceSid: service } : { From: from })
     });
     const response = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + account + "/Messages.json", {
@@ -68,6 +77,30 @@ async function sendCode(code) {
     });
     await response.body?.cancel().catch(() => {});
     if (response.status !== 201) throw new Error("SMS delivery rejected");
+}
+
+async function sendWithTaqnyat(text) {
+    const recipient = process.env.NEXUS_OWNER_SMS_TO.slice(1);
+    const response = await fetch("https://api.taqnyat.sa/v1/messages", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+        headers: { Authorization: "Bearer " + process.env.NEXUS_TAQNYAT_TOKEN, "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ recipients: [recipient], sender: process.env.NEXUS_TAQNYAT_SENDER, body: text })
+    });
+    if (response.status !== 201) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error("SMS delivery rejected");
+    }
+    const result = await readJson(response, 16 * 1024);
+    const accepted = Array.isArray(result?.accepted)
+        ? result.accepted.map(String)
+        : typeof result?.accepted === "string" ? result.accepted.match(/\d+/g) ?? [] : [];
+    if (result?.statusCode !== 201 || !accepted.includes(recipient)) throw new Error("SMS delivery rejected");
+}
+
+async function sendCode(code) {
+    const text = "NEXUS PAY AI login code: " + code + ". Expires in 5 min.";
+    if (process.env.NEXUS_OWNER_SMS_PROVIDER === "taqnyat") return sendWithTaqnyat(text);
+    return sendWithTwilio(text);
 }
 
 async function beginSmsLogin(db, owner, phone) {

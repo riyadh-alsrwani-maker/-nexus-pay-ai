@@ -20,6 +20,15 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     const delivered = [];
     const realFetch = global.fetch;
     global.fetch = async (url, options) => {
+        if (url === "https://api.taqnyat.sa/v1/messages") {
+            assert.equal(options.headers.Authorization, "Bearer fixture-taqnyat-secret");
+            assert.equal(options.redirect, "error");
+            const body = JSON.parse(options.body);
+            assert.equal(body.sender, "NexusPay");
+            assert.deepEqual(body.recipients, ["966501234567"]);
+            delivered.push(body);
+            return Response.json({ statusCode: 201, accepted: "[966501234567,]", rejected: "[]" }, { status: 201 });
+        }
         assert.equal(url, "https://api.twilio.com/2010-04-01/Accounts/" + process.env.NEXUS_TWILIO_ACCOUNT_SID + "/Messages.json");
         assert.equal(options.redirect, "error");
         assert.equal(options.headers.Authorization, "Basic " + Buffer.from(process.env.NEXUS_TWILIO_ACCOUNT_SID + ":fixture-provider-secret").toString("base64"));
@@ -110,8 +119,18 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     const unconfigured = await post("login", login);
     assert.equal(unconfigured.status, 503);
     assert.equal(delivered.length, 2);
-    process.env.NEXUS_OWNER_SMS_AUTH = "true";
+    Object.assign(process.env, {
+        NEXUS_OWNER_SMS_AUTH: "true", NEXUS_OWNER_SMS_PROVIDER: "taqnyat",
+        NEXUS_TAQNYAT_TOKEN: "fixture-taqnyat-secret", NEXUS_TAQNYAT_SENDER: "NexusPay",
+        NEXUS_OWNER_SMS_TO: "+966501234567"
+    });
+    db.prepare("UPDATE owner_login_challenges SET created_at = ?").run(new Date(Date.now() - 61_000).toISOString());
+    const saudi = await post("login", { ...login, phone: "0501234567", phoneCountry: "SA" });
+    assert.equal(saudi.status, 202);
+    const saudiChallenge = (await saudi.json()).challenge;
+    const saudiCode = /\b\d{6}\b/.exec(delivered[2].body)[0];
+    assert.equal((await post("login/sms/verify", { challenge: saudiChallenge, code: saudiCode })).status, 200);
     db.prepare("UPDATE users SET mfa_enabled=1 WHERE role='owner'").run();
     assert.equal((await post("login", login)).status, 409);
-    assert.equal(delivered.length, 2);
+    assert.equal(delivered.length, 3);
 });
