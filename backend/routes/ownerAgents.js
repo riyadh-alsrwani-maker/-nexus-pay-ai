@@ -5,6 +5,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const db = require("../database/db");
 const ownerAuth = require("../security/ownerAuth");
+const { smsAuthEnabled } = require("../security/ownerSmsAuth");
 const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
@@ -33,7 +34,11 @@ if (process.env.NEXUS_AI_QUEUE_PATH) {
         console.error("Agent queue unavailable. Check its dedicated SQLite path.");
     }
 }
-const activeOwner = db.prepare("SELECT id FROM users WHERE role = 'owner' AND account_status = 'active' AND mfa_enabled = 1 ORDER BY id LIMIT 1");
+const activeOwner = db.prepare(`SELECT u.id FROM users u WHERE u.role = 'owner' AND u.account_status = 'active'
+    AND (u.mfa_enabled = 1 OR (? AND EXISTS (
+        SELECT 1 FROM audit_logs a WHERE a.user_id = u.id
+        AND a.resource_type = 'owner_sms_session' AND a.action = 'owner_sms_login_verified'
+    ))) ORDER BY u.id LIMIT 1`);
 let providers = {};
 try {
     providers = createProviders();
@@ -42,7 +47,7 @@ try {
 }
 const orchestrator = createOrchestrator({
     queue, providers,
-    activeOwnerId: () => activeOwner.get()?.id,
+    activeOwnerId: () => activeOwner.get(Number(smsAuthEnabled()))?.id,
     remoteEnabled: process.env.NEXUS_AI_REMOTE_ENABLED === "true"
 });
 const router = express.Router();

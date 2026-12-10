@@ -30,6 +30,13 @@
 </form>
 </details>
 </section>
+<form id="sms-verification" method="post" hidden>
+<h2>التحقق برسالة SMS</h2>
+<p>أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
+<label>رمز SMS <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<button>تحقق ودخول</button>
+<button type="button" id="sms-cancel">العودة إلى تسجيل الدخول</button>
+</form>
 <form id="mfa" method="post" hidden>
 <h2>ربط تطبيق المصادقة</h2>
 <p>على الآيفون، افتح تطبيق المصادقة واضغط + ثم اختر «مسح رمز QR» ووجّه الكاميرا إلى الرمز.</p>

@@ -3,6 +3,7 @@
 const element = id => document.getElementById(id);
 let token;
 let expiration;
+let smsChallenge;
 
 async function request(path, { body, accept = "application/json" } = {}) {
     const headers = { Accept: accept };
@@ -31,6 +32,9 @@ function clearSession() {
     element("opportunity-stage").reset();
     element("opportunity-stage").elements.namedItem("id").replaceChildren();
     clearMfaSetup();
+    smsChallenge = undefined;
+    element("sms-verification").reset();
+    element("sms-verification").hidden = true;
     element("mfa").reset();
     element("mfa").hidden = true;
     element("private").hidden = true;
@@ -81,6 +85,12 @@ function action(id, eventName, handler, messageId = "message") {
 action("login", "submit", async form => {
     const session = await request("login", { body: Object.fromEntries(new FormData(form)) });
     form.reset();
+    if (session.requiresSmsCode) {
+        smsChallenge = session.challenge;
+        element("access").hidden = true;
+        element("sms-verification").hidden = false;
+        return;
+    }
     saveSession(session);
     if (session.requiresMfaSetup) {
         const currentToken = token;
@@ -95,6 +105,19 @@ action("login", "submit", async form => {
     } else {
         await showDashboard();
     }
+});
+
+element("sms-cancel").addEventListener("click", clearSession);
+action("sms-verification", "submit", async form => {
+    const challenge = smsChallenge;
+    const code = new FormData(form).get("code");
+    const session = await request("login/sms/verify", { body: { challenge, code } });
+    if (smsChallenge !== challenge) return;
+    smsChallenge = undefined;
+    form.reset();
+    form.hidden = true;
+    saveSession(session);
+    await showDashboard();
 });
 
 action("mfa", "submit", async form => {

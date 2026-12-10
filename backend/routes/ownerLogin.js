@@ -7,6 +7,7 @@ const { decryptSecret } = require("../security/mfa");
 const { matchingStep } = require("../security/ownerTotp");
 const { createSession } = require("../security/ownerSessions");
 const { ipLimit, ownerLimit } = require("../security/ownerRateLimit");
+const { smsAuthEnabled, beginSmsLogin, completeSmsLogin } = require("../security/ownerSmsAuth");
 const { username } = require("../security/ownerIdentity");
 const router = express.Router();
 
@@ -35,6 +36,16 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
         if (!owner || owner.account_status !== "active" || !passwordValid) {
             auditLogin("owner_login_rejected", owner?.id ?? null);
             return unauthorized(res);
+        }
+
+        if (owner.mfa_enabled === 0 && smsAuthEnabled() && input.method !== "totp") {
+            const result = await beginSmsLogin(db, owner);
+            if (result.status === 202) return res.status(202).json({
+                success: true, requiresSmsCode: true, challenge: result.challenge, expiresAt: result.expiresAt
+            });
+            if (result.status === 401) return unauthorized(res);
+            return res.status(result.status).json({ success: false,
+                message: result.status === 429 ? "انتظر دقيقة قبل طلب رمز جديد." : "تعذّر إرسال رمز SMS الإلكتروني." });
         }
 
         // Recheck current account inside an immediate transaction after the async
@@ -68,4 +79,17 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
         return res.status(500).json({ success: false, message: "Login service temporarily unavailable" });
     }
 });
+router.post("/login/sms/verify", ipLimit, ownerLimit, (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!smsAuthEnabled()) return unauthorized(res);
+    try {
+        const session = completeSmsLogin(db, req.body?.challenge, req.body?.code);
+        if (!session) return res.status(401).json({ success: false, message: "رمز SMS غير صحيح أو انتهت صلاحيته." });
+        return res.json({ success: true, ...session });
+    } catch {
+        console.error("Owner SMS verification failed");
+        return res.status(500).json({ success: false, message: "تعذّر التحقق من رمز SMS." });
+    }
+});
+
 module.exports = router;
