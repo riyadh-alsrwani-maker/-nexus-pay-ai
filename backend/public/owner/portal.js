@@ -28,6 +28,7 @@ async function request(path, { body, accept = "application/json", signal } = {})
 
 function clearSession() {
     token = undefined;
+    quantDashboard.clear();
     clearAgentPanel();
     clearTimeout(expiration);
     clearTimeout(masterPoll);
@@ -66,6 +67,7 @@ async function showDashboard() {
         request("dashboard", { accept: "text/html" }), request("dashboard")
     ]);
     if (!currentToken || token !== currentToken) return;
+    quantDashboard.owner(data);
     element("dashboard").srcdoc = dashboard;
     const owner = summaryCard("حساب المالك", [
         ["اسم المستخدم", data.owner.username ?? data.owner.email],
@@ -108,6 +110,9 @@ async function showDashboard() {
     element("access").hidden = true;
     element("mfa").hidden = true;
     element("private").hidden = false;
+    void request("revenue").then(report => {
+        if (token === currentToken) quantDashboard.market(report);
+    }).catch(() => {});
     await loadMaster().catch(error => { element("master-message").textContent = error.message; });
 }
 
@@ -293,6 +298,7 @@ async function showRevenue() {
     const currentToken = token;
     const report = await request("revenue");
     if (!currentToken || token !== currentToken) return;
+    quantDashboard.market(report);
     element("revenue-panel").hidden = false;
     const form = element("opportunity-stage");
     const entries = new Map(report.tracked.map(entry => [entry.id, entry.opportunity]));
@@ -456,6 +462,7 @@ async function loadMaster() {
     const currentToken = token;
     const [control, data] = await Promise.all([request("agents/control"), request("agents")]);
     if (!currentToken || token !== currentToken) return;
+    quantDashboard.agents(data, control);
     const states = { running: "يقبل المهام", paused: "متوقف مؤقتًا", maintenance: "صيانة" };
     const taskCount = states => data.tasks.filter(task => states.includes(task.status)).length;
     const running = new Set(data.tasks.filter(task => task.status === "running").map(task => task.agent));
@@ -502,6 +509,7 @@ async function loadAgents(pollsRemaining = 8) {
     const currentToken = token;
     const data = await request("agents");
     if (token !== currentToken || !token || element("agents").hidden) return;
+    quantDashboard.agents(data);
     agentRegistry = data.registry;
     agentProviders = data.providers;
     agentTasks = data.tasks;

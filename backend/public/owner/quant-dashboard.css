@@ -1,0 +1,42 @@
+:root { color-scheme: dark; --surface: #101a2b; --line: #293954; --gold: #edc375; --cyan: #69d9f5; --text: #edf3ff; --muted: #a0b2ca; --gain: #64dfab; --loss: #ff8c9f }
+body { color: var(--text); background: radial-gradient(ellipse at 15% 0%, #172643, #080c16 48%); }
+main { max-width: 96rem; margin: 1rem auto }
+.command-header { border: 1px solid var(--line); background: linear-gradient(125deg,#172438,#0d1423); }
+.command-header h1 { color: var(--gold) }
+form, details, .agent-panel, .summary-card { color: var(--text); background: var(--surface); border: 1px solid var(--line) }
+details form { border: 0 }
+.agent-grid form, .mission-board, .agent-tasks pre { background: #0c1423; color: var(--text) }
+.mission-heading time { color: var(--muted) }
+input, select, textarea { color: var(--text); background: #0a1220; border-color: var(--line) }
+button { color: var(--gold); background: #202a3d; border: 1px solid #596179 }
+button:hover { background: #2b3b55 }
+button:disabled { opacity: .45; cursor: default }
+button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
+.login-message { color: var(--loss) }
+.quant-console { margin-block: 1rem 1.5rem; }
+.quant-top, .quant-widget-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem }
+.quant-top h2, .quant-widget h3 { color: var(--gold); margin: 0 }
+.quant-top { margin-block-end: .7rem }
+.quant-status { display: flex; flex-wrap: wrap; gap: .4rem .9rem; padding: .6rem .75rem; color: var(--muted); background: #0d1526; border: 1px solid var(--line); border-radius: .5rem; font-size: .85rem }
+.quant-status strong { color: var(--cyan) }
+.quant-widgets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-block-start: .8rem }
+.quant-widget { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .7rem; background: linear-gradient(150deg, #15223a, #0d1524 65%); overflow-wrap: anywhere }
+.quant-widget h3 { font-size: 1rem }
+.quant-widget-heading button { font-size: .75rem; padding: .25rem .45rem }
+.quant-widget-heading div { display: flex; gap: .25rem; flex-wrap: wrap }
+.quant-widget.quant-wide { grid-column: span 2 }
+.quant-widget p { color: var(--muted); font-size: .85rem }
+.quant-list { list-style: none; margin: .75rem 0 0; padding: 0 }
+.quant-list li { padding: .38rem 0; border-block-end: 1px solid var(--line); font-size: .85rem }
+.quant-list li:last-child { border: 0 }
+.quant-list strong { color: var(--cyan) }
+.quant-list strong[data-tone="gain"] { color: var(--gain) }
+.quant-list strong[data-tone="loss"] { color: var(--loss) }
+.quant-agents { display: flex; flex-wrap: wrap; gap: .35rem; margin-block: .75rem }
+.quant-agents button { color: var(--cyan); font-size: .76rem; overflow-wrap: anywhere; max-width: 100% }
+.quant-agents button[aria-pressed="true"] { border-color: var(--cyan); background: #163245 }
+.quant-agents button[data-state="failed"] { color: var(--loss) }
+.quant-chart { width: 100%; height: 7.5rem; display: block; margin-block-start: .65rem; }
+.quant-list meter { display:block; width:100%; margin-block-start:.2rem; accent-color:var(--cyan) }
+@media (max-width: 65rem) { .quant-widgets { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 44rem) { .quant-widgets { grid-template-columns: minmax(0, 1fr) } .quant-widget.quant-wide { grid-column: auto } main { padding: .75rem } .agent-panel { padding: .8rem } }

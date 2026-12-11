@@ -45,6 +45,10 @@ app.use("/api", apiLimiter);
 
 // الصفحة الرئيسية
 app.get("/", (req, res) => {
+    res.vary("Accept");
+    if (req.accepts(["json", "html"]) === "html") {
+        return res.sendFile(require("node:path").join(__dirname, "public", "site", "index.html"));
+    }
     res.status(200).json({
         project: "NEXUS PAY AI",
         version: "1.0.0",
@@ -52,6 +56,7 @@ app.get("/", (req, res) => {
         status: "running"
     });
 });
+app.use("/site", express.static(require("node:path").join(__dirname, "public", "site")));
 
 // فحص صحة النظام
 app.get("/api/health", (req, res) => {

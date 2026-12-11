@@ -106,6 +106,10 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
         bookAssetBalance: { amount: "4.400", amountAtoms: "4400", assetDecimals: 3 }
     }]);
     assert.deepEqual(data.finances.counts, { incoming: 1, outgoing: 1, settlements: 1, excluded: 0 });
+    assert.equal(data.finances.history.length, 1);
+    assert.equal(data.finances.history[0].asset, "USD");
+    assert.equal(data.finances.history[0].revenue.amount, "9007199254740993.00");
+    assert.equal(data.finances.history[0].assetMovement.amount, "4.40");
     assert.equal(data.finances.settlements[0].status, "pending");
     const conversion = { sourceAsset: "USD", amount: "5.005", targetAsset: "USDT", targetNetwork: "TRON TRC20", requestId: crypto.randomUUID() };
     const quote = (token, body) => call("/profit-conversion", token, {

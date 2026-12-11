@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NEXUS PAY AI | بوابة المالك</title>
 <link rel="stylesheet" href="/owner/portal.css">
+<link rel="stylesheet" href="/owner/quant-dashboard.css">
+<script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
 </head>
 <body>
@@ -58,6 +60,18 @@
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
+<section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
+<header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>
+<button type="button" id="quant-language" aria-label="Switch dashboard language">English</button></header>
+<div id="quant-status-bar" class="quant-status"></div>
+<div id="quant-widgets" class="quant-widgets">
+<section class="quant-widget" data-widget="finance"><h3 data-en="Financial overview">نظرة مالية</h3><div id="quant-finance"></div></section>
+<section class="quant-widget" data-widget="markets"><h3 data-en="Market intelligence">ذكاء الأسواق</h3><div id="quant-markets"></div></section>
+<section class="quant-widget" data-widget="performance"><h3 data-en="Ledger performance">أداء القيود</h3><div id="quant-performance"></div></section>
+<section class="quant-widget" data-widget="engines"><h3 data-en="Engine monitor">مراقبة المحركات</h3><div id="quant-engines"></div></section>
+<section class="quant-widget quant-wide" data-widget="network"><h3 data-en="Agent network">شبكة الوكلاء</h3><div id="quant-network"></div><div id="quant-agent-detail" role="status"></div></section>
+<section class="quant-widget" data-widget="activity"><h3 data-en="Recent activity">آخر النشاطات</h3><div id="quant-activity"></div></section>
+</div></section>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
 <div id="owner-summary" class="summary-grid"></div>
 <div class="finance-sections">

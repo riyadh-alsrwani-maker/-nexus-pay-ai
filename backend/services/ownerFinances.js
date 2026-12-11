@@ -52,12 +52,14 @@ function addAmount(totals, asset, key, signedAtoms, decimals) {
 
 function fetchOwnerFinances(db, ownerId) {
     const totals = new Map();
+    const daily = new Map();
+    const cutoff = new Date(Date.now() - 89 * 86400000).toISOString().slice(0, 10);
     const recent = { incoming: [], outgoing: [], settlements: [] };
     const counts = { incoming: 0, outgoing: 0, settlements: 0, excluded: 0 };
     for (const row of db.prepare(ledgerQuery).iterate(ownerId)) {
         const { id, asset, amountAtoms, assetDecimals, direction, entryId, status, createdAt,
             accountId, accountName, accountType, accountAsset } = row;
-        if (asset !== accountAsset || !/^\d{1,78}$/.test(amountAtoms) ||
+        if (asset !== accountAsset || !["debit", "credit"].includes(direction) || !/^\d{1,78}$/.test(amountAtoms) ||
             !Number.isInteger(assetDecimals) || assetDecimals < 0 || assetDecimals > 30) {
             counts.excluded++;
             continue;
@@ -71,12 +73,20 @@ function fetchOwnerFinances(db, ownerId) {
             if (recent.settlements.length < 100) recent.settlements.push(record);
         }
         if (status !== "posted") continue;
+        const day = createdAt?.slice(0, 10);
+        const recordDaily = (key, value) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? "") || day < cutoff) return;
+            if (!daily.has(day)) daily.set(day, new Map());
+            addAmount(daily.get(day), asset, key, value, assetDecimals);
+        };
         if (accountType === "revenue") {
             addAmount(totals, asset, "revenue", debit ? -atoms : atoms, assetDecimals);
+            recordDaily("revenue", debit ? -atoms : atoms);
         } else if (accountType === "expense") {
             addAmount(totals, asset, "expense", debit ? atoms : -atoms, assetDecimals);
         } else if (accountType === "asset" || accountType === "wallet") {
             addAmount(totals, asset, "assets", debit ? atoms : -atoms, assetDecimals);
+            recordDaily("assets", debit ? atoms : -atoms);
             const flow = debit ? "incoming" : "outgoing";
             counts[flow]++;
             if (recent[flow].length < 100) recent[flow].push(record);
@@ -92,7 +102,11 @@ function fetchOwnerFinances(db, ownerId) {
             bookAssetBalance: serialize(assets, decimals)
         }));
 
-    return { ...recent, counts, byAsset };
+    const history = [...daily].sort(([a], [b]) => a.localeCompare(b)).flatMap(([day, assets]) =>
+        [...assets.values()].map(({ asset, decimals, revenue, assets: movement }) => ({
+            day, asset, revenue: serialize(revenue, decimals), assetMovement: serialize(movement, decimals)
+        })));
+    return { ...recent, counts, byAsset, history };
 }
 
 module.exports = { fetchOwnerFinances, fetchOwnerInvestments };
