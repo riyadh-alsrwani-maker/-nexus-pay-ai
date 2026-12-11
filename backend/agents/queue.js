@@ -63,7 +63,9 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         db.pragma("busy_timeout = 5000");
         db.transaction(() => {
             const unexpected = db.prepare(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('agent_jobs', 'agent_controls', 'agent_audit', 'agent_usage', 'agent_daily_runs', 'sqlite_sequence') LIMIT 1"
+                `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN
+                ('agent_jobs', 'agent_controls', 'agent_audit', 'agent_usage', 'agent_daily_runs', 'sqlite_sequence',
+                 'growth_records', 'growth_events', 'growth_settings', 'growth_runs', 'growth_schema') LIMIT 1`
             ).get();
             if (unexpected) throw new Error("Agent queue requires a separate SQLite database");
             db.exec(`

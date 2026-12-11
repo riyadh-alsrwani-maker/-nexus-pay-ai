@@ -121,4 +121,17 @@ router.post("/providers/:provider/test", async (req, res, next) => {
 });
 
 router.closeAgentQueue = brain.close;
+router.growthRuntime = {
+    activeOwnerId,
+    enqueue(ownerId, input) {
+        if (!providers.local?.authenticated || ownerId !== activeOwnerId()) return null;
+        const result = brain.dispatch(ownerId, { agent: "MARKETING", provider: "local", input });
+        return result.status === 202 ? result.task.id : null;
+    },
+    history(ownerId, taskId) {
+        const task = queue?.get(ownerId, taskId);
+        if (!task || task.input.agent !== "MARKETING") return null;
+        return { status: task.status, text: task.result?.text ?? null };
+    }
+};
 module.exports = router;

@@ -15,6 +15,7 @@ languageButton?.addEventListener("click", () => {
     for (const entry of texts) entry.element.textContent = entry[language];
     for (const entry of labels) entry.element.setAttribute("aria-label", entry[language]);
     languageButton.textContent = language === "ar" ? "English" : "العربية";
+    languageButton.lang = language === "ar" ? "en" : "ar";
     languageButton.setAttribute("aria-label", language === "ar" ? "Switch to English" : "التبديل إلى العربية");
 });
 if (menu && navigation) {

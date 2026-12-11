@@ -6,8 +6,10 @@
 <title>NEXUS PAY AI | بوابة المالك</title>
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
+<link rel="stylesheet" href="/owner/growth.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
+<script src="/owner/growth.js" defer></script>
 </head>
 <body>
 <main>
@@ -87,6 +89,83 @@
 </form></section>
 <section class="agent-panel" aria-labelledby="investments-title"><h2 id="investments-title">الاستثمارات المسجّلة</h2><div id="investment-cards" class="summary-grid"></div></section>
 </div>
+<details id="growth-center" class="growth-center">
+<summary>أبحاث السوق والتسويق</summary>
+<p>احفظ الأبحاث والمسودات والجداول في هذه البوابة لمراجعتها. الجدولة هنا تسجّل خطة النشر.</p>
+<button id="growth-refresh" type="button">تحديث السجل</button>
+<p id="growth-status" role="status"></p>
+<div id="growth-analytics" class="growth-grid"></div>
+<div class="growth-grid">
+<details class="growth-card"><summary>أبحاث السوق</summary>
+<div id="growth-research"></div>
+<form data-growth="research">
+<label>عنوان البحث <input name="title" required></label>
+<label>السوق <input name="market" required></label>
+<label>الملخّص <textarea name="summary" rows="3" required></textarea></label>
+<label>المصدر <input name="source" required></label>
+<button>حفظ البحث</button>
+</form></details>
+<details class="growth-card"><summary>الجهات المهتمة</summary>
+<div id="growth-leads"></div>
+<form data-growth="leads">
+<label>اسم المنشأة <input name="organization" required></label>
+<label>القطاع <input name="sector" required></label>
+<label>مجال الاهتمام <input name="interest" required></label>
+<label>المصدر <input name="source" required></label>
+<label>تقييم الفرصة <select name="quality" required><option value="low">منخفض</option><option value="medium">متوسط</option><option value="high">مرتفع</option></select></label>
+<button>حفظ الجهة</button>
+</form></details>
+<details class="growth-card"><summary>مسودات المحتوى</summary>
+<div id="growth-drafts"></div>
+<form data-growth="drafts">
+<label>عنوان المسودة <input name="title" required></label>
+<label>اللغة <select name="language" required><option value="ar">العربية</option><option value="en">الإنجليزية</option></select></label>
+<label>المحتوى <textarea name="body" rows="4" required></textarea></label>
+<div class="actions"><button>حفظ المسودة</button><button value="ai-draft">طلب مسودة بالذكاء الاصطناعي</button></div>
+</form></details>
+<details class="growth-card"><summary>جدول النشر</summary>
+<div id="growth-posts"></div>
+<form data-growth="posts">
+<label>المسودة <select name="draftId" id="growth-draft-select" required></select></label>
+<label>القناة <select name="channel" required><option value="linkedin">LinkedIn</option><option value="x">X</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label>
+<label>موعد النشر حسب توقيت جهازك <input name="scheduledAt" type="datetime-local" required></label>
+<button disabled>حفظ موعد النشر</button>
+</form></details>
+<details class="growth-card"><summary>الحملات</summary>
+<div id="growth-campaigns"></div>
+<form data-growth="campaigns">
+<label>اسم الحملة <input name="name" required></label>
+<label>الجمهور <input name="audience" required></label>
+<label>الهدف <input name="goal" required></label>
+<label>مؤشر الأداء <input name="kpi" required></label>
+<button>حفظ الحملة</button>
+</form></details>
+<details class="growth-card"><summary>نتائج الحملات المسجّلة</summary>
+<div id="growth-campaign-results"></div>
+<form data-growth="campaign-results">
+<label>الحملة <select name="campaignId" id="growth-campaign-select" required></select></label>
+<label>القناة <input name="channel" maxlength="80" required></label>
+<label>التاريخ <input name="date" type="date" required></label>
+<label>مرات الظهور <input name="impressions" type="number" min="0" step="1" required></label>
+<label>النقرات <input name="clicks" type="number" min="0" step="1" required></label>
+<label>المصدر <input name="source" maxlength="180" required></label>
+<button disabled>حفظ نتيجة الحملة</button>
+</form></details>
+<details class="growth-card"><summary>الاستفسارات</summary>
+<div id="growth-inquiries"></div>
+<form data-growth="inquiries">
+<label>الاستفسار <textarea name="question" rows="3" required></textarea></label>
+<label>لغة الرد <select name="language"><option value="ar">العربية</option><option value="en">الإنجليزية</option></select></label>
+<button>حفظ الاستفسار</button>
+</form></details>
+<details class="growth-card"><summary>إعدادات الأتمتة</summary>
+<form data-growth="settings">
+<label class="growth-check"><input name="automatic" type="checkbox"> تفعيل الأتمتة</label>
+<button>حفظ الإعداد</button>
+</form></details>
+<details class="growth-card"><summary>سجل التغييرات</summary><div id="growth-events"></div></details>
+</div>
+</details>
 <section id="master-control" class="agent-panel" aria-labelledby="master-title">
 <h2 id="master-title">مركز التشغيل الشامل للذكاء الاصطناعي</h2>
 <form id="master-command">

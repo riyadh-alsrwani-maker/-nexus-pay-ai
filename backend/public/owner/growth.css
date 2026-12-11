@@ -1,0 +1,15 @@
+.growth-center { max-width: none; padding: 1rem; border: 1px solid var(--line, #c2d0d9); border-radius: .8rem }
+.growth-center > summary { font-weight: 700; }
+.growth-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin-block: .8rem }
+.growth-card { min-width: 0; max-width: none; margin: 0; padding: .8rem; border: 1px solid var(--line, #c2d0d9); border-radius: .55rem; overflow-wrap: anywhere }
+.growth-card form { max-width: none; margin-block: .6rem 0; }
+.growth-card textarea, .growth-card select { width: 100%; max-width: 100%; font: inherit; padding: .4rem }
+.growth-card textarea { resize: vertical }
+.growth-card .growth-check { display: flex; align-items: center; column-gap: .5rem }
+.growth-check input { width: auto }
+.growth-records { margin-block: .5rem; padding-inline-start: 1.2rem }
+.growth-records > li { margin-block: .55rem }
+.growth-records p { margin-block: .2rem; white-space: pre-wrap }
+.growth-metric { min-width: 0; padding: .6rem; border: 1px solid var(--line, #c2d0d9); border-radius: .55rem }
+.growth-metric strong { display: block }
+#growth-status:empty { display: none }
