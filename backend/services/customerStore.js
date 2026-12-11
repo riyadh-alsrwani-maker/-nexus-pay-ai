@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const Database = require("better-sqlite3");
+const { createChallengeSchema } = require("./challengeMigration");
 const applicationId = 1314410563;
 
 function openCustomerStore(filename) {
@@ -13,7 +14,7 @@ function openCustomerStore(filename) {
         const probe = new Database(filename, { readonly: true, fileMustExist: true });
         try {
             if (probe.pragma("application_id", { simple: true }) !== applicationId ||
-                probe.pragma("user_version", { simple: true }) !== 1) throw Error("Unrecognized customer database");
+                ![1, 2].includes(probe.pragma("user_version", { simple: true }))) throw Error("Unrecognized customer database");
         } finally { probe.close(); }
     } else fs.closeSync(fs.openSync(filename, "wx", 0o600));
     const db = new Database(filename, { fileMustExist: true });
@@ -41,6 +42,8 @@ function openCustomerStore(filename) {
                 message TEXT NOT NULL, created INTEGER NOT NULL);
             CREATE INDEX customer_sessions_scope ON customer_sessions(customer_id);
             CREATE INDEX customer_tickets_scope ON customer_tickets(customer_id, id);`);
+            createChallengeSchema(db);
+            db.pragma("user_version = 2");
         }).immediate();
         return db;
     } catch (error) { db.close(); throw error; }

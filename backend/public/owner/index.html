@@ -20,13 +20,6 @@
 <h2>تسجيل الدخول</h2>
 <label>اسم المستخدم <input name="username" value="naifalsrwanii-dot" readonly autocomplete="username" dir="ltr"></label>
 <label>كلمة المرور <input name="password" type="password" required autocomplete="current-password"></label>
-<div id="sms-fields" hidden>
-<label>البلد أو الإقليم (عند إدخال رقم محلي) <select id="owner-phone-country" name="phoneCountry" aria-describedby="owner-phone-hint">
-<option value="">سأدخل الرقم بصيغته الدولية</option>
-</select></label>
-<label>رقم الجوال لاستلام رمز SMS <input name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="owner-phone-hint" dir="ltr"></label>
-<p id="owner-phone-hint">أدخل رقم الهاتف المعتمد مسبقًا لحساب المالك. اكتب الرقم الدولي مع علامة +، أو اختر البلد لإدخال الرقم المحلي.</p>
-</div>
 <div id="existing-authenticator" hidden></div>
 <button type="submit">دخول</button>
 <p id="login-message" class="login-message" role="status" aria-live="polite"></p>
@@ -42,12 +35,12 @@
 </form>
 </details>
 </section>
-<form id="sms-verification" method="post" hidden>
-<h2 id="otp-title">التحقق برسالة SMS</h2>
-<p id="otp-hint">أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
-<label><span id="otp-code-label">رمز SMS</span><input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<form id="email-verification" method="post" hidden>
+<h2>التحقق عبر البريد الإلكتروني</h2>
+<p>أُرسل رمز إلى البريد الإلكتروني المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
+<label>رمز البريد الإلكتروني <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
 <button>تحقق ودخول</button>
-<button type="button" id="sms-cancel">العودة إلى تسجيل الدخول</button>
+<button type="button" id="email-cancel">العودة إلى تسجيل الدخول</button>
 <p id="otp-message" class="login-message" role="status"></p>
 </form>
 <form id="mfa" method="post" hidden>
@@ -62,6 +55,10 @@
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
+<details class="agent-panel" id="challenge-control"><summary>NEXUS CAMPAIGN CONTROL</summary>
+<button type="button" id="challenge-refresh">تحديث نتائج التحدي</button>
+<p id="challenge-owner-status" role="status"></p><div id="challenge-owner-metrics" class="summary-grid"></div>
+</details>
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>
 <button type="button" id="quant-language" aria-label="Switch dashboard language">English</button></header>

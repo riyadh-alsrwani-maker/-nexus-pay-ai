@@ -49,6 +49,9 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     const first = { email: "one@example.test", name: "First", language: "ar", password: "initial test password" };
     const second = { ...first, email: "two@example.test", name: "Second", language: "en" };
     assert.equal((await directFetch(base + "/customer/")).status, 200);
+    assert.equal((await directFetch(base + "/challenge/")).status, 200);
+    assert.equal((await directFetch(base + "/api/owner/challenge")).status, 401);
+    assert.equal((await api("challenge")).status, 401);
     assert.equal((await api("register", first)).status, 202);
     assert.equal((await api("login", first)).status, 401);
     const verification = { password: first.password, code: emails.at(-1).code };
@@ -59,6 +62,7 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     let token = (await api("login", first)).body.token;
     const other = (await api("login", second)).body.token;
     assert.equal((await api("profile", undefined, token)).body.role, "customer");
+    assert.equal((await api("challenge/enroll", {}, token)).body.lesson.day, 1);
     assert.equal((await api("profile", undefined, token)).body.marketingConsent, false);
     assert.equal((await api("profile", { name: "New Name", language: "en", role: "owner" }, token, "PATCH")).body.role, "customer");
     assert.equal((await directFetch(base + "/api/owner/dashboard", { headers: { Authorization: `Bearer ${token}` } })).status, 401);

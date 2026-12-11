@@ -29,6 +29,9 @@ async function request(path, { body, accept = "application/json", signal } = {})
 function clearSession() {
     token = undefined;
     quantDashboard.clear();
+    element("challenge-control").open = false;
+    element("challenge-owner-status").replaceChildren();
+    element("challenge-owner-metrics").replaceChildren();
     clearAgentPanel();
     clearTimeout(expiration);
     clearTimeout(masterPoll);
@@ -47,8 +50,8 @@ function clearSession() {
     clearMfaSetup();
     otpChallenge = undefined;
     element("otp-message").textContent = "";
-    element("sms-verification").reset();
-    element("sms-verification").hidden = true;
+    element("email-verification").reset();
+    element("email-verification").hidden = true;
     element("mfa").reset();
     element("mfa").hidden = true;
     element("private").hidden = true;
@@ -164,16 +167,8 @@ function action(id, eventName, handler, messageId = "message", pendingMessage = 
 
 action("login", "submit", async form => {
     const input = Object.fromEntries(new FormData(form));
-    input.method = element("existing-authenticator").hidden ? await otpConfiguration : "totp";
+    input.method = element("existing-authenticator").hidden ? "email" : "totp";
     if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
-    if (input.method === "sms") {
-        input.phone = input.phone.trim();
-        delete input.code;
-        if (!input.phoneCountry) delete input.phoneCountry;
-    } else {
-        delete input.phone;
-        delete input.phoneCountry;
-    }
     let session;
     try {
         session = await request("login", { body: input });
@@ -198,7 +193,7 @@ action("login", "submit", async form => {
     form.reset();
     element("existing-authenticator").replaceChildren();
     element("existing-authenticator").hidden = true;
-    if (session.requiresEmailCode || session.requiresSmsCode) {
+    if (session.requiresEmailCode) {
         showOtpVerification(session);
         return;
     }
@@ -219,28 +214,22 @@ action("login", "submit", async form => {
 }, "login-message", "جارٍ التحقق من بيانات الدخول…");
 
 function showOtpVerification(session) {
-    const email = session.requiresEmailCode === true;
-    otpChallenge = { channel: email ? "email" : "sms", challenge: session.challenge };
-    element("otp-title").textContent = email ? "التحقق عبر البريد الإلكتروني" : "التحقق برسالة SMS";
-    element("otp-hint").textContent = email
-        ? "أُرسل رمز إلى البريد الإلكتروني المعتمد لحساب المالك."
-        : "أُرسل رمز برسالة SMS إلى الهاتف المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.";
-    element("otp-code-label").textContent = email ? "رمز البريد الإلكتروني" : "رمز SMS";
+    otpChallenge = { challenge: session.challenge };
     element("otp-message").textContent = "";
     element("access").hidden = true;
-    const form = element("sms-verification");
+    const form = element("email-verification");
     form.hidden = false;
     form.elements.namedItem("code").focus();
 }
 
-element("sms-cancel").addEventListener("click", clearSession);
-action("sms-verification", "submit", async form => {
+element("email-cancel").addEventListener("click", clearSession);
+action("email-verification", "submit", async form => {
     const pending = otpChallenge;
     if (!pending) return;
     const code = new FormData(form).get("code");
     let session;
     try {
-        session = await request("login/" + pending.channel + "/verify", {
+        session = await request("login/email/verify", {
             body: { challenge: pending.challenge, code }
         });
     } catch (error) {
@@ -265,6 +254,22 @@ action("mfa", "submit", async form => {
     await showDashboard();
 });
 action("refresh", "click", showDashboard);
+action("challenge-refresh", "click", async () => {
+    const currentToken = token;
+    const [metrics, AI] = await Promise.all([request("challenge"), request("agents")]);
+    if (!currentToken || token !== currentToken) return;
+    const aggregate = summaryCard("نتائج الحملة", [
+        ["زيارات مسجّلة بموافقة", metrics.visits], ["حسابات مؤكدة من الحملة", metrics.registrations],
+        ["المشاركون", metrics.participants], ["نشطون خلال 7 أيام", metrics.active7Days],
+        ["إكمال التحدي", metrics.completeRate === null ? "غير متاح" : `${(metrics.completeRate * 100).toFixed(1)}%`],
+        ["الإحالات المؤهلة", metrics.qualifiedReferrals], ["معدل تحويل الزوار", "غير متاح"], ["الإيراد المنسوب", "غير متاح"]
+    ]);
+    const origins = summaryCard("مصادر الزيارات", metrics.sources.map(({ source, total }) => [source, total]));
+    const roles = AI.registry.filter(agent => agent.id.startsWith("CHALLENGE_"));
+    const activity = summaryCard("وكلاء الحملة · المهام المكتملة في السجل المعروض", roles.map(agent => [agent.id,
+        AI.tasks.filter(task => task.agent === agent.id && task.status === "completed" && task.provider !== "simulation").length]));
+    element("challenge-owner-metrics").replaceChildren(aggregate, origins, activity);
+}, "challenge-owner-status", "جارٍ جلب نتائج الحملة…");
 action("profit-conversion", "submit", async form => {
     const currentToken = token;
     const { sourceAsset, amount, destination } = Object.fromEntries(new FormData(form));
@@ -632,29 +637,14 @@ action("agent-probe", "submit", async form => {
 
 
 async function loadOtpConfiguration() {
-    let data;
     try {
-        data = await request("phone-countries", { signal: AbortSignal.timeout?.(5000) });
+        const data = await request("phone-countries", { signal: AbortSignal.timeout?.(5000) });
+        const availability = element("otp-availability");
+        availability.hidden = data.emailAvailable === true;
+        availability.textContent = "إرسال رمز البريد الإلكتروني غير مفعّل على هذا الخادم.";
     } catch {
-        // A full international number remains usable if configuration cannot be loaded.
+        // The login endpoint reports delivery errors when status cannot be loaded.
     }
-    const email = data?.otpChannel === "email";
-    element("sms-fields").hidden = email;
-    const availability = element("otp-availability");
-    availability.hidden = (email ? data.emailAvailable : data?.smsAvailable) !== false;
-    availability.textContent = email
-        ? "إرسال رمز البريد الإلكتروني غير مفعّل على هذا الخادم."
-        : "إرسال SMS غير مفعّل على هذا الخادم. إدخال الرقم وحده لا يرسل رسالة.";
-    if (!email && Array.isArray(data?.countries)) {
-        fillSelect("owner-phone-country", [
-            { value: "", label: "سأدخل الرقم بصيغته الدولية" },
-            ...data.countries.map(({ code, name, callingCode }) => ({
-                value: code,
-                label: name + " (+" + String(callingCode).replace(/^\+/, "") + ")"
-            }))
-        ]);
-    }
-    return email ? "email" : "sms";
 }
 
-const otpConfiguration = loadOtpConfiguration();
+void loadOtpConfiguration();

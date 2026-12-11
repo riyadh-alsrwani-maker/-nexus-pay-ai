@@ -69,6 +69,8 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
         const ownerPage = await portal.text();
         assert.match(ownerPage, /naifalsrwanii-dot/);
         const loginForm = ownerPage.match(/<form id="login"[\s\S]*?<\/form>/)[0];
+        assert.doesNotMatch(loginForm, /name="phone"|SMS/);
+        assert.match(ownerPage, /id="email-verification"/);
         assert.equal((loginForm.match(/<button /g) || []).length, 1);
         assert.match(loginForm, />دخول<\/button>/);
         assert.doesNotMatch(loginForm, /name="code"/);

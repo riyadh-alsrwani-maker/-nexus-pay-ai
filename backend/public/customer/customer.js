@@ -16,10 +16,12 @@ function setLanguage(value) {
     document.documentElement.dir = tr("rtl", "ltr");
     customerId("language").textContent = tr("English", "العربية");
     for (const entry of strings) entry.element.textContent = entry[language];
+    challengeUI.render();
 }
 
 function clearAccount() {
     token = undefined;
+    challengeUI.clear();
     selectedTicket = undefined;
     customerId("account").hidden = true;
     customerId("access").hidden = false;
@@ -75,6 +77,7 @@ async function refresh() {
     customerId("tickets").replaceChildren(...items);
     customerId("access").hidden = true;
     customerId("account").hidden = false;
+    void challengeUI.load(session);
 }
 
 async function openTicket(id, session) {
@@ -104,7 +107,14 @@ for (const form of document.querySelectorAll("form[data-api]")) {
         button.disabled = true;
         try {
             const fields = Object.fromEntries(new FormData(form));
-            if (route === "register") fields.language = language;
+            if (route === "register") {
+                fields.language = language;
+                const url = new URLSearchParams(location.search);
+                if (url.get("challenge") === "1") {
+                    fields.campaign = true;
+                    fields.referral = url.get("ref");
+                }
+            }
             if (route === "profile") fields.marketingConsent = form.elements.namedItem("marketingConsent").checked;
             const ticketId = selectedTicket;
             if (route === "ticket-reply" && !ticketId) return;

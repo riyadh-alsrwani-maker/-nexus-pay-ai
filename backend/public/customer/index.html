@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
 <link rel="stylesheet" href="/customer/customer.css">
+<script src="/customer/challenge.js" defer></script>
 <script src="/customer/customer.js" defer></script>
 </head>
 <body><main>
@@ -39,6 +40,10 @@
 </section>
 <section id="account" hidden>
 <div class="actions"><button id="logout" data-en="Sign out">خروج</button></div>
+<section class="agent-panel" id="challenge-journey" aria-labelledby="challenge-heading">
+<h2 id="challenge-heading" data-en="The Nexus 30-Day AI Challenge">تحدي NEXUS للذكاء الاصطناعي في 30 يومًا</h2>
+<div id="challenge-progress"></div><p id="challenge-notice" role="status"></p>
+</section>
 <div class="summary-grid">
 <section class="agent-panel"><h2 data-en="Profile">الملف الشخصي</h2><p id="customer-email"></p>
 <form data-api="profile" data-method="PATCH"><label><span data-en="Name">الاسم</span><input name="name" maxlength="100" required></label>

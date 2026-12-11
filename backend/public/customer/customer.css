@@ -5,3 +5,7 @@
 .command-header a { color: #edc375 }
 #account .consent-choice { display:flex; align-items:center; gap:.5rem }
 #account .consent-choice input { width:auto }
+#challenge-progress progress { display:block; width:100%; accent-color:#d6b56d }
+#challenge-progress .challenge-answer { display:flex; align-items:center; gap:.65rem }
+#challenge-progress .challenge-answer input { width:auto }
+#challenge-progress input[readonly] { margin-block:.5rem }

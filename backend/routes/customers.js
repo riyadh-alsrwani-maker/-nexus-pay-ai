@@ -31,7 +31,7 @@ function customerMail(env = process.env) {
     };
 }
 
-function createCustomerRouter({ db, sendMail, mfaKey }) {
+function createCustomerRouter({ db, sendMail, mfaKey, challenge }) {
     const router = express.Router();
     router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
     router.get("/availability", (_req, res) => res.json({ accounts: Boolean(db), email: Boolean(db && sendMail), mfa: Boolean(db && mfaKey) }));
@@ -40,6 +40,7 @@ function createCustomerRouter({ db, sendMail, mfaKey }) {
         return router;
     }
     const authenticationRate = rateLimit({ windowMs: 15 * 60_000, limit: 35, standardHeaders: "draft-7", legacyHeaders: false });
+    const visitRate = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false });
     const byEmail = db.prepare("SELECT * FROM customers WHERE email=?");
     const byId = db.prepare("SELECT * FROM customers WHERE id=?");
     const event = db.prepare("INSERT INTO customer_events(customer_id, action, occurred) VALUES (?, ?, ?)");
@@ -63,12 +64,16 @@ function createCustomerRouter({ db, sendMail, mfaKey }) {
         catch { deleteCode.run(digest); }
     }
     router.post("/register", authenticationRate, safeAsync(async (req, res) => {
-        const { email: raw, name, password, language } = req.body ?? {};
+        const { email: raw, name, password, language, campaign, referral } = req.body ?? {};
         const email = emailAddress(raw);
         if (!email || !text(name, 100) || !passwordValid(password) || !["ar", "en"].includes(language)) return invalid(res);
         if (!sendMail) return res.status(503).json({ message: "mail_unavailable" });
         const hash = await hashPassword(password);
-        db.prepare("INSERT OR IGNORE INTO customers(email,password_hash,name,language) VALUES (?,?,?,?)").run(email, hash, name.trim(), language);
+        db.transaction(() => {
+            const inserted = db.prepare("INSERT OR IGNORE INTO customers(email,password_hash,name,language) VALUES (?,?,?,?)")
+                .run(email, hash, name.trim(), language);
+            if (inserted.changes && campaign === true) challenge?.registration(inserted.lastInsertRowid, referral);
+        }).immediate();
         const customer = byEmail.get(email);
         if (await verifyPassword(password, customer.password_hash) && !customer.verified) {
             void deliver(customer, "enroll").catch(() => {});
@@ -143,6 +148,10 @@ function createCustomerRouter({ db, sendMail, mfaKey }) {
         }).immediate();
         return changed ? res.sendStatus(204) : denied(res);
     }));
+    router.post("/challenge/visit", visitRate, (req, res) => {
+        if (!challenge) return res.sendStatus(503);
+        return challenge.visit(req.body?.id, req.body?.source) ? res.sendStatus(204) : invalid(res);
+    });
 
     router.use((req, res, next) => {
         const token = /^Bearer (cust_[a-f0-9]{64})$/.exec(req.get("Authorization") ?? "")?.[1];
@@ -154,6 +163,13 @@ function createCustomerRouter({ db, sendMail, mfaKey }) {
         return next();
     });
     router.get("/profile", (req, res) => res.json(profile(byId.get(req.customerId))));
+    router.get("/challenge", (req, res) => challenge ? res.json(challenge.status(req.customerId)) : res.sendStatus(503));
+    router.post("/challenge/enroll", (req, res) => challenge ? res.json(challenge.enroll(req.customerId)) : res.sendStatus(503));
+    router.post("/challenge/complete", (req, res) => {
+        if (!challenge) return res.sendStatus(503);
+        const result = challenge.complete(req.customerId, req.body?.day, req.body?.answer);
+        return result.state ? res.json(result.state) : res.sendStatus(result.code);
+    });
     router.patch("/profile", (req, res) => {
         const { name, language, marketingConsent } = req.body ?? {};
         if (!text(name, 100) || !["ar", "en"].includes(language) ||
