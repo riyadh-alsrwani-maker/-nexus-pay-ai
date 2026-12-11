@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXUS PAY AI | Customer portal</title>
+<link rel="stylesheet" href="/owner/portal.css">
+<link rel="stylesheet" href="/owner/quant-dashboard.css">
+<link rel="stylesheet" href="/customer/customer.css">
+<script src="/customer/customer.js" defer></script>
+</head>
+<body><main>
+<header class="command-header">
+<div><h1>NEXUS PAY AI</h1><p data-en="Customer portal">بوابة العملاء</p></div>
+<div class="actions"><a href="/" data-en="Home">الرئيسية</a><button id="language" type="button">English</button></div>
+</header>
+<p id="notice" role="status"></p>
+<section id="access" class="summary-grid">
+<form data-api="login"><h2 data-en="Sign in">تسجيل الدخول</h2>
+<label><span data-en="Email">البريد</span><input name="email" type="email" autocomplete="username" required></label>
+<label><span data-en="Password">كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>
+<label><span data-en="Authenticator code, if enabled">رمز تطبيق المصادقة عند تفعيله</span><input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+<button data-en="Sign in">دخول</button></form>
+<form data-api="register"><h2 data-en="Create an account">إنشاء حساب</h2>
+<label><span data-en="Name">الاسم</span><input name="name" autocomplete="name" maxlength="100" required></label>
+<label><span data-en="Email">البريد</span><input name="email" type="email" autocomplete="email" required></label>
+<label><span data-en="Password (12–128 characters)">كلمة المرور (12 إلى 128 حرفًا)</span><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+<button data-en="Request verification">إرسال رمز التأكيد</button></form>
+<form data-api="verify"><h2 data-en="Verify email">تأكيد البريد</h2>
+<label><span data-en="Code from email">الرمز المرسل بالبريد</span><input name="code" dir="ltr" maxlength="64" required></label>
+<label><span data-en="Registration password">كلمة مرور التسجيل</span><input name="password" type="password" autocomplete="current-password" required></label>
+<button data-en="Verify email">تأكيد البريد</button></form>
+<section class="agent-panel"><h2 data-en="Account recovery">استعادة الحساب</h2>
+<form data-api="recover"><label><span data-en="Email">البريد</span><input name="email" type="email" autocomplete="email" required></label><button data-en="Send recovery code">إرسال رمز الاستعادة</button></form>
+<form data-api="recover/complete"><label><span data-en="Recovery code from email">رمز الاستعادة المرسل بالبريد</span><input name="code" dir="ltr" maxlength="64" required></label>
+<label><span data-en="New password">كلمة مرور جديدة</span><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+<label><span data-en="Authenticator code, if enabled">رمز تطبيق المصادقة عند تفعيله</span><input name="mfa" inputmode="numeric"></label>
+<button data-en="Reset password">تغيير كلمة المرور</button></form></section>
+</section>
+<section id="account" hidden>
+<div class="actions"><button id="logout" data-en="Sign out">خروج</button></div>
+<div class="summary-grid">
+<section class="agent-panel"><h2 data-en="Profile">الملف الشخصي</h2><p id="customer-email"></p>
+<form data-api="profile" data-method="PATCH"><label><span data-en="Name">الاسم</span><input name="name" maxlength="100" required></label>
+<label><span data-en="Account language">لغة الحساب</span><select name="language"><option value="ar">العربية</option><option value="en">English</option></select></label>
+<label class="consent-choice"><input type="checkbox" name="marketingConsent"><span data-en="I agree to receive marketing updates">أوافق على تلقي التحديثات التسويقية</span></label>
+<button data-en="Save profile">حفظ الملف</button></form></section>
+<section class="agent-panel"><h2 data-en="Two-factor authentication">المصادقة الثنائية</h2><p id="mfa-state"></p>
+<form data-api="mfa/setup"><label><span data-en="Current password">كلمة المرور الحالية</span><input name="password" type="password" required></label><button data-en="Get authenticator key">إظهار مفتاح التطبيق</button></form>
+<output id="mfa-key" dir="ltr"></output><form data-api="mfa/confirm" hidden><label><span data-en="Code from app">رمز التطبيق</span><input name="code" inputmode="numeric" required></label><button data-en="Enable MFA">تفعيل المصادقة</button></form></section>
+<section class="agent-panel"><h2 data-en="Portfolio record">سجل المحفظة</h2><p id="portfolio-status"></p>
+<form data-api="portfolio"><button data-en="Create portfolio record">إنشاء سجل المحفظة</button></form></section>
+<section class="agent-panel"><h2 data-en="Support tickets">تذاكر الدعم</h2>
+<form data-api="tickets"><label><span data-en="Subject">الموضوع</span><input name="subject" maxlength="160" required></label>
+<label><span data-en="Message">الرسالة</span><textarea name="message" maxlength="4000" required></textarea></label>
+<button data-en="Create ticket">إنشاء تذكرة</button></form><ul id="tickets"></ul><div id="ticket-detail"></div>
+<form data-api="ticket-reply" hidden><label><span data-en="Reply">رد على التذكرة</span><textarea name="message" maxlength="4000" required></textarea></label><button data-en="Send reply">إرسال الرد</button></form></section>
+</div></section></main></body></html>

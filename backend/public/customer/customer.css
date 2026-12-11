@@ -1,0 +1,7 @@
+#access form, #account form { max-width: none; margin: 0 }
+#account form, #access section form { background: transparent; border: 0; padding: .4rem 0 }
+#access input, #account input, #account textarea, #account select { max-width: 100%; width: 100%; font: inherit; padding: .45rem; border-radius: .35rem }
+#ticket-detail { overflow-wrap: anywhere; white-space: pre-wrap }
+.command-header a { color: #edc375 }
+#account .consent-choice { display:flex; align-items:center; gap:.5rem }
+#account .consent-choice input { width:auto }

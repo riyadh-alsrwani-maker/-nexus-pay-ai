@@ -99,6 +99,19 @@ const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
 const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM users WHERE id = 0");
+const { openCustomerStore } = require("./services/customerStore");
+const { createCustomerRouter, customerMail } = require("./routes/customers");
+let customerDB;
+if (process.env.NEXUS_CUSTOMER_DB_PATH) {
+    try { customerDB = openCustomerStore(process.env.NEXUS_CUSTOMER_DB_PATH); }
+    catch { console.error("Customer database unavailable"); }
+}
+app.locals.closeCustomers = () => customerDB?.close();
+app.use("/customer", express.static(require("node:path").join(__dirname, "public", "customer")));
+const customerMfaKey = process.env.NEXUS_CUSTOMER_MFA_KEY;
+app.use("/api/customer", createCustomerRouter({ db: customerDB, sendMail: customerMail(),
+    mfaKey: /^[a-f0-9]{64}$/i.test(customerMfaKey ?? "") && customerMfaKey.toLowerCase() !== process.env.MFA_ENCRYPTION_KEY?.toLowerCase()
+        ? Buffer.from(customerMfaKey, "hex") : undefined }));
 
 // معالجة المسارات غير الموجودة
 app.use((req, res) => {
