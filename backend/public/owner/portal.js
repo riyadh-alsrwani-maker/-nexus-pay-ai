@@ -29,6 +29,7 @@ async function request(path, { body, accept = "application/json", signal } = {})
 function clearSession() {
     token = undefined;
     quantDashboard.clear();
+    clearEnterpriseVerification();
     operations.clear();
     element("challenge-control").open = false;
     element("challenge-owner-status").replaceChildren();
@@ -649,3 +650,47 @@ async function loadOtpConfiguration() {
 }
 
 void loadOtpConfiguration();
+
+function clearEnterpriseVerification() {
+    element("enterprise-verification").open = false;
+    element("enterprise-review-status").replaceChildren();
+    element("enterprise-review-list").replaceChildren();
+}
+
+async function loadEnterpriseVerification() {
+    const session = token;
+    if (!session) return;
+    const message = element("enterprise-review-status");
+    try {
+        const pending = await request("enterprise/verification");
+        if (session !== token) return;
+        message.textContent = pending.length ? "" : "لا توجد طلبات معلقة.";
+        element("enterprise-review-list").replaceChildren(...pending.map(company => {
+            const item = document.createElement("li");
+            const form = document.createElement("form");
+            const reference = document.createElement("input");
+            reference.required = true;
+            reference.maxLength = 120;
+            reference.setAttribute("aria-label", "مرجع التحقق الخارجي");
+            reference.placeholder = "مرجع التحقق الخارجي";
+            form.append(reference);
+            for (const [decision, label] of [["verified", "توثيق"], ["rejected", "رفض"]]) {
+                const button = document.createElement("button");
+                button.value = decision;
+                button.textContent = label;
+                form.append(button);
+            }
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (session !== token || !event.submitter) return;
+                try {
+                    await request("enterprise/verification/" + company.id, { body: { decision: event.submitter.value, reference: reference.value } });
+                    if (session === token) await loadEnterpriseVerification();
+                } catch (error) { if (session === token) message.textContent = error.message; }
+            };
+            item.append([company.name, company.industry, company.region].join(" · "), form);
+            return item;
+        }));
+    } catch (error) { if (session === token) message.textContent = error.message; }
+}
+element("enterprise-review-refresh").onclick = loadEnterpriseVerification;

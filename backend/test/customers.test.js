@@ -24,6 +24,22 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         emails.push({ email: data.to[0], code: data.text.match(/[a-f0-9]{64}$/)[0] });
         return Response.json({ id: "fixture" });
     };
+    const { openCustomerStore: initializeCustomer } = require("../services/customerStore");
+    const { migrateEnterprise } = require("../services/enterpriseMigration");
+    const source = process.env.NEXUS_CUSTOMER_DB_PATH;
+    const backup = path.join(directory, "customer-backup.sqlite");
+    const fixture = initializeCustomer(source);
+    fixture.prepare("INSERT INTO customers(email,password_hash,name,language) VALUES ('legacy@example.test','fixture','Legacy','en')").run();
+    fixture.close();
+    assert.equal(await migrateEnterprise({ source, backup, confirmOffline: true }), true);
+    assert.equal(await migrateEnterprise({ source, backup, confirmOffline: true }), false);
+    for (const [file, version] of [[backup, 2], [source, 3]]) {
+        const checked = initializeCustomer(file);
+        assert.equal(checked.pragma("user_version", { simple: true }), version);
+        assert.equal(checked.pragma("quick_check", { simple: true }), "ok");
+        assert.equal(checked.prepare("SELECT name FROM customers WHERE email='legacy@example.test'").get().name, "Legacy");
+        checked.close();
+    }
     const app = require("../server");
     const ownerDB = require("../database/db");
     const { openCustomerStore } = require("../services/customerStore");
@@ -61,6 +77,33 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     assert.equal((await api("verify", { password: second.password, code: emails.at(-1).code })).status, 204);
     let token = (await api("login", first)).body.token;
     const other = (await api("login", second)).body.token;
+    await t.test("enterprise requires owner verification and isolates tenants", async () => {
+        const founder = await api("enterprise/register", { name: "Example Co", industry: "Logistics", region: "Asia" }, token);
+        assert.equal(founder.status, 201);
+        assert.equal(founder.body.status, "pending");
+        assert.equal((await api("enterprise", undefined, other)).body.company, null);
+        assert.equal((await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token)).status, 403);
+        const verification = base + "/api/owner/enterprise/verification";
+        assert.equal((await directFetch(verification, { headers: { Authorization: "Bearer " + token } })).status, 401);
+        const { hashToken } = require("../security/ownerSessions");
+        const ownerId = ownerDB.prepare("INSERT INTO users(email,password_hash,role,account_status,mfa_enabled,mfa_secret_encrypted) VALUES ('owner@example.test','fixture','owner','active',1,'fixture')").run().lastInsertRowid;
+        const ownerToken = randomBytes(32).toString("hex");
+        ownerDB.prepare("INSERT INTO owner_sessions(user_id,token_hash,expires_at,session_type,mfa_verified_at) VALUES (?,?,?,'owner_full',?)")
+            .run(ownerId, hashToken(ownerToken), new Date(Date.now()+60000).toISOString(), new Date().toISOString());
+        const headers = { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" };
+        assert.equal((await (await directFetch(verification, { headers })).json())[0].id, founder.body.id);
+        const review = () => directFetch(verification + "/" + founder.body.id, { headers, method: "POST",
+            body: JSON.stringify({ decision: "verified", reference: "fixture-register" }) });
+        assert.equal((await review()).status, 200);
+        assert.equal((await review()).status, 404);
+        const task = await api("enterprise/requests", { specialty: "security", description: "Review permission policy" }, token);
+        assert.equal(task.body.status, "approval_required");
+        assert.equal(task.body.plan.humanReview, true);
+        const routine = await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token);
+        assert.equal(routine.body.status, "quality_review");
+        assert.equal((await api("enterprise", undefined, token)).body.requests.length, 2);
+        assert.deepEqual((await api("enterprise", undefined, other)).body.requests, []);
+    });
     assert.equal((await api("subscription-interest")).status, 401);
     assert.equal((await api("subscription-interest", { plan: "BASIC", amount: 49 }, token)).status, 400);
     assert.equal((await api("subscription-interest", { plan: "BASIC" }, token)).status, 202);
@@ -102,5 +145,5 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     const code = generateCode(setup.body.secret, now);
     assert.equal((await api("login", { email: first.email, password, code })).status, 200);
     assert.equal((await api("login", { email: first.email, password, code })).status, 401);
-    assert.equal(ownerDB.prepare("SELECT count(*) n FROM users").get().n, 0);
+    assert.deepEqual(ownerDB.prepare("SELECT email FROM users").all(), [{ email: "owner@example.test" }]);
 });

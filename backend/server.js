@@ -128,7 +128,7 @@ if (process.env.NEXUS_CUSTOMER_DB_PATH) {
 app.locals.closeCustomers = () => customerDB?.close();
 app.use("/customer", express.static(require("node:path").join(__dirname, "public", "customer")));
 const customerMfaKey = process.env.NEXUS_CUSTOMER_MFA_KEY;
-if (customerDB?.pragma("user_version", { simple: true }) === 2) {
+if ([2, 3].includes(customerDB?.pragma("user_version", { simple: true }))) {
     try {
         require("./services/challengeMigration").verifyChallengeSchema(customerDB);
         challenge = require("./services/challenge").createChallenge(customerDB);
@@ -138,7 +138,15 @@ app.use("/challenge", express.static(require("node:path").join(__dirname, "publi
 app.get("/api/challenge/plans", (_req, res) => res.json(require("./services/subscriptionCatalog").subscriptionCatalog()));
 app.get("/api/owner/challenge", require("./security/ownerAuth"), (_req, res) => challenge
     ? res.json(challenge.summary()) : res.status(503).json({ message: "Challenge storage unavailable" }));
-app.use("/api/customer", createCustomerRouter({ db: customerDB, sendMail: customerMail(), challenge,
+const { createEnterprise } = require("./routes/enterprise");
+let enterprise;
+try { enterprise = createEnterprise(customerDB); }
+catch { console.error("Enterprise storage unavailable"); enterprise = createEnterprise(); }
+app.use("/api/owner/enterprise", require("./security/ownerAuth"), (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+}, enterprise.owner);
+app.use("/api/customer", createCustomerRouter({ db: customerDB, sendMail: customerMail(), challenge, enterprise: enterprise.customer,
     mfaKey: /^[a-f0-9]{64}$/i.test(customerMfaKey ?? "") && customerMfaKey.toLowerCase() !== process.env.MFA_ENCRYPTION_KEY?.toLowerCase()
         ? Buffer.from(customerMfaKey, "hex") : undefined }));
 

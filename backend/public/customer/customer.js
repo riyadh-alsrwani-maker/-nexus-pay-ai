@@ -21,6 +21,7 @@ function setLanguage(value) {
 
 function clearAccount() {
     token = undefined;
+    window.enterpriseUI?.clear();
     challengeUI.clear();
     selectedTicket = undefined;
     customerId("account").hidden = true;
@@ -42,6 +43,7 @@ async function call(route, method = "GET", body) {
         if (response.status === 401 && activeToken && activeToken === token && method === "GET") clearAccount();
         const error = await response.json().catch(() => ({}));
         throw Error(error.message === "mail_unavailable" ? tr("إرسال البريد غير مهيّأ.", "Email delivery is not configured.") :
+            error.message === "enterprise_unavailable" ? tr("مساحة المؤسسات غير مهيّأة على هذا الخادم.", "The company workspace is not configured on this server.") :
             error.message === "customer_unavailable" ? tr("خدمة العملاء غير مفعّلة على هذا الخادم.", "Customer accounts are not enabled on this server.") :
                 tr("تعذّر إتمام الطلب. راجع البيانات أو حاول لاحقًا.", "The request could not be completed. Check your details or try later."));
     }

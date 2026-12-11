@@ -14,7 +14,7 @@ function openCustomerStore(filename) {
         const probe = new Database(filename, { readonly: true, fileMustExist: true });
         try {
             if (probe.pragma("application_id", { simple: true }) !== applicationId ||
-                ![1, 2].includes(probe.pragma("user_version", { simple: true }))) throw Error("Unrecognized customer database");
+                ![1, 2, 3].includes(probe.pragma("user_version", { simple: true }))) throw Error("Unrecognized customer database");
         } finally { probe.close(); }
     } else fs.closeSync(fs.openSync(filename, "wx", 0o600));
     const db = new Database(filename, { fileMustExist: true });

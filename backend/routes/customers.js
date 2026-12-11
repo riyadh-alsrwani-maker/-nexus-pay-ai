@@ -32,7 +32,7 @@ function customerMail(env = process.env) {
     };
 }
 
-function createCustomerRouter({ db, sendMail, mfaKey, challenge }) {
+function createCustomerRouter({ db, sendMail, mfaKey, challenge, enterprise }) {
     const router = express.Router();
     router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
     router.get("/availability", (_req, res) => res.json({ accounts: Boolean(db), email: Boolean(db && sendMail), mfa: Boolean(db && mfaKey) }));
@@ -163,6 +163,7 @@ function createCustomerRouter({ db, sendMail, mfaKey, challenge }) {
         req.customerSession = digest;
         return next();
     });
+    if (enterprise) router.use("/enterprise", enterprise);
     router.get("/profile", (req, res) => res.json(profile(byId.get(req.customerId))));
     router.get("/subscription-interest", (req, res) => {
         const latest = db.prepare(`SELECT action FROM customer_events WHERE customer_id=? AND action LIKE 'subscription-interest:%'

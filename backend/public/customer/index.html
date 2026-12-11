@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/customer/customer.css">
 <script src="/customer/challenge.js" defer></script>
 <script src="/customer/customer.js" defer></script>
+<script src="/customer/enterprise.js" defer></script>
 </head>
 <body><main>
 <header class="command-header">
@@ -40,6 +41,26 @@
 </section>
 <section id="account" hidden>
 <div class="actions"><button id="logout" data-en="Sign out">خروج</button></div>
+<details class="agent-panel" id="enterprise-panel">
+<summary data-en="Company workspace">مساحة المؤسسة</summary>
+<button type="button" id="enterprise-refresh" data-en="Refresh workspace">تحديث مساحة المؤسسة</button>
+<p id="enterprise-message" role="status"></p><ul id="enterprise-requests"></ul>
+<form id="enterprise-register" hidden>
+<label><span data-en="Company name">اسم المؤسسة</span><input name="name" required maxlength="120"></label>
+<label><span data-en="Industry">القطاع</span><input name="industry" required maxlength="100"></label>
+<label><span data-en="Region">المنطقة</span><input name="region" required maxlength="100"></label>
+<button data-en="Request verification">طلب توثيق</button>
+</form>
+<form id="enterprise-request" hidden>
+<label><span data-en="Specialty">التخصص</span><select name="specialty">
+<option value="operations" data-en="Operations">العمليات</option><option value="software" data-en="Software">البرمجيات</option>
+<option value="market" data-en="Market">السوق</option><option value="analytics" data-en="Financial analysis">التحليل المالي</option>
+<option value="security" data-en="Defensive security">الأمن الدفاعي</option><option value="marketing" data-en="Marketing">التسويق</option>
+</select></label>
+<label><span data-en="Business requirement">متطلبات المؤسسة</span><textarea name="description" required maxlength="1600"></textarea></label>
+<button data-en="Generate a review plan">إعداد خطة للمراجعة</button>
+</form>
+</details>
 <section class="agent-panel" id="challenge-journey" aria-labelledby="challenge-heading">
 <h2 id="challenge-heading" data-en="The Nexus 30-Day AI Challenge">تحدي NEXUS للذكاء الاصطناعي في 30 يومًا</h2>
 <div id="challenge-progress"></div><p id="challenge-notice" role="status"></p>
