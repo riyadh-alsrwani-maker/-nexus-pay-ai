@@ -15,6 +15,10 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     process.env.NEXUS_REVENUE_TRACKING_PATH = path.join(directory, "tracking.sqlite");
     process.env.NEXUS_REVENUE_INPUT_DIR = directory;
     process.env.NEXUS_REVENUE_WORLD_BANK_COUNTRIES = "";
+    process.env.NEXUS_OWNER_WALLET_REGISTRY = path.join(directory, "wallets.json");
+    fs.writeFileSync(process.env.NEXUS_OWNER_WALLET_REGISTRY, JSON.stringify([
+        { asset: "USDT", network: "TRON TRC20", address: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb" }
+    ]));
     fs.writeFileSync(path.join(directory, "observations.json"), JSON.stringify([{
         category: "software services", market: "Riyadh", problem: "Manual reconciliation",
         offer: "Build sample report", source: "Fixture", requiresUpfrontSpend: false, effortHours: 8
@@ -103,6 +107,26 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     }]);
     assert.deepEqual(data.finances.counts, { incoming: 1, outgoing: 1, settlements: 1, excluded: 0 });
     assert.equal(data.finances.settlements[0].status, "pending");
+    const conversion = { sourceAsset: "USD", amount: "5.005", targetAsset: "USDT", targetNetwork: "TRON TRC20", requestId: crypto.randomUUID() };
+    const quote = (token, body) => call("/profit-conversion", token, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+    });
+    assert.equal((await quote(other.token, conversion)).status, 403);
+    assert.equal((await quote(owner.token, { ...conversion, targetNetwork: "BITCOIN" })).status, 422);
+    assert.equal((await quote(owner.token, { ...conversion, amount: "99999999999999999" })).status, 422);
+    const request = await quote(owner.token, conversion);
+    assert.equal(request.status, 201);
+    const recorded = await request.json();
+    assert.equal(recorded.execution, "review_only");
+    assert.equal(recorded.status, "pending");
+    assert.equal((await (await quote(owner.token, conversion)).json()).id, recorded.id);
+    const registry = process.env.NEXUS_OWNER_WALLET_REGISTRY;
+    process.env.NEXUS_OWNER_WALLET_REGISTRY = path.join(directory, "missing-wallets.json");
+    assert.equal((await (await quote(owner.token, { ...conversion, requestId: conversion.requestId.toUpperCase() })).json()).id, recorded.id);
+    process.env.NEXUS_OWNER_WALLET_REGISTRY = registry;
+    assert.equal((await quote(owner.token, { ...conversion, amount: "6.005" })).status, 409);
+    assert.equal(db.prepare("SELECT amount_atoms FROM approval_requests WHERE id = ?").get(recorded.id).amount_atoms, "5005");
+    assert.deepEqual((await (await call("", owner.token)).json()).finances, data.finances);
 
     const revenueUrl = `http://127.0.0.1:${server.address().port}/api/owner/revenue`;
     const ownerHeaders = { authorization: `Bearer ${owner.token}`, "content-type": "application/json" };
@@ -133,5 +157,6 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     assert.equal((await call(`/approvals/${ownerRequest}`, owner.token, change)).status, 200);
     assert.equal((await call(`/approvals/${ownerRequest}`, owner.token, change)).status, 409);
     assert.equal(db.prepare("SELECT approval_status FROM approval_requests WHERE id = ?").get(otherRequest).approval_status, "pending");
-    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE resource_type = 'financial_approval'").get().count, 1);
+    assert.deepEqual(db.prepare("SELECT action FROM audit_logs WHERE resource_type = 'financial_approval' ORDER BY id").all(),
+        [{ action: "profit_conversion_requested" }, { action: "approved" }]);
 });

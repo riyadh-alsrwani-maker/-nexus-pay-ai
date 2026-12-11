@@ -10,6 +10,8 @@ const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
 const { createMaster } = require("../agents/master");
+const { createExecutiveBrain } = require("../agents/executiveBrain");
+const { analyzeCandles } = require("../services/quantAnalysis");
 const { publicMarketEvidence } = require("./ownerRevenue");
 
 function canonicalPath(filename) {
@@ -73,10 +75,19 @@ const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicM
     sms: otpChannelEnabled("sms") ? "configured" : "unconfigured"
 }) });
 const auditControl = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)");
+const brain = createExecutiveBrain({ orchestrator, master });
 const router = express.Router();
 router.use(ownerAuth);
 
-router.get("/", (req, res) => res.json(orchestrator.status(req.owner.id)));
+router.get("/", (req, res) => res.json(brain.status(req.owner.id)));
+router.post("/control/quant", (req, res) => {
+    try {
+        return res.json(analyzeCandles(req.body?.candles, req.body?.scenario));
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
 router.get("/control", (req, res) => res.json(master.status(req.owner.id)));
 router.get("/control/usage", (_req, res) => {
     const day = new Date().toISOString().slice(0, 10);
@@ -88,7 +99,7 @@ router.get("/control/audit-checkpoint", (_req, res) => {
 });
 router.post("/control", async (req, res, next) => {
     try {
-        const { status, ...body } = await master.command(req.owner.id, req.body);
+        const { status, ...body } = await brain.command(req.owner.id, req.body);
         if (status < 300) auditControl.run(req.owner.id, "owner_agent_control", "agent_control",
             JSON.stringify({ command: req.body.command, agent: req.body.agent ?? null }));
         return res.status(status).json(body);
@@ -97,7 +108,7 @@ router.post("/control", async (req, res, next) => {
     }
 });
 router.post("/tasks", (req, res) => {
-    const { status, ...body } = orchestrator.submit(req.owner.id, req.body);
+    const { status, ...body } = brain.dispatch(req.owner.id, req.body);
     res.status(status).json(body);
 });
 router.post("/providers/:provider/test", async (req, res, next) => {
@@ -109,5 +120,5 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
-router.closeAgentQueue = () => { master.close(); orchestrator.close(); };
+router.closeAgentQueue = brain.close;
 module.exports = router;

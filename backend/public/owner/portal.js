@@ -5,6 +5,7 @@ let token;
 let expiration;
 let otpChallenge;
 let masterPoll;
+let conversionRetry;
 
 async function request(path, { body, accept = "application/json", signal } = {}) {
     const headers = { Accept: accept };
@@ -32,6 +33,10 @@ function clearSession() {
     clearTimeout(masterPoll);
     element("dashboard").removeAttribute("srcdoc");
     element("owner-summary").replaceChildren();
+    for (const id of ["balance-cards", "profit-cards", "investment-cards", "conversion-source", "conversion-target", "conversion-status", "quant-status", "quant-results"]) element(id).replaceChildren();
+    element("profit-conversion").reset();
+    element("quant-analysis").reset();
+    conversionRetry = undefined;
     for (const id of ["master-agent", "master-message", "master-metrics", "master-events", "mission-tracks", "mission-updated"]) element(id).replaceChildren();
     element("mission-updated").removeAttribute("datetime");
     element("opportunities").textContent = "";
@@ -69,7 +74,7 @@ async function showDashboard() {
     const profits = data.finances.byAsset.map(({ asset, verifiedRevenue, operatingExpenses, netProfit }) =>
         summaryCard("الأرباح · " + asset, [
             ["الإيراد المثبت", verifiedRevenue.amount], ["مصروفات التشغيل", operatingExpenses.amount],
-            ["صافي الربح", netProfit.amount]
+            ["الفرق المسجّل", netProfit.amount]
         ]));
     if (!profits.length) profits.push(summaryCard("الأرباح", [["حالة السجل", "لا توجد قيود مالية مثبتة"]]));
     const investments = (data.investments ?? []).map(position => summaryCard(position.name, [
@@ -79,7 +84,27 @@ async function showDashboard() {
         ["مرجع القيد المالي", position.reconciliation?.reference ?? "غير مرتبط بقيد مالي مثبت"]
     ]));
     if (!investments.length) investments.push(summaryCard("مركز الاستثمار", [["حالة السجل", "لا توجد استثمارات مسجّلة"]]));
-    element("owner-summary").replaceChildren(owner, ...profits, ...investments);
+    const walletCards = data.wallets.map(wallet => summaryCard(wallet.asset ?? "محفظة", [
+        ["الشبكة", wallet.network], ["الرصيد المرصود", wallet.balance.amount ?? "غير متاح"],
+        ["وقت الرصد", wallet.balance.observedAt]
+    ]));
+    const bookBalances = data.finances.byAsset.map(({ asset, bookAssetBalance }) =>
+        summaryCard(asset, [["صافي حركة الأصول في القيود المرحلة", bookAssetBalance.amount]]));
+    if (!walletCards.length && !bookBalances.length) walletCards.push(summaryCard("الأرصدة", [["حالة البيانات", "لا تتوفر أرصدة مرصودة"]]));
+    element("owner-summary").replaceChildren(owner);
+    element("balance-cards").replaceChildren(...walletCards, ...bookBalances);
+    element("profit-cards").replaceChildren(...profits);
+    element("investment-cards").replaceChildren(...investments);
+    const sources = data.finances.byAsset.filter(row => BigInt(row.netProfit.amountAtoms) > 0n);
+    const destinations = new Map();
+    for (const wallet of data.wallets.filter(wallet => wallet.registrationStatus === "registered")) {
+        const key = JSON.stringify([wallet.asset, wallet.network]);
+        destinations.set(key, destinations.has(key) ? null : `${wallet.asset} · ${wallet.network}`);
+    }
+    const options = [...destinations].filter(([, label]) => label).map(([value, label]) => ({ value, label }));
+    fillSelect("conversion-source", sources.map(row => ({ value: row.asset, label: row.asset })));
+    fillSelect("conversion-target", options);
+    element("profit-conversion").hidden = !sources.length || !options.length;
     element("access").hidden = true;
     element("mfa").hidden = true;
     element("private").hidden = false;
@@ -235,6 +260,35 @@ action("mfa", "submit", async form => {
     await showDashboard();
 });
 action("refresh", "click", showDashboard);
+action("profit-conversion", "submit", async form => {
+    const currentToken = token;
+    const { sourceAsset, amount, destination } = Object.fromEntries(new FormData(form));
+    const [targetAsset, targetNetwork] = JSON.parse(destination);
+    const fields = { sourceAsset, amount: amount.trim(), targetAsset, targetNetwork };
+    const identity = JSON.stringify(fields);
+    if (conversionRetry?.identity !== identity) conversionRetry = { identity, id: crypto.randomUUID() };
+    const result = await request("dashboard/profit-conversion", { body: { ...fields, requestId: conversionRetry.id } });
+    if (!currentToken || token !== currentToken) return;
+    conversionRetry = undefined;
+    form.elements.namedItem("amount").value = "";
+    element("conversion-status").textContent = `حُفظ طلب المراجعة رقم ${result.id}.`;
+}, "conversion-status", "جارٍ حفظ الطلب…");
+
+action("quant-analysis", "submit", async form => {
+    const currentToken = token;
+    let candles;
+    try { candles = JSON.parse(form.elements.namedItem("candles").value); }
+    catch { throw new Error("أدخل بيانات JSON صالحة."); }
+    element("quant-results").replaceChildren();
+    const { indicators, samples, methods } = await request("agents/control/quant", { body: { candles } });
+    if (!currentToken || token !== currentToken) return;
+    const fields = Object.entries(indicators).map(([label, value]) => [
+        label.toUpperCase() + (methods[label] === "simple_rolling" ? " · متوسط بسيط متحرك" : ""),
+        String(Number(value.toPrecision(7)))
+    ]);
+    element("quant-results").replaceChildren(summaryCard("مؤشرات تاريخية", [["عدد الشموع", samples], ...fields]));
+}, "quant-status", "جارٍ الحساب…");
+
 async function showRevenue() {
     const currentToken = token;
     const report = await request("revenue");

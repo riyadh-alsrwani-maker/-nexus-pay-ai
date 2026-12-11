@@ -9,8 +9,7 @@
 </head>
 <body>
 <main>
-<h1>NEXUS PAY AI</h1>
-<p>بوابة المالك</p>
+<header class="command-header"><div><h1>NEXUS PAY AI</h1><p>مركز القيادة للذكاء المالي</p></div><div class="command-orbit" aria-hidden="true"></div></header>
 <p id="message" role="status"></p>
 <section id="access">
 <form id="login" method="post">
@@ -61,6 +60,19 @@
 <section id="private" hidden>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
 <div id="owner-summary" class="summary-grid"></div>
+<div class="finance-sections">
+<section class="agent-panel" aria-labelledby="balances-title"><h2 id="balances-title">الأرصدة المرصودة</h2><div id="balance-cards" class="summary-grid"></div></section>
+<section class="agent-panel" aria-labelledby="profits-title"><h2 id="profits-title">نتائج القيود المرحلة</h2><div id="profit-cards" class="summary-grid"></div>
+<form id="profit-conversion" hidden>
+<h3>طلب مراجعة تحويل الأرباح</h3>
+<label>أصل الربح <select id="conversion-source" name="sourceAsset" required></select></label>
+<label>المبلغ بأصل الربح <input name="amount" inputmode="decimal" maxlength="61" dir="ltr" required></label>
+<label>أصل وشبكة الوجهة <select id="conversion-target" name="destination" required></select></label>
+<button>حفظ طلب للمراجعة</button>
+<p id="conversion-status" role="status"></p>
+</form></section>
+<section class="agent-panel" aria-labelledby="investments-title"><h2 id="investments-title">الاستثمارات المسجّلة</h2><div id="investment-cards" class="summary-grid"></div></section>
+</div>
 <section id="master-control" class="agent-panel" aria-labelledby="master-title">
 <h2 id="master-title">مركز التشغيل الشامل للذكاء الاصطناعي</h2>
 <form id="master-command">
@@ -85,6 +97,12 @@
 </section>
 <div id="master-metrics" class="summary-grid"></div>
 <details><summary>سجل عمليات الجلسة والتشغيل</summary><ul id="master-events"></ul></details>
+<details><summary>تحليل مؤشرات السوق التاريخية</summary>
+<form id="quant-analysis">
+<label>بيانات 50 إلى 250 شمعة من الأقدم إلى الأحدث بصيغة JSON
+<textarea name="candles" dir="ltr" rows="5" maxlength="19000" placeholder='[{"high":101,"low":99,"close":100}]' required></textarea></label>
+<button>حساب المؤشرات</button><p id="quant-status" role="status"></p>
+</form><div id="quant-results" class="summary-grid"></div></details>
 </section>
 <section id="agents" class="agent-panel" aria-labelledby="agents-title" hidden>
 <h2 id="agents-title">وكلاء الذكاء الاصطناعي</h2>

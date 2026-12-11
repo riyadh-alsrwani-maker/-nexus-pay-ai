@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const { createHash } = require("node:crypto");
 const db = require("../database/db");
 const ownerAuth = require("../security/ownerAuth");
 const { fetchOwnerFinances, fetchOwnerInvestments } = require("../services/ownerFinances");
@@ -36,6 +37,49 @@ router.get("/", (req, res) => {
     if (req.accepts(["json", "html"]) === "html")
         return res.type("html").send(renderOwnerDashboard(data));
     return res.status(200).json({ success: true, message: "Owner authentication successful", ...data });
+});
+
+const recordConversion = db.transaction((ownerId, reqKey, asset, amount, targetAsset, targetNetwork) => {
+    const existing = db.prepare(`SELECT a.id, a.amount_atoms AS amount, a.asset_code AS asset, a.operation_details AS details,
+        a.approval_status AS status FROM approval_requests a JOIN audit_logs l ON l.resource_id = CAST(a.id AS TEXT)
+        WHERE a.requested_by = ? AND a.operation_type = 'profit_conversion_review' AND l.user_id = a.requested_by
+        AND l.action = 'profit_conversion_requested' AND l.resource_type = 'financial_approval' AND l.details = ? LIMIT 1`)
+        .get(ownerId, reqKey);
+    if (existing) {
+        const saved = JSON.parse(existing.details);
+        return existing.asset === asset && saved.requestedAmount === amount && saved.targetAsset === targetAsset && saved.targetNetwork === targetNetwork
+            ? { code: 200, id: existing.id, status: existing.status } : { code: 409, message: "معرّف الطلب مستخدم لبيانات مختلفة." };
+    }
+    const source = fetchOwnerFinances(db, ownerId).byAsset.find(row => row.asset === asset)?.netProfit;
+    const [whole, fraction = ""] = amount.split(".");
+    if (!source || fraction.length > source.assetDecimals) return { code: 422, message: "اختر أصلًا له أرباح مسجّلة ومبلغًا بدقة مناسبة." };
+    const atoms = BigInt(whole + fraction.padEnd(source.assetDecimals, "0"));
+    if (atoms <= 0n || atoms > BigInt(source.amountAtoms)) return { code: 422, message: "المبلغ خارج نطاق صافي الربح المسجّل." };
+    const wallets = listWallets().filter(wallet => wallet.registrationStatus === "registered" &&
+        wallet.asset === targetAsset && wallet.network === targetNetwork);
+    if (wallets.length !== 1) return { code: 422, message: "اختر أصلًا وشبكة مرتبطين بمحفظة مسجّلة واحدة." };
+    const destination = createHash("sha256").update(wallets[0].address).digest("hex");
+    const details = JSON.stringify({ requestedAmount: amount, assetDecimals: source.assetDecimals, targetAsset, targetNetwork, destination });
+    const { lastInsertRowid: id } = db.prepare(`INSERT INTO approval_requests
+        (requested_by, operation_type, amount_atoms, asset_code, operation_details)
+        VALUES (?, 'profit_conversion_review', ?, ?, ?)`).run(ownerId, atoms.toString(), asset, details);
+    db.prepare(`INSERT INTO audit_logs (user_id, action, resource_type, resource_id, details)
+        VALUES (?, 'profit_conversion_requested', 'financial_approval', ?, ?)`).run(ownerId, String(id), reqKey);
+    return { code: 201, id, status: "pending" };
+});
+
+router.post("/profit-conversion", (req, res) => {
+    const { sourceAsset, amount, targetAsset, targetNetwork, requestId } = req.body ?? {};
+    if (![sourceAsset, targetAsset, targetNetwork, requestId].every(value => typeof value === "string" && value.length <= 80) ||
+        typeof amount !== "string" || !/^\d{1,30}(?:\.\d{1,30})?$/.test(amount) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+        return res.status(400).json({ message: "بيانات طلب التحويل غير صالحة." });
+    }
+    const [whole, fraction = ""] = amount.split(".");
+    const digits = fraction.replace(/0+$/, "");
+    const canonicalAmount = BigInt(whole).toString() + (digits ? "." + digits : "");
+    const { code, ...result } = recordConversion.immediate(req.owner.id, requestId.toLowerCase(), sourceAsset, canonicalAmount, targetAsset, targetNetwork);
+    return res.status(code).json(code < 300 ? { ...result, execution: "review_only" } : result);
 });
 
 const reviewApproval = db.transaction((requestId, ownerId, decision) => {

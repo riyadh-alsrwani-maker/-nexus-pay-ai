@@ -1,6 +1,13 @@
 * { box-sizing: border-box }
 body { margin: 0; color: #13283a; background: #eef3f6; font: 1rem/1.6 system-ui, sans-serif }
 main { max-width: 72rem; margin: 2rem auto; padding: 1.25rem }
+.command-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: clamp(1rem, 4vw, 2.5rem); background: #152338; color: #e8f4ff; border-radius: 1rem; overflow: hidden }
+.command-header h1 { color: #e8f4ff; margin: 0; font-size: clamp(1.3rem, 4vw, 2.65rem); letter-spacing: 0 }
+.command-header p { color: #a5e5e3; margin-block: .4rem 0 }
+.command-orbit { width: clamp(4rem, 18vw, 10rem); aspect-ratio: 1; flex: none; border-radius: 50%; background: radial-gradient(circle, #ddfafa 4%, #5acac2 8%, transparent 31%), repeating-radial-gradient(circle, transparent 0 11%, #547396 12% 13%, transparent 14% 22%), conic-gradient(from 55deg, #152338, #795596, #152338, #32817f, #152338); }
+.finance-sections { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .75rem }
+.finance-sections .summary-grid { grid-template-columns: minmax(0, 1fr) }
+.finance-sections select, #quant-analysis textarea { max-width: 100%; width: 100%; font: inherit; padding: .5rem; border: 1px solid #728292; border-radius: .4rem }
 h1 { letter-spacing: .04em; margin-bottom: 0 }
 form, details { background: white; padding: 1.5rem; margin-block: 1rem; border-radius: .8rem; max-width: 34rem }
 details form { padding: 0 }

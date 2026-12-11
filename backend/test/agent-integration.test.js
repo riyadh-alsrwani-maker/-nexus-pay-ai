@@ -108,6 +108,20 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal((await api("", limited)).status, 401);
     assert.equal((await api("/tasks", nonOwner.token, {})).status, 403);
     assert.equal((await api("/providers/simulation/test", limited, {})).status, 401);
+    const candles = Array.from({ length: 50 }, () => ({ high: 102, low: 98, close: 100 }));
+    assert.equal((await api("/control/quant", nonOwner.token, { candles })).status, 403);
+    assert.equal((await api("/control/quant", owner.token, { candles: candles.slice(0, 49) })).status, 400);
+    assert.equal((await api("/control/quant", owner.token, { candles: candles.map(candle => ({ ...candle, low: 101 })) })).status, 400);
+    const quant = await api("/control/quant", owner.token, { candles });
+    assert.equal(quant.status, 200);
+    assert.equal(quant.body.samples, 50);
+    assert.ok(Math.abs(quant.body.indicators.ema12 - 100) < 1e-9);
+    assert.ok(Math.abs(quant.body.indicators.ema26 - 100) < 1e-9);
+    assert.equal(quant.body.indicators.rsi14, 50);
+    assert.equal(quant.body.indicators.atr14, 4);
+    const risk = await api("/control/quant", owner.token, { candles,
+        scenario: { startingCapital: 1000, dailyLoss: 20, riskFraction: 0.005, dailyLossLimit: 0.02 } });
+    assert.deepEqual(risk.body.simulatedRisk, { hypotheticalRiskAmount: 5, dailyLossFraction: 0.02, lossLimitReached: true });
 
     const dashboard = await api("", owner.token);
     assert.equal(dashboard.status, 200);
