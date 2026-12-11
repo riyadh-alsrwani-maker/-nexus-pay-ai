@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/owner/growth.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
+<script src="/owner/operations.js" defer></script>
 <script src="/owner/growth.js" defer></script>
 </head>
 <body>
@@ -86,6 +87,37 @@
 </form></section>
 <section class="agent-panel" aria-labelledby="investments-title"><h2 id="investments-title">الاستثمارات المسجّلة</h2><div id="investment-cards" class="summary-grid"></div></section>
 </div>
+<details id="owner-operations" class="growth-center">
+<summary>جامعة الوكلاء ومحاكاة النسخ</summary>
+<h3>جامعة NEXUS AI</h3>
+<p>استخدم معرّفات الوكلاء الظاهرة في سجل الوكلاء. المشاريع تنتج مقترحات مكتوبة في بيئة التحليل.</p>
+<button type="button" id="university-refresh">تحديث الجامعة</button>
+<p id="university-status" role="status"></p>
+<form data-university="agents">
+<label>معرّف الوكيل <input name="agent" required maxlength="64"></label>
+<label>الدور <select name="role"><option value="student">طالب</option><option value="professor">مراجع</option></select></label>
+<button>تسجيل الوكيل</button>
+</form>
+<form data-university="projects">
+<label>معرّف الطالب <input name="student" required maxlength="64"></label>
+<label>معرّف المراجع <input name="professor" required maxlength="64"></label>
+<label>المقرر <select name="course"><option value="evidence">تقييم الأدلة</option><option value="product">اختبار فكرة منتج</option><option value="accessibility">إتاحة الاستخدام</option></select></label>
+<button>إرسال المشروع إلى الطابور</button>
+</form>
+<ul id="university-project-list"></ul>
+<h3>محاكاة النسخ</h3>
+<p>تحسب الأداة النتائج الافتراضية قبل التكاليف من القيم المدخلة.</p>
+<form id="paper-copy-form">
+<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
+<label>رأس المال <input name="capital" type="number" min="0.000001" step="any" required></label>
+<label>سعر الدخول <input name="entryPrice" type="number" min="0.000001" step="any" required></label>
+<label>سعر الخروج <input name="exitPrice" type="number" min="0.000001" step="any" required></label>
+<label>سعر الوقف <input name="stopPrice" type="number" min="0.000001" step="any" required></label>
+<label>الكمية <input name="quantity" type="number" min="0.000001" step="any" required></label>
+<button>احسب المحاكاة</button>
+</form>
+<p id="paper-result" role="status"></p>
+</details>
 <details id="growth-center" class="growth-center">
 <summary>أبحاث السوق والتسويق</summary>
 <p>احفظ الأبحاث والمسودات والجداول في هذه البوابة لمراجعتها. الجدولة هنا تسجّل خطة النشر.</p>

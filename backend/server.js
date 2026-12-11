@@ -103,6 +103,19 @@ const ownerGrowth = createGrowthRouter({ path: process.env.NEXUS_GROWTH_ENABLED 
     runtime: ownerAgents.growthRuntime, snapshot: ownerRevenue.publicMarketEvidence });
 app.use("/api/owner/growth", ownerGrowth);
 app.locals.closeGrowth = ownerGrowth.closeGrowth;
+const { createUniversityRouter } = require("./routes/ownerUniversity");
+const university = createUniversityRouter({ path: process.env.NEXUS_UNIVERSITY_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
+    runtime: ownerAgents.universityRuntime });
+app.use("/api/owner/university", university);
+app.locals.closeUniversity = university.closeUniversity;
+const { evaluatePaperCopy } = require("./services/paperCopy");
+app.post("/api/owner/paper-copy", require("./security/ownerAuth"), (req, res) => {
+    try { return res.json(evaluatePaperCopy(req.body)); }
+    catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
 const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM users WHERE id = 0");
 const { openCustomerStore } = require("./services/customerStore");
 const { createCustomerRouter, customerMail } = require("./routes/customers");

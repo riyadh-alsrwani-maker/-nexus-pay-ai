@@ -6,8 +6,8 @@ function createExecutiveBrain({ orchestrator, master }) {
             const { worker, providers, registry, tasks } = orchestrator.status(ownerId);
             return { worker, providers, registry, tasks };
         },
-        dispatch(ownerId, task) {
-            return orchestrator.submit(ownerId, task);
+        dispatch(ownerId, task, options) {
+            return orchestrator.submit(ownerId, task, options);
         },
         command(ownerId, command) {
             return master.command(ownerId, command);

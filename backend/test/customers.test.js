@@ -61,6 +61,12 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     assert.equal((await api("verify", { password: second.password, code: emails.at(-1).code })).status, 204);
     let token = (await api("login", first)).body.token;
     const other = (await api("login", second)).body.token;
+    assert.equal((await api("subscription-interest")).status, 401);
+    assert.equal((await api("subscription-interest", { plan: "BASIC", amount: 49 }, token)).status, 400);
+    assert.equal((await api("subscription-interest", { plan: "BASIC" }, token)).status, 202);
+    assert.equal((await api("subscription-interest", { plan: "BASIC" }, token)).body.checkoutAvailable, false);
+    assert.equal((await api("subscription-interest", undefined, token)).body.plan, "BASIC");
+    assert.equal((await api("subscription-interest", undefined, other)).body.plan, null);
     assert.equal((await api("profile", undefined, token)).body.role, "customer");
     assert.equal((await api("challenge/enroll", {}, token)).body.lesson.day, 1);
     assert.equal((await api("profile", undefined, token)).body.marketingConsent, false);

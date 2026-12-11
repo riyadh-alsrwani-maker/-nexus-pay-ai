@@ -51,6 +51,11 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     process.env.NEXUS_AI_LOCAL_MODEL = "test-local-model";
     process.env.NEXUS_AI_LOCAL_API_KEY = modelKey;
 
+    const { openAgentQueue } = require("../agents/queue");
+    const { migrateGrowthStore } = require("../services/growthStore");
+    openAgentQueue(process.env.NEXUS_AI_QUEUE_PATH).close();
+    await migrateGrowthStore({ source: process.env.NEXUS_AI_QUEUE_PATH, backup: path.join(directory, "backup.sqlite"), confirmOffline: true });
+    process.env.NEXUS_UNIVERSITY_ENABLED = "true";
     const app = require("../server");
     const db = require("../database/db");
     const { hashToken } = require("../security/ownerSessions");
@@ -60,6 +65,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     });
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
+        app.locals.closeUniversity();
         app.locals.closeAgentQueue();
         db.close();
         fs.rmSync(directory, { recursive: true });
@@ -195,6 +201,30 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(modelCalls.length, 3);
     assert.equal((await api("", nonOwner.token)).status, 403);
 
+    await t.test("university dispatches to the authenticated loopback fixture and requires independent review", async () => {
+        async function university(route, body) {
+            const response = await fetch(`http://127.0.0.1:${server.address().port}/api/owner/university${route}`, {
+                method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + owner.token, "Content-Type": "application/json" },
+                body: body && JSON.stringify(body)
+            });
+            return { status: response.status, data: await response.json() };
+        }
+        const student = "GLOBAL_RESEARCH";
+        const professor = "MARKETING";
+        assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
+        assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
+        const project = await university("/projects", { student, professor, course: "evidence" });
+        assert.equal(project.status, 201);
+        const { id, taskId } = project.data;
+        assert.equal((await university("/graduate", { projectId: id })).status, 409);
+        assert.equal((await university("/projects/" + id + "/review", { professor: student, approved: true })).status, 403);
+        await completedTask(taskId);
+        assert.match(modelCalls.at(-1), /Academic sandbox exercise/);
+        assert.equal((await university("")).data.projects[0].execution.status, "completed");
+        assert.equal((await university("/projects/" + id + "/review", { professor, approved: true })).data.status, "approved");
+        assert.equal((await university("/graduate", { projectId: id })).data.rank, "graduate");
+        assert.equal((await university("/graduate", { projectId: id })).status, 409);
+    });
     const control = (command, agent) => api("/control", owner.token, { command, agent });
     assert.equal((await api("/control")).status, 401);
     assert.equal((await api("/control", nonOwner.token, { command: "start-all" })).status, 403);

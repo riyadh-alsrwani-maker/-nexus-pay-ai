@@ -29,7 +29,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     Object.assign(process.env, {
         NODE_ENV: "test", DATABASE_PATH: join(directory, "owner.sqlite"), NEXUS_INIT_NEW_DATABASE: "true",
         MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"), NEXUS_AI_QUEUE_PATH: source,
-        NEXUS_GROWTH_ENABLED: "true", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: "", NEXUS_REVENUE_INPUT_DIR: "",
+        NEXUS_GROWTH_ENABLED: "true", NEXUS_UNIVERSITY_ENABLED: "true", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: "", NEXUS_REVENUE_INPUT_DIR: "",
         NEXUS_CUSTOMER_DB_PATH: "", NEXUS_AI_LOCAL_URL: ""
     });
     const app = require("../server");
@@ -37,7 +37,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     const server = await new Promise(resolve => { const instance = app.listen(0, "127.0.0.1", () => resolve(instance)); });
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
-        app.locals.closeGrowth(); app.locals.closeAgentQueue(); app.locals.closeRevenue(); ownerDB.close();
+        app.locals.closeUniversity(); app.locals.closeGrowth(); app.locals.closeAgentQueue(); app.locals.closeRevenue(); ownerDB.close();
         fs.rmSync(directory, { recursive: true });
     });
     function session(role, email) {
@@ -59,6 +59,32 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     }
     assert.equal((await api("", undefined, null)).status, 401);
     assert.equal((await api("", undefined, user)).status, 403);
+    await t.test("university and paper endpoints enforce ownership and reject unsafe inputs", async () => {
+        const origin = new URL(base).origin;
+        async function ownerApi(path, body, token = owner) {
+            const response = await fetch(origin + "/api/owner/" + path, {
+                method: body ? "POST" : "GET",
+                headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                body: body && JSON.stringify(body)
+            });
+            return { status: response.status, data: await response.json().catch(() => null) };
+        }
+        assert.equal((await ownerApi("university", undefined, user)).status, 403);
+        assert.equal((await ownerApi("university/agents", { agent: "GLOBAL_RESEARCH", role: "student" })).status, 201);
+        assert.equal((await ownerApi("university/agents", { agent: "MARKETING", role: "professor" })).status, 201);
+        assert.equal((await ownerApi("university/projects", { student: "GLOBAL_RESEARCH", professor: "GLOBAL_RESEARCH", course: "evidence" })).status, 400);
+        const unavailable = await ownerApi("university/projects", { student: "GLOBAL_RESEARCH", professor: "MARKETING", course: "evidence" });
+        assert.equal(unavailable.status, 503);
+        assert.equal(unavailable.data.status, "dispatch_unavailable");
+        assert.equal((await ownerApi("university/graduate", { projectId: unavailable.data.id })).status, 409);
+        const paper = { side: "buy", capital: 1000, entryPrice: 10, exitPrice: 12, stopPrice: 9, quantity: 3 };
+        assert.equal((await ownerApi("paper-copy", paper, user)).status, 403);
+        assert.equal((await ownerApi("paper-copy", { ...paper, stopPrice: 11 })).status, 400);
+        const result = await ownerApi("paper-copy", paper);
+        assert.equal(result.data.mode, "paper");
+        assert.equal(result.data.estimatedPnlBeforeCosts, 6);
+        assert.equal(result.data.riskLimitPassed, true);
+    });
     const lead = { organization: "Example Cooperative", sector: "Retail", interest: "Workflow", source: "Public directory", quality: "high" };
     assert.equal((await api("leads", { ...lead, organization: "private@example.test" })).status, 400);
     assert.equal((await api("leads", lead, user)).status, 403);

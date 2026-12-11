@@ -1,0 +1,71 @@
+"use strict";
+
+const operations = (() => {
+    const panel = element("owner-operations");
+    const status = element("university-status");
+    const list = element("university-project-list");
+    const paperOutput = element("paper-result");
+
+    async function university(path = "", body) {
+        const session = token;
+        if (!session) return;
+        try {
+            if (body) await request("university/" + path, { body });
+            const result = await request("university");
+            if (token !== session) return;
+            status.textContent = result.agents.map(agent => agent.agent + " · " + agent.rank).join(" | ");
+            list.replaceChildren(...result.projects.map(project => {
+                const item = document.createElement("li");
+                item.textContent = [project.id, project.student, project.course, project.status, project.execution?.status].filter(Boolean).join(" · ");
+                if (project.execution?.text) {
+                    const proposal = document.createElement("p");
+                    proposal.textContent = project.execution.text;
+                    item.append(proposal);
+                }
+                if (project.status === "assigned" && project.execution?.status === "completed") {
+                    for (const [label, approved] of [["اعتماد", true], ["رفض", false]]) {
+                        const button = document.createElement("button");
+                        button.textContent = label;
+                        button.onclick = () => university("projects/" + project.id + "/review", { professor: project.professor, approved });
+                        item.append(" ", button);
+                    }
+                }
+                if (project.status === "approved" && result.agents.some(agent => agent.agent === project.student && agent.rank === "trainee")) {
+                    const button = document.createElement("button");
+                    button.textContent = "تسجيل التخرج";
+                    button.onclick = () => university("graduate", { projectId: project.id });
+                    item.append(" ", button);
+                }
+                return item;
+            }));
+        } catch (error) { if (token === session) status.textContent = error.message; }
+    }
+    element("university-refresh").onclick = () => university();
+    for (const form of panel.querySelectorAll("[data-university]")) {
+        form.onsubmit = event => {
+            event.preventDefault();
+            void university(form.dataset.university, Object.fromEntries(new FormData(form)));
+        };
+    }
+    const paper = element("paper-copy-form");
+    paper.onsubmit = async event => {
+        event.preventDefault();
+        const session = token;
+        const body = Object.fromEntries(new FormData(paper));
+        for (const key of Object.keys(body)) if (key !== "side") body[key] = Number(body[key]);
+        try {
+            const result = await request("paper-copy", { body });
+            if (session !== token) return;
+            const format = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 6 });
+            const risk = format.format(100 * result.capitalAtRisk);
+            paperOutput.textContent = "ربح/خسارة افتراضية قبل التكاليف " + format.format(result.estimatedPnlBeforeCosts) +
+                " · قيمة المركز " + format.format(result.notional) + " · المخاطرة عند الوقف " + risk +
+                "% · الحد التعليمي " + (result.riskLimitPassed ? "مستوفى" : "متجاوز");
+        } catch (error) { if (session === token) paperOutput.textContent = error.message; }
+    };
+    return { clear() {
+        panel.open = false;
+        for (const form of panel.querySelectorAll("form")) form.reset();
+        for (const node of [status, list, paperOutput]) node.replaceChildren();
+    } };
+})();

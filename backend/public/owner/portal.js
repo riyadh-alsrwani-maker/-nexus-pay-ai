@@ -29,6 +29,7 @@ async function request(path, { body, accept = "application/json", signal } = {})
 function clearSession() {
     token = undefined;
     quantDashboard.clear();
+    operations.clear();
     element("challenge-control").open = false;
     element("challenge-owner-status").replaceChildren();
     element("challenge-owner-metrics").replaceChildren();

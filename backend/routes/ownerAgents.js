@@ -134,4 +134,17 @@ router.growthRuntime = {
         return { status: task.status, text: task.result?.text ?? null };
     }
 };
+router.universityRuntime = {
+    enqueueTraining(ownerId, agent, input, taskId) {
+        if (ownerId === activeOwnerId() && queue?.get(ownerId, taskId)) return taskId;
+        if (!providers.local?.authenticated || ownerId !== activeOwnerId()) return null;
+        const result = brain.dispatch(ownerId, { agent, provider: "local", input }, { taskId });
+        return result.status === 202 ? result.task.id : null;
+    },
+    reviewTask(ownerId, taskId) {
+        if (!taskId) return null;
+        const task = queue?.get(ownerId, taskId);
+        return task ? { status: task.status, text: task.result?.text ?? null } : null;
+    }
+};
 module.exports = router;

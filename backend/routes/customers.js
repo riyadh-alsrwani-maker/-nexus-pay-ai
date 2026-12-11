@@ -7,6 +7,7 @@ const { hashPassword, verifyPassword } = require("../security/password");
 const { hashToken } = require("../security/ownerSessions");
 const { createMfaSetup, decryptSecret } = require("../security/mfa");
 const { matchingStep } = require("../security/ownerTotp");
+const { subscriptionCatalog } = require("../services/subscriptionCatalog");
 
 const emailAddress = value => typeof value === "string" && value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value) ? value.toLowerCase() : null;
 const passwordValid = value => typeof value === "string" && value.length >= 12 && value.length <= 128;
@@ -163,6 +164,22 @@ function createCustomerRouter({ db, sendMail, mfaKey, challenge }) {
         return next();
     });
     router.get("/profile", (req, res) => res.json(profile(byId.get(req.customerId))));
+    router.get("/subscription-interest", (req, res) => {
+        const latest = db.prepare(`SELECT action FROM customer_events WHERE customer_id=? AND action LIKE 'subscription-interest:%'
+            ORDER BY id DESC LIMIT 1`).get(req.customerId);
+        return res.json({ plan: latest?.action.split(":")[1] ?? null, checkoutAvailable: false });
+    });
+    router.post("/subscription-interest", (req, res) => {
+        const planId = req.body?.plan;
+        if (Object.keys(req.body ?? {}).length !== 1 || !subscriptionCatalog().plans.some(plan => plan.id === planId && plan.status === "proposed")) return invalid(res);
+        db.transaction(() => {
+            const latest = db.prepare(`SELECT action FROM customer_events WHERE customer_id=? AND action LIKE 'subscription-interest:%'
+                ORDER BY id DESC LIMIT 1`).get(req.customerId);
+            const action = `subscription-interest:${planId}`;
+            if (latest?.action !== action) event.run(req.customerId, action, Date.now());
+        }).immediate();
+        return res.status(202).json({ plan: planId, status: "interest_recorded", checkoutAvailable: false });
+    });
     router.get("/challenge", (req, res) => challenge ? res.json(challenge.status(req.customerId)) : res.sendStatus(503));
     router.post("/challenge/enroll", (req, res) => challenge ? res.json(challenge.enroll(req.customerId)) : res.sendStatus(503));
     router.post("/challenge/complete", (req, res) => {

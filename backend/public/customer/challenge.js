@@ -89,8 +89,28 @@ const challengeUI = (() => {
                     const catalog = await response.json();
                     if (token !== session) return;
                     const list = make("ul");
-                    for (const plan of catalog.plans) list.append(make("li", `${plan.title[language]} · ${plan.monthly} ${catalog.currency} ${tr("شهريًا", "per month")}`));
-                    planOutput.replaceChildren(make("p", tr("أسعار مقترحة. الدفع غير متاح.", "Proposed prices. Checkout is unavailable.")), list);
+                    const interest = make("p");
+                    interest.setAttribute("role", "status");
+                    for (const plan of catalog.plans) {
+                        const item = make("li", `${plan.title[language]} · ${plan.monthly} ${catalog.currency} ${tr("شهريًا", "per month")}`);
+                        if (plan.status === "proposed") {
+                            const button = make("button", tr("سجّل اهتمامك", "Register interest"));
+                            button.type = "button";
+                            button.onclick = async () => {
+                                if (session !== token) return;
+                                button.disabled = true;
+                                try {
+                                    await call("subscription-interest", "POST", { plan: plan.id });
+                                    if (session === token) interest.textContent = tr("سُجّل اهتمامك بالخطة. لا توجد دفعة.", "Interest recorded. No payment was made.");
+                                } catch {
+                                    if (session === token) interest.textContent = tr("تعذّر تسجيل الاهتمام.", "Interest could not be recorded.");
+                                } finally { button.disabled = false; }
+                            };
+                            item.append(" ", button);
+                        }
+                        list.append(item);
+                    }
+                    planOutput.replaceChildren(make("p", tr("أسعار مقترحة. الدفع غير متاح.", "Proposed prices. Checkout is unavailable.")), list, interest);
                 } catch { if (token === session) planOutput.replaceChildren(make("p", tr("تعذّر تحميل الخطط.", "Plans could not be loaded."))); }
             });
             output.append(make("p", tr("أكملت التحدي ويمكنك استخدام تذاكر الدعم أدناه.", "You completed the challenge. Support tickets remain available below.")), services, plans, planOutput);

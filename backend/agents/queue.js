@@ -184,6 +184,8 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     });
     const reserveDailyRun = db.prepare("INSERT OR IGNORE INTO agent_daily_runs (owner_id, agent, day) VALUES (?, ?, ?)");
     const enqueueJob = db.transaction((id, ownerId, input, now, uniqueActiveAgent, scheduleDay) => {
+        const existing = get.get(ownerId, id);
+        if (existing) return jobFromRow(existing);
         if (uniqueActiveAgent && activeAgent.get(ownerId, input.agent)) return null;
         if (scheduleDay && !reserveDailyRun.run(ownerId, input.agent, scheduleDay).changes) return null;
         insert.run(id, ownerId, encode(input), now, now);
@@ -227,9 +229,9 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             saveControls.immediate(ownerId, state, action);
         },
-        enqueue(ownerId, input, { uniqueActiveAgent = false, scheduleDay } = {}) {
+        enqueue(ownerId, input, { uniqueActiveAgent = false, scheduleDay, taskId } = {}) {
             requireOwner(ownerId);
-            const id = randomUUID();
+            const id = taskId ?? randomUUID();
             const now = clock();
             return enqueueJob.immediate(id, ownerId, input, now, uniqueActiveAgent, scheduleDay);
         },
