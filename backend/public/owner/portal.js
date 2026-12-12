@@ -31,6 +31,9 @@ function clearSession() {
     quantDashboard.clear();
     clearEnterpriseVerification();
     operations.clear();
+    element("research-radar").open = false;
+    element("research-status").replaceChildren();
+    element("research-results").replaceChildren();
     element("challenge-control").open = false;
     element("challenge-owner-status").replaceChildren();
     element("challenge-owner-metrics").replaceChildren();
@@ -694,3 +697,36 @@ async function loadEnterpriseVerification() {
     } catch (error) { if (session === token) message.textContent = error.message; }
 }
 element("enterprise-review-refresh").onclick = loadEnterpriseVerification;
+
+async function loadResearchRadar(refresh) {
+    const session = token;
+    if (!session) return;
+    const message = element("research-status");
+    const labels = { ai: "الذكاء الاصطناعي", markets: "الأسواق", opportunities: "فرص الأعمال" };
+    const states = { available: "توجد نتائج", empty: "لا توجد نتائج", disabled: "غير مفعّل", pending: "بانتظار التحديث", unavailable: "تعذّر التحديث" };
+    try {
+        const response = refresh ? await request("agents/research/refresh", { body: {} }) : await request("agents/research");
+        if (session !== token) return;
+        element("research-results").replaceChildren(...response.topics.map(topic => {
+            const row = document.createElement("li");
+            const list = document.createElement("ul");
+            row.textContent = labels[topic.topic] + " · " + states[topic.state] +
+                (topic.checkedAt ? " · " + new Date(topic.checkedAt).toLocaleString("ar") : "");
+            for (const paper of topic.items) {
+                const entry = document.createElement("li");
+                const link = document.createElement("a");
+                link.href = paper.url;
+                link.rel = "noopener noreferrer";
+                link.target = "_blank";
+                link.textContent = paper.title + (paper.year ? " · " + paper.year : "");
+                entry.append(link);
+                list.append(entry);
+            }
+            row.append(list);
+            return row;
+        }));
+        message.textContent = "مراجع منشورة للتحقق والمراجعة.";
+    } catch (error) { if (session === token) message.textContent = error.message; }
+}
+element("research-read").onclick = () => loadResearchRadar(false);
+element("research-refresh").onclick = () => loadResearchRadar(true);

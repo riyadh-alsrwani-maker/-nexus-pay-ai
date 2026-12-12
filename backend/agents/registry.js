@@ -26,6 +26,13 @@ const definitions = [
     ["OWNER_ASSET_MANAGEMENT", "Summarize owner-provided asset observation data.", privateProviders],
     ["SECURITY", "Review defensive controls and configuration supplied by the owner.", privateProviders],
     ["SYSTEM_MONITORING", "Summarize owner-provided service health observations.", privateProviders],
+    ["AI_RESEARCH_RADAR", "Summarize public AI research metadata. Identify limitations and propose reproducible evaluations.", privateProviders],
+    ["SPECIALTY_DISCOVERY", "Identify emerging disciplines and propose safe research exercises for the AI university.", privateProviders],
+    ["VENTURE_INNOVATION", "Draft zero-spend service experiments. Use public evidence and label commercial assumptions.", privateProviders],
+    ["COUNTRY_NEEDS_RESEARCH", "Compare documented country needs using public evidence. Avoid demographic stereotypes and flag gaps.", privateProviders],
+    ["INDUSTRY_PARTNERSHIP_RESEARCH", "Draft evidence-based partnership hypotheses for engineering, health administration, enterprise and financial services.", privateProviders],
+    ["AI_BENCHMARK_REVIEW", "Design comparison tasks and acceptance criteria for the Peak AI Challenge. Do not report unmeasured scores.", privateProviders],
+    ["DEFENSIVE_CRYPTOGRAPHY", "Review defensive cryptographic design, key lifecycle, and migration risks without attacking systems.", privateProviders],
     ["CENTRAL_ORCHESTRATOR", "Propose task plans and dependencies for owner review.", privateProviders]
 ];
 const registry = Object.freeze(definitions.map(([id, description, allowedProviders = allProviders]) =>

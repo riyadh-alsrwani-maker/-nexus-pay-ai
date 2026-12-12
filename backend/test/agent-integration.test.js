@@ -16,6 +16,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     process.env.NEXUS_INIT_NEW_DATABASE = "true";
     process.env.NEXUS_AI_QUEUE_PATH = path.join(directory, "agents.sqlite");
     process.env.NEXUS_AI_REMOTE_ENABLED = "false";
+    process.env.NEXUS_AI_RESEARCH_RADAR = "false";
     for (const provider of ["OPENAI", "ANTHROPIC", "GOOGLE", "EXTERNAL"]) {
         process.env["NEXUS_AI_" + provider + "_URL"] = "";
     }
@@ -130,6 +131,12 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.deepEqual(risk.body.simulatedRisk, { hypotheticalRiskAmount: 5, dailyLossFraction: 0.02, lossLimitReached: true });
 
     const dashboard = await api("", owner.token);
+    assert.equal(dashboard.body.engines.length, 10);
+    assert.equal(dashboard.body.collaboration.nodes.length, dashboard.body.registry.length);
+    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "AI_RESEARCH_RADAR"));
+    assert.equal((await api("/research", nonOwner.token)).status, 403);
+    assert.ok((await api("/research", owner.token)).body.topics.every(topic => topic.state === "disabled"));
+    assert.equal((await api("/research/refresh", owner.token, {})).status, 503);
     assert.equal(dashboard.status, 200);
     assert.equal(dashboard.cache, "no-store");
     assert.ok(dashboard.body.registry.some(agent => agent.id === "GLOBAL_RESEARCH"));

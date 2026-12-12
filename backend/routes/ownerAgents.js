@@ -10,6 +10,10 @@ const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
 const { createOrchestrator } = require("../agents/orchestrator");
 const { createMaster } = require("../agents/master");
+const { describeEngineProfiles } = require("../agents/engineProfiles");
+const { buildAgentCollaborationGraph } = require("../services/agentCollaboration");
+const { createKnowledgeRadar } = require("../services/knowledgeRadar");
+const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
 const { analyzeCandles } = require("../services/quantAnalysis");
 const { publicMarketEvidence } = require("./ownerRevenue");
@@ -68,7 +72,8 @@ const orchestrator = createOrchestrator({
     localFallback: process.env.NEXUS_AI_LOCAL_FALLBACK === "true"
 });
 const databaseProbe = db.prepare("SELECT 1");
-const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicMarketEvidence, serviceStatus: () => ({
+const knowledgeRadar = createKnowledgeRadar({ enabled: process.env.NEXUS_AI_RESEARCH_RADAR === "true", read: readResearchSources });
+const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicMarketEvidence, knowledgeRadar, serviceStatus: () => ({
     database: databaseProbe.get() ? "reachable" : "failed",
     queue: queue ? "available" : "unconfigured",
     resend: otpChannelEnabled("email") ? "configured" : "unconfigured",
@@ -79,7 +84,19 @@ const brain = createExecutiveBrain({ orchestrator, master });
 const router = express.Router();
 router.use(ownerAuth);
 
-router.get("/", (req, res) => res.json(brain.status(req.owner.id)));
+const collaboration = buildAgentCollaborationGraph();
+router.get("/", (req, res) => {
+    const status = brain.status(req.owner.id);
+    res.json({ ...status, engines: describeEngineProfiles(status), collaboration });
+});
+router.get("/research", (_req, res) => res.json({ topics: knowledgeRadar.status() }));
+router.post("/research/refresh", async (_req, res, next) => {
+    if (!knowledgeRadar.enabled) return res.status(503).json({ message: "Research radar is disabled" });
+    try {
+        await knowledgeRadar.refreshAll();
+        return res.json({ topics: knowledgeRadar.status() });
+    } catch (error) { return next(error); }
+});
 router.post("/control/quant", (req, res) => {
     try {
         return res.json(analyzeCandles(req.body?.candles, req.body?.scenario));

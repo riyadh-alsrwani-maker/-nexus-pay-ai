@@ -153,6 +153,22 @@ const quantDashboard = (() => {
             const upstream = tasks.find(task => task.id === latest?.contextTaskId);
             detail.replaceChildren(node("strong", agent.id), node("p", agent.description), node("p",
                 `${t("آخر مهمة", "Latest task")}: ${status(latest?.status)} · ${dates(latest?.updatedAt)} · ${t("مكتملة في السجل المعروض", "Completed in displayed history")}: ${history.filter(task => task.status === "completed").length}`));
+            const edges = agentData?.collaboration?.edges ?? [];
+            const neighbors = edges.filter(edge => edge.from === agent.id || edge.to === agent.id);
+            if (neighbors.length) {
+                detail.append(node("p", t("مسارات تعاون مقترحة", "Proposed handoffs")));
+                for (const edge of neighbors) {
+                    const other = edge.from === agent.id ? edge.to : edge.from;
+                    const link = node("button", (edge.from === agent.id ? "→ " : "← ") + other + " · " + edge.kind);
+                    link.type = "button";
+                    link.onclick = () => {
+                        selectedAgent = other;
+                        renderSelection();
+                        [...grid.children].find(item => item.dataset.agent === other)?.focus();
+                    };
+                    detail.append(link);
+                }
+            }
             if (upstream) detail.append(node("p", `${t("سياق موثّق من", "Recorded handoff from")} ${upstream.agent}`));
         };
         for (const agent of registry) {
@@ -184,6 +200,10 @@ const quantDashboard = (() => {
         const completed = (agentData?.tasks ?? []).filter(task => task.status === "completed" && task.provider !== "simulation");
         rows("quant-engines", [
             [t("النموذج المحلي", "Local AI"), status(model?.status)],
+            ...(agentData?.engines ?? []).map(engine => [
+                engine.label[document.documentElement.lang] ?? engine.label.en,
+                engine.specialists.map(agent => agent.id + " · " + (agent.preferredVerifiedProvider ?? t("بانتظار التحقق", "Awaiting verification"))).join(" | ")
+            ]),
             [t("المؤشرات الكمية", "Quant indicators"), t("حساب من بيانات تاريخية مدخلة", "On-demand historical calculator")],
             [t("ذكاء الأسواق", "Market intelligence"), marketData?.publicMarket?.status ?? t("لم تُحمّل البيانات", "Data not loaded")],
             [t("اكتشاف الفرص", "Opportunity discovery"), `${marketData?.opportunities?.length ?? "—"}`],
