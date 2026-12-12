@@ -45,7 +45,12 @@
                     <a class="button button-outline" href="#contact" data-en="Contact">التواصل</a>
                 </div>
             </div>
-            <div class="hero-media service-visual" data-visual="hero" aria-hidden="true"></div>
+            <div class="hero-media service-visual" data-visual="hero" aria-hidden="true">
+                <div class="hero-ring"></div>
+                <div class="hero-core">N</div>
+                <span class="hero-satellite hero-satellite-a"></span><span class="hero-satellite hero-satellite-b"></span>
+                <span class="hero-satellite hero-satellite-c"></span>
+            </div>
         </section>
 
         <section class="about" id="about" aria-labelledby="about-title">
@@ -55,9 +60,11 @@
 
         <section class="services" id="services" aria-labelledby="services-title">
             <h2 id="services-title" data-en="Our services">خدماتنا</h2>
-            <article class="service-row" id="financial-ai">
+<nav class="service-index" aria-label="أقسام الخدمات" data-en-aria-label="Service categories"><a href="#intelligence" data-en="Financial and market intelligence">الذكاء المالي والأسواق</a><a href="#innovation" data-en="AI agents and business growth">الوكلاء ونمو الأعمال</a><a href="#governance" data-en="Assets and governance">الأصول والحوكمة</a></nav>
+<section class="service-category" id="intelligence" aria-labelledby="intelligence-title"><h3 id="intelligence-title" data-en="Financial and market intelligence">الذكاء المالي والأسواق</h3><div class="category-grid">
+<article class="service-row" id="financial-ai">
                 <div class="service-copy">
-                    <h3 data-en="Financial AI">الذكاء الاصطناعي المالي</h3>
+                    <h4 data-en="Financial AI">الذكاء الاصطناعي المالي</h4>
                     <p data-en="Analyze financial records to support performance reviews and decisions.">نحلّل السجلات المالية لدعم مراجعة الأداء واتخاذ القرار.</p>
                     <ul class="service-features">
                         <li data-en="Financial record analysis">قراءة السجلات المالية</li>
@@ -66,9 +73,9 @@
                 </div>
                 <div class="service-media service-visual" data-visual="market" aria-hidden="true"></div>
             </article>
-            <article class="service-row service-row-reverse" id="quant">
+<article class="service-row service-row-reverse" id="quant">
                 <div class="service-copy">
-                    <h3 data-en="Quant">التحليل الكمي</h3>
+                    <h4 data-en="Quant">التحليل الكمي</h4>
                     <p data-en="Use quantitative models to measure performance and assess scenarios under stated assumptions.">نستخدم النماذج الكمية لقياس الأداء ودراسة السيناريوهات ضمن افتراضات واضحة.</p>
                     <ul class="service-features">
                         <li data-en="Statistical modeling">النمذجة الإحصائية</li>
@@ -77,9 +84,9 @@
                 </div>
                 <div class="service-media service-visual" data-visual="opportunity" aria-hidden="true"></div>
             </article>
-            <article class="service-row" id="global-market">
+<article class="service-row" id="global-market">
                 <div class="service-copy">
-                    <h3 data-en="Global Market">الأسواق العالمية</h3>
+                    <h4 data-en="Global Market">الأسواق العالمية</h4>
                     <p data-en="Track market trends, competition, and demand to evaluate business opportunities.">نتابع اتجاهات السوق والمنافسة والطلب لتقييم فرص الأعمال.</p>
                     <ul class="service-features">
                         <li data-en="International market research">أبحاث الأسواق الدولية</li>
@@ -88,31 +95,9 @@
                 </div>
                 <div class="service-media service-visual" data-visual="technical" aria-hidden="true"></div>
             </article>
-            <article class="service-row service-row-reverse" id="ai-agents">
+<article class="service-row service-row-reverse" id="financial-analytics">
                 <div class="service-copy">
-                    <h3 data-en="Autonomous Agents">وكلاء الذكاء الاصطناعي المستقلون</h3>
-                    <p data-en="Agents carry out scoped research and analysis and surface results for human review.">ينفّذ الوكلاء مهام بحث وتحليل ضمن نطاق محدّد، مع إتاحة النتائج للمراجعة البشرية.</p>
-                    <ul class="service-features">
-                        <li data-en="Agent task coordination">تنسيق مهام الوكلاء</li>
-                        <li data-en="Task and result monitoring">متابعة الحالات والنتائج</li>
-                    </ul>
-                </div>
-                <div class="service-media service-visual" data-visual="automation" aria-hidden="true"></div>
-            </article>
-            <article class="service-row" id="business-opportunities">
-                <div class="service-copy">
-                    <h3 data-en="Business Opportunities">الفرص التجارية</h3>
-                    <p data-en="Evaluate digital product and service opportunities, prioritizing ideas that can be tested without upfront spending.">نقيّم فرص المنتجات والخدمات الرقمية ونمنح الأولوية لما يمكن اختباره دون تكاليف أولية.</p>
-                    <ul class="service-features">
-                        <li data-en="Opportunity assessment and ranking">تقييم الفرص وترتيبها</li>
-                        <li data-en="Feasibility validation">اختبار الجدوى</li>
-                    </ul>
-                </div>
-                <div class="service-media service-visual" data-visual="product" aria-hidden="true"></div>
-            </article>
-            <article class="service-row service-row-reverse" id="financial-analytics">
-                <div class="service-copy">
-                    <h3 data-en="Financial Analytics">التحليلات المالية</h3>
+                    <h4 data-en="Financial Analytics">التحليلات المالية</h4>
                     <p data-en="Review revenue, expenses, and net profit based on accounting records.">نعرض الإيرادات والمصروفات وصافي الأرباح استنادًا إلى السجلات المحاسبية.</p>
                     <ul class="service-features">
                         <li data-en="Financial performance reporting">تقارير الأداء المالي</li>
@@ -121,9 +106,35 @@
                 </div>
                 <div class="service-media service-visual" data-visual="data" aria-hidden="true"></div>
             </article>
-            <article class="service-row" id="asset-management">
+</div></section>
+<section class="service-category" id="innovation" aria-labelledby="innovation-title"><h3 id="innovation-title" data-en="AI agents and business growth">الوكلاء ونمو الأعمال</h3><div class="category-grid">
+<article class="service-row service-row-reverse" id="ai-agents">
                 <div class="service-copy">
-                    <h3 data-en="Asset Management">إدارة الأصول</h3>
+                    <h4 data-en="Autonomous Agents">وكلاء الذكاء الاصطناعي المستقلون</h4>
+                    <p data-en="Agents carry out scoped research and analysis and surface results for human review.">ينفّذ الوكلاء مهام بحث وتحليل ضمن نطاق محدّد، مع إتاحة النتائج للمراجعة البشرية.</p>
+                    <ul class="service-features">
+                        <li data-en="Agent task coordination">تنسيق مهام الوكلاء</li>
+                        <li data-en="Task and result monitoring">متابعة الحالات والنتائج</li>
+                    </ul>
+                </div>
+                <div class="service-media service-visual" data-visual="automation" aria-hidden="true"></div>
+            </article>
+<article class="service-row" id="business-opportunities">
+                <div class="service-copy">
+                    <h4 data-en="Business Opportunities">الفرص التجارية</h4>
+                    <p data-en="Evaluate digital product and service opportunities, prioritizing ideas that can be tested without upfront spending.">نقيّم فرص المنتجات والخدمات الرقمية ونمنح الأولوية لما يمكن اختباره دون تكاليف أولية.</p>
+                    <ul class="service-features">
+                        <li data-en="Opportunity assessment and ranking">تقييم الفرص وترتيبها</li>
+                        <li data-en="Feasibility validation">اختبار الجدوى</li>
+                    </ul>
+                </div>
+                <div class="service-media service-visual" data-visual="product" aria-hidden="true"></div>
+            </article>
+</div></section>
+<section class="service-category" id="governance" aria-labelledby="governance-title"><h3 id="governance-title" data-en="Assets and governance">الأصول والحوكمة</h3><div class="category-grid">
+<article class="service-row" id="asset-management">
+                <div class="service-copy">
+                    <h4 data-en="Asset Management">إدارة الأصول</h4>
                     <p data-en="The owner portal provides access to asset and wallet records and their verification status.">تتيح بوابة المالك مراجعة سجلات الأصول والمحافظ ومتابعة حالات التحقق.</p>
                     <ul class="service-features">
                         <li data-en="Wallet registry by asset and network">سجل المحافظ بحسب الأصل والشبكة</li>
@@ -132,9 +143,9 @@
                 </div>
                 <div class="service-media service-visual" data-visual="software" aria-hidden="true"></div>
             </article>
-            <article class="service-row service-row-reverse" id="risk-management">
+<article class="service-row service-row-reverse" id="risk-management">
                 <div class="service-copy">
-                    <h3 data-en="Risk Management">إدارة المخاطر</h3>
+                    <h4 data-en="Risk Management">إدارة المخاطر</h4>
                     <p data-en="Support operational and financial risk reviews and record approval decisions.">ندعم مراجعة المخاطر التشغيلية والمالية وتوثيق قرارات الاعتماد.</p>
                     <ul class="service-features">
                         <li data-en="Risk and scenario analysis">تحليل المخاطر والسيناريوهات</li>
@@ -143,9 +154,9 @@
                 </div>
                 <div class="service-media service-visual" data-visual="partnership" aria-hidden="true"></div>
             </article>
-            <article class="service-row" id="security">
+<article class="service-row" id="security">
                 <div class="service-copy">
-                    <h3 data-en="Cybersecurity and Infrastructure">الأمن السيبراني والبنية التحتية</h3>
+                    <h4 data-en="Cybersecurity and Infrastructure">الأمن السيبراني والبنية التحتية</h4>
                     <p data-en="The owner portal uses multifactor authentication and owner-only access controls.">تستخدم بوابة المالك المصادقة متعددة العوامل وضوابط وصول خاصة بالمالك.</p>
                     <ul class="service-features">
                         <li data-en="Multifactor authentication">المصادقة متعددة العوامل</li>
@@ -154,6 +165,7 @@
                 </div>
                 <div class="service-media service-visual" data-visual="delivery" aria-hidden="true"></div>
             </article>
+</div></section>
         </section>
 
         <section class="contact" id="contact" aria-labelledby="contact-title">

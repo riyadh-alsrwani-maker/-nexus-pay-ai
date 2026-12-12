@@ -55,3 +55,33 @@ output, pre { overflow-wrap: anywhere; white-space: pre-wrap; display: block }
 
 .login-message { margin-block: .6rem 0; color: #862623 }
 .login-message:empty { display: none }
+
+/* Owner workspaces */
+body { background:#edf2f7; color:#12233a }
+main { max-inline-size:90rem; margin-block:0; padding:clamp(.8rem,3vw,2.3rem) }
+.command-header { border:1px solid #324c67; background:radial-gradient(ellipse at 15% 55%,#213e5d,#101f35 68%); box-shadow:0 15px 35px #0c22341c }
+.command-header p { color:#a8e8ed }
+.command-header h1 { color:#f0d394 }
+.command-orbit { width:clamp(3.4rem,9vw,6.5rem) }
+.workspace-nav { position:sticky; inset-block-start:.5rem; z-index:3; display:flex; flex-wrap:wrap; gap:.45rem; margin-block:1rem; padding:.55rem; background:#101f35; border:1px solid #314966; border-radius:.85rem; box-shadow:0 8px 20px #172a4126 }
+.workspace-nav a { display:inline-flex; align-items:center; min-height:2.75rem; padding:.35rem .8rem; color:#e8f2ff; text-decoration:none; border-radius:.55rem }
+.workspace-nav a:hover,.workspace-nav a:focus-visible { background:#244765; color:#fff }
+.workspace-section,#quant-console { scroll-margin-block-start:5rem }
+.workspace-section { padding:clamp(.8rem,2vw,1.45rem); margin-block:1rem; border:1px solid #c9d7e4; border-radius:1rem; background:#f7faff }
+.workspace-title { margin:0 0 .8rem; color:#142e4c; font-size:clamp(1.25rem,2.1vw,1.75rem) }
+.workspace-section .growth-center { max-width:none }
+.workspace-section summary { min-height:2rem; font-weight:700 }
+.workspace-section button,.actions button { min-height:2.65rem }
+.bank-panel form { max-inline-size:41rem }
+.bank-panel select { width:100%; padding:.55rem; border:1px solid #7290a7; border-radius:.4rem; font:inherit }
+#bank-iban { direction:ltr; display:inline-block; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+#access { max-inline-size:40rem; margin:1rem auto }
+#access > form,#access > details { max-width:none; border:1px solid #cbd9e6; box-shadow:0 8px 25px #0d294012 }
+@media(max-width:42rem) {
+ .workspace-nav { position:static }
+ .workspace-nav a { flex:1 0 40%; text-align:center; justify-content:center }
+ .workspace-section,#quant-console { scroll-margin-block-start:1rem }
+}
+.workspace-nav a[aria-current] { background:#294965; color:#fff; box-shadow:inset 0 -2px #f1c777 }
+.workspace-nav { scroll-margin-block-start:.5rem }
+.workspace-title:focus,.quant-top h2:focus { outline:2px solid #087d99; outline-offset:4px }

@@ -11,6 +11,8 @@
 <script src="/owner/portal.js" defer></script>
 <script src="/owner/operations.js" defer></script>
 <script src="/owner/growth.js" defer></script>
+<script src="/owner/bank.js" defer></script>
+<script src="/owner/workspace.js" defer></script>
 </head>
 <body>
 <main>
@@ -56,13 +58,16 @@
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
-<details class="agent-panel" id="challenge-control"><summary>NEXUS CAMPAIGN CONTROL</summary>
-<button type="button" id="challenge-refresh">تحديث نتائج التحدي</button>
-<p id="challenge-owner-status" role="status"></p><div id="challenge-owner-metrics" class="summary-grid"></div>
-</details>
+<nav class="workspace-nav" aria-label="أقسام مركز القيادة">
+<a href="#quant-console">نظرة عامة</a>
+<a href="#workspace-finance">المالية</a>
+<a href="#workspace-ai">الذكاء الاصطناعي</a>
+<a href="#workspace-growth">النمو والمؤسسات</a>
+</nav>
+
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>
-<button type="button" id="quant-language" aria-label="Switch dashboard language">English</button></header>
+<button type="button" id="quant-language" aria-label="Switch financial overview language">English</button></header>
 <div id="quant-status-bar" class="quant-status"></div>
 <div id="quant-widgets" class="quant-widgets">
 <section class="quant-widget" data-widget="finance"><h3 data-en="Financial overview">نظرة مالية</h3><div id="quant-finance"></div></section>
@@ -73,6 +78,7 @@
 <section class="quant-widget" data-widget="activity"><h3 data-en="Recent activity">آخر النشاطات</h3><div id="quant-activity"></div></section>
 </div></section>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
+<section id="workspace-finance" class="workspace-section" aria-labelledby="workspace-finance-title"><h2 id="workspace-finance-title" class="workspace-title">المالية والأصول</h2>
 <div id="owner-summary" class="summary-grid"></div>
 <div class="finance-sections">
 <section class="agent-panel" aria-labelledby="balances-title"><h2 id="balances-title">الأرصدة المرصودة</h2><div id="balance-cards" class="summary-grid"></div></section>
@@ -87,48 +93,34 @@
 </form></section>
 <section class="agent-panel" aria-labelledby="investments-title"><h2 id="investments-title">الاستثمارات المسجّلة</h2><div id="investment-cards" class="summary-grid"></div></section>
 </div>
+<details class="growth-center bank-panel" id="owner-bank">
+<summary>الإيداع والتحويل والاستلام</summary>
+<p id="bank-account-status" role="status"></p>
+<div id="bank-account" hidden>
+<p><span>حساب الاستلام · الريال السعودي</span> <output id="bank-iban" dir="ltr"></output></p>
+<button type="button" id="bank-iban-reveal" aria-expanded="false">عرض الآيبان</button>
+<form id="bank-request">
+<p>تُحفظ الطلبات للمراجعة. تأكيد وصول الأموال يتم عبر البنك.</p>
+<label>نوع الطلب <select name="action"><option value="deposit">إيداع</option><option value="transfer">تحويل</option><option value="receive">استلام</option></select></label>
+<label>المبلغ بالريال السعودي <input name="amount" type="text" dir="ltr" inputmode="decimal" maxlength="15" required></label>
+<button>حفظ الطلب للمراجعة</button>
+</form>
+</div><p id="bank-request-status" role="status"></p>
+</details>
+<details class="growth-center"><summary>سجل القيود والموافقات</summary>
+<iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>
+</details>
+</section>
+<section id="workspace-growth" class="workspace-section" aria-labelledby="workspace-growth-title"><h2 id="workspace-growth-title" class="workspace-title">النمو والمؤسسات</h2>
+<details class="agent-panel" id="challenge-control"><summary>NEXUS CAMPAIGN CONTROL</summary>
+<button type="button" id="challenge-refresh">تحديث نتائج التحدي</button>
+<p id="challenge-owner-status" role="status"></p><div id="challenge-owner-metrics" class="summary-grid"></div>
+</details>
 <details class="growth-center" id="enterprise-verification">
 <summary>توثيق المؤسسات</summary>
 <button type="button" id="enterprise-review-refresh">عرض الطلبات المعلقة</button>
 <p id="enterprise-review-status" role="status"></p>
 <ul id="enterprise-review-list"></ul>
-</details>
-<details class="growth-center" id="research-radar">
-<summary>مرصد أبحاث الذكاء الاصطناعي والأسواق</summary>
-<button type="button" id="research-read">عرض آخر المراجع</button>
-<button type="button" id="research-refresh">تحديث المراجع</button>
-<p id="research-status" role="status"></p><ul id="research-results"></ul>
-</details>
-<details id="owner-operations" class="growth-center">
-<summary>جامعة الوكلاء ومحاكاة النسخ</summary>
-<h3>جامعة NEXUS AI</h3>
-<p>استخدم معرّفات الوكلاء الظاهرة في سجل الوكلاء. المشاريع تنتج مقترحات مكتوبة في بيئة التحليل.</p>
-<button type="button" id="university-refresh">تحديث الجامعة</button>
-<p id="university-status" role="status"></p>
-<form data-university="agents">
-<label>معرّف الوكيل <input name="agent" required maxlength="64"></label>
-<label>الدور <select name="role"><option value="student">طالب</option><option value="professor">مراجع</option></select></label>
-<button>تسجيل الوكيل</button>
-</form>
-<form data-university="projects">
-<label>معرّف الطالب <input name="student" required maxlength="64"></label>
-<label>معرّف المراجع <input name="professor" required maxlength="64"></label>
-<label>المقرر <select name="course"><option value="evidence">تقييم الأدلة</option><option value="product">اختبار فكرة منتج</option><option value="accessibility">إتاحة الاستخدام</option></select></label>
-<button>إرسال المشروع إلى الطابور</button>
-</form>
-<ul id="university-project-list"></ul><h4>ترقيات وكلاء الذكاء الاصطناعي</h4><ul id="ai-promotion-history"></ul>
-<h3>محاكاة النسخ</h3>
-<p>تحسب الأداة النتائج الافتراضية قبل التكاليف من القيم المدخلة.</p>
-<form id="paper-copy-form">
-<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
-<label>رأس المال <input name="capital" type="number" min="0.000001" step="any" required></label>
-<label>سعر الدخول <input name="entryPrice" type="number" min="0.000001" step="any" required></label>
-<label>سعر الخروج <input name="exitPrice" type="number" min="0.000001" step="any" required></label>
-<label>سعر الوقف <input name="stopPrice" type="number" min="0.000001" step="any" required></label>
-<label>الكمية <input name="quantity" type="number" min="0.000001" step="any" required></label>
-<button>احسب المحاكاة</button>
-</form>
-<p id="paper-result" role="status"></p>
 </details>
 <details id="growth-center" class="growth-center">
 <summary>أبحاث السوق والتسويق</summary>
@@ -207,6 +199,59 @@
 <details class="growth-card"><summary>سجل التغييرات</summary><div id="growth-events"></div></details>
 </div>
 </details>
+<section id="revenue-panel" hidden>
+<h2>فرص وتمويل مقترح</h2>
+<div id="opportunities" class="summary-grid"></div>
+<form id="opportunity-stage" hidden>
+<label>الفرصة <select name="id" required></select></label>
+<label>مرحلة التحقق <select name="stage">
+<option value="researching">قيد البحث</option>
+<option value="validated">تحقق المالك منها</option>
+<option value="archived">مؤرشفة</option>
+</select></label>
+<button>حفظ المرحلة</button>
+</form>
+</section>
+</section>
+<section id="workspace-ai" class="workspace-section" aria-labelledby="workspace-ai-title"><h2 id="workspace-ai-title" class="workspace-title">تشغيل الذكاء الاصطناعي</h2>
+<details class="growth-center" id="research-radar">
+<summary>مرصد أبحاث الذكاء الاصطناعي والأسواق</summary>
+<button type="button" id="research-read">عرض آخر المراجع</button>
+<button type="button" id="research-refresh">تحديث المراجع</button>
+<p id="research-status" role="status"></p><ul id="research-results"></ul>
+</details>
+<details id="owner-operations" class="growth-center">
+<summary>جامعة الوكلاء ومحاكاة النسخ</summary>
+<h3>جامعة NEXUS AI</h3>
+<p>استخدم معرّفات الوكلاء الظاهرة في سجل الوكلاء. المشاريع تنتج مقترحات مكتوبة في بيئة التحليل.</p>
+<button type="button" id="university-refresh">تحديث الجامعة</button>
+<p id="university-status" role="status"></p>
+<form data-university="agents">
+<label>معرّف الوكيل <input name="agent" required maxlength="64"></label>
+<label>الدور <select name="role"><option value="student">طالب</option><option value="professor">مراجع</option></select></label>
+<button>تسجيل الوكيل</button>
+</form>
+<form data-university="projects">
+<label>معرّف الطالب <input name="student" required maxlength="64"></label>
+<label>معرّف المراجع <input name="professor" required maxlength="64"></label>
+<label>المقرر <select name="course"><option value="evidence">تقييم الأدلة</option><option value="product">اختبار فكرة منتج</option><option value="accessibility">إتاحة الاستخدام</option></select></label>
+<p id="university-lesson-preview" aria-live="polite"></p><button>ابدأ الدرس والتطبيق</button>
+</form>
+<ul id="university-project-list"></ul><h4>ترقيات وكلاء الذكاء الاصطناعي</h4><ul id="ai-promotion-history"></ul>
+<h3>محاكاة النسخ</h3>
+<p>تحسب الأداة النتائج الافتراضية قبل التكاليف من القيم المدخلة.</p>
+<form id="paper-copy-form">
+<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
+<label>رأس المال <input name="capital" type="number" min="0.000001" step="any" required></label>
+<label>سعر الدخول <input name="entryPrice" type="number" min="0.000001" step="any" required></label>
+<label>سعر الخروج <input name="exitPrice" type="number" min="0.000001" step="any" required></label>
+<label>سعر الوقف <input name="stopPrice" type="number" min="0.000001" step="any" required></label>
+<label>الكمية <input name="quantity" type="number" min="0.000001" step="any" required></label>
+<button>احسب المحاكاة</button>
+</form>
+<p id="paper-result" role="status"></p>
+</details>
+
 <section id="master-control" class="agent-panel" aria-labelledby="master-title">
 <h2 id="master-title">مركز التشغيل الشامل للذكاء الاصطناعي</h2>
 <form id="master-command">
@@ -267,19 +312,8 @@
 <p id="agent-empty" hidden>لا توجد مهام.</p>
 <ul id="agent-tasks" class="agent-tasks"></ul>
 </section>
-<iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>
-<section id="revenue-panel" hidden>
-<h2>فرص وتمويل مقترح</h2>
-<div id="opportunities" class="summary-grid"></div>
-<form id="opportunity-stage" hidden>
-<label>الفرصة <select name="id" required></select></label>
-<label>مرحلة التحقق <select name="stage">
-<option value="researching">قيد البحث</option>
-<option value="validated">تحقق المالك منها</option>
-<option value="archived">مؤرشفة</option>
-</select></label>
-<button>حفظ المرحلة</button>
-</form>
+
+
 </section>
 </section>
 </main>

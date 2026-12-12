@@ -52,6 +52,14 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
         return { id, token };
     }
 
+    const { normalizeSaudiIban } = require("../services/ownerBank");
+    const bban = "99NEXUSAUDIT00000000";
+    const numeric = (bban + "SA00").replace(/[A-Z]/g, letter => String(letter.charCodeAt(0) - 55));
+    const fixtureIban = "SA" + String(98n - BigInt(numeric) % 97n).padStart(2, "0") + bban;
+    assert.equal(normalizeSaudiIban(fixtureIban), fixtureIban);
+    assert.equal(normalizeSaudiIban(fixtureIban.slice(0, -1) + "1"), null);
+    process.env.NEXUS_OWNER_BANK_IBAN = fixtureIban;
+    process.env.NEXUS_OWNER_BANK_EMAIL = "owner@example.test";
     const owner = user("owner@example.test", "owner");
     const other = user("other@example.test", "user");
     const entry = db.prepare(`
@@ -111,6 +119,31 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     assert.equal(data.finances.history[0].revenue.amount, "9007199254740993.00");
     assert.equal(data.finances.history[0].assetMovement.amount, "4.40");
     assert.equal(data.finances.settlements[0].status, "pending");
+    await t.test("private bank channel is identity-bound and records requests without posting money", async () => {
+        assert.equal((await call("/bank")).status, 401);
+        assert.equal((await call("/bank", other.token)).status, 403);
+        process.env.NEXUS_OWNER_BANK_EMAIL = "another-owner@example.test";
+        assert.equal((await (await call("/bank", owner.token)).json()).account, null);
+        process.env.NEXUS_OWNER_BANK_EMAIL = "owner@example.test";
+        const response = await call("/bank", owner.token);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.equal((await response.json()).account.iban, fixtureIban);
+        const journalCount = db.prepare("SELECT count(*) AS n FROM journal_entries").get().n;
+        const submit = (body, token = owner.token) => call("/bank/requests", token, {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+        });
+        for (const action of ["deposit", "transfer", "receive"]) {
+            const request = { action, amount: "5.00", requestId: crypto.randomUUID() };
+            assert.equal((await submit(request, other.token)).status, 403);
+            const saved = await submit(request);
+            assert.equal(saved.status, 201);
+            assert.equal((await saved.json()).execution, "review_only");
+            assert.equal((await submit({ ...request, amount: "5" })).status, 200);
+            assert.equal((await submit({ ...request, amount: "6" })).status, 409);
+        }
+        assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries").get().n, journalCount);
+        assert.equal(db.prepare("SELECT count(*) AS n FROM approval_requests WHERE operation_details LIKE ?").get("%" + fixtureIban + "%").n, 0);
+    });
     const conversion = { sourceAsset: "USD", amount: "5.005", targetAsset: "USDT", targetNetwork: "TRON TRC20", requestId: crypto.randomUUID() };
     const quote = (token, body) => call("/profit-conversion", token, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
@@ -162,5 +195,5 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     assert.equal((await call(`/approvals/${ownerRequest}`, owner.token, change)).status, 409);
     assert.equal(db.prepare("SELECT approval_status FROM approval_requests WHERE id = ?").get(otherRequest).approval_status, "pending");
     assert.deepEqual(db.prepare("SELECT action FROM audit_logs WHERE resource_type = 'financial_approval' ORDER BY id").all(),
-        [{ action: "profit_conversion_requested" }, { action: "approved" }]);
+        [{ action: "bank_request_created" }, { action: "bank_request_created" }, { action: "bank_request_created" }, { action: "profit_conversion_requested" }, { action: "approved" }]);
 });

@@ -16,13 +16,15 @@ const operations = (() => {
             status.textContent = result.agents.map(agent => agent.agent + " · " + agent.rank).join(" | ");
             const courses = panel.querySelector('select[name="course"]');
             const selected = courses.value;
-            const extraCourses = { data_quality: "جودة البيانات", operations: "العمليات", security_policy: "سياسة الأمان",
-                research_methods: "مناهج البحث", reporting: "التقارير" };
-            for (const [id, name] of Object.entries(extraCourses)) {
-                if (Object.hasOwn(result.courses, id) && !Array.from(courses.options).some(option => option.value === id))
-                    courses.add(new Option(name, id));
+            const preview = element("university-lesson-preview");
+            courses.replaceChildren(...Object.entries(result.courses).map(([id, lesson]) => new Option(lesson.title, id)));
+            if (Object.hasOwn(result.courses, selected)) courses.value = selected;
+            function showLesson() {
+                const lesson = result.courses[courses.value];
+                preview.textContent = lesson ? lesson.objective + " " + lesson.checkpoint : "";
             }
-            if (selected) courses.value = selected;
+            courses.onchange = showLesson;
+            showLesson();
             const ranks = promotions.agents.map(agent => {
                 const row = document.createElement("li");
                 row.textContent = agent.agent + " · " + agent.rank;
@@ -100,6 +102,7 @@ const operations = (() => {
         } catch (error) { if (token === session) status.textContent = error.message; }
     }
     element("university-refresh").onclick = () => university();
+    panel.ontoggle = () => { if (panel.open) void university(); };
     for (const form of panel.querySelectorAll("[data-university]")) {
         form.onsubmit = event => {
             event.preventDefault();
@@ -125,6 +128,6 @@ const operations = (() => {
     return { clear() {
         panel.open = false;
         for (const form of panel.querySelectorAll("form")) form.reset();
-        for (const node of [status, list, paperOutput, element("ai-promotion-history")]) node.replaceChildren();
+        for (const node of [status, list, paperOutput, element("ai-promotion-history"), element("university-lesson-preview")]) node.replaceChildren();
     } };
 })();

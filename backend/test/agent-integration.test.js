@@ -220,6 +220,9 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         const professor = "MARKETING";
         assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
         assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
+        const catalog = (await university("")).data.courses;
+        assert.equal(Object.keys(catalog).length, 8);
+        assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
         const project = await university("/projects", { student, professor, course: "evidence" });
         assert.equal(project.status, 201);
         const { id, taskId } = project.data;
@@ -237,6 +240,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal((await university("/projects/" + id + "/review", { professor: student, approved: true })).status, 403);
         await completedTask(taskId);
         assert.match(modelCalls.at(-1), /Academic sandbox exercise/);
+        assert.match(modelCalls.at(-1), /Project objective, Proposed work, Verification checks, and Limitations/);
         assert.equal((await university("")).data.projects[0].execution.status, "completed");
         assert.equal((await university("/projects/" + id + "/review", { professor, approved: true })).data.status, "approved");
         const promoted = await university("/promotions/evidence", evidence);

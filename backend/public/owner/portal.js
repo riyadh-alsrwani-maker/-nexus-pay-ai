@@ -31,6 +31,7 @@ function clearSession() {
     quantDashboard.clear();
     clearEnterpriseVerification();
     operations.clear();
+    window.ownerBankUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
     element("research-results").replaceChildren();

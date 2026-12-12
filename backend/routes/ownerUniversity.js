@@ -6,16 +6,7 @@ const ownerAuth = require("../security/ownerAuth");
 const { agentById } = require("../agents/registry");
 const { openGrowthStore } = require("../services/growthStore");
 
-const subjects = Object.freeze({
-    evidence: "Evaluate the quality and limits of supplied public evidence.",
-    product: "Draft a zero-spend product validation plan.",
-    accessibility: "Write an accessibility test checklist for an Arabic and English interface.",
-    data_quality: "Describe how to assess a public dataset for completeness and duplicate observations.",
-    operations: "Describe how to evaluate the reliability of a synthetic workflow from test observations.",
-    security_policy: "Draft a checklist for checking that sensitive information is absent from a fictional report.",
-    research_methods: "Compare methods for testing a research hypothesis using public sources.",
-    reporting: "Outline an evidence-based executive report and how to communicate uncertainty."
-});
+const { lessons, lessonPrompt } = require("../services/agentUniversityLessons");
 const employeeRanks = Object.freeze([
     "AI_TRAINEE", "AI_ASSISTANT", "AI_SPECIALIST", "AI_MANAGER", "AI_DIRECTOR", "AI_EXECUTIVE", "AI_ELITE"
 ]);
@@ -67,7 +58,7 @@ function createUniversityRouter({ path, runtime }) {
 
     router.get("/", (req, res) => {
         const owner = req.owner.id;
-        res.json({ environment: "analysis_sandbox", courses: subjects, agents: read(owner, "agent"),
+        res.json({ environment: "analysis_sandbox", courses: lessons, agents: read(owner, "agent"),
             projects: read(owner, "project").map(project => ({ ...project, execution: runtime.reviewTask(owner, project.taskId) })) });
     });
     router.post("/agents", (req, res) => {
@@ -153,7 +144,7 @@ function createUniversityRouter({ path, runtime }) {
     router.post("/projects", (req, res) => {
         const owner = req.owner.id;
         const { student, professor, course } = req.body ?? {};
-        if (!registryRole(student) || !registryRole(professor) || student === professor || !Object.hasOwn(subjects, course ?? "")) {
+        if (!registryRole(student) || !registryRole(professor) || student === professor || !Object.hasOwn(lessons, course ?? "")) {
             return res.status(400).json({ message: "Distinct enrolled student and professor and a course are required" });
         }
         const created = db.transaction(() => {
@@ -172,7 +163,7 @@ function createUniversityRouter({ path, runtime }) {
         }).immediate();
         if (!created.data) return res.status(created.code).json({ message: "Project could not be assigned" });
         const { id, ...data } = created.data;
-        const taskId = runtime.enqueueTraining(owner, student, `Academic sandbox exercise. ${subjects[course]} Return a written proposal only, with a verification plan. No changes, commands or external actions.`, id);
+        const taskId = runtime.enqueueTraining(owner, student, lessonPrompt(lessons[course]), id);
         data.taskId = taskId;
         data.status = taskId ? "assigned" : "dispatch_unavailable";
         db.transaction(() => {
