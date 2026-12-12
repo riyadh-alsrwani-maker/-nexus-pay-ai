@@ -18,7 +18,9 @@ const operations = (() => {
             const selected = courses.value;
             const preview = element("university-lesson-preview");
             courses.replaceChildren(...Object.entries(result.courses).map(([id, lesson]) => new Option(lesson.title, id)));
-            if (Object.hasOwn(result.courses, selected)) courses.value = selected;
+            const preferred = panel.dataset.lesson || selected;
+            if (Object.hasOwn(result.courses, preferred)) courses.value = preferred;
+            delete panel.dataset.lesson;
             function showLesson() {
                 const lesson = result.courses[courses.value];
                 preview.textContent = lesson ? lesson.objective + " " + lesson.checkpoint : "";

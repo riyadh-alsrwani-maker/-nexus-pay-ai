@@ -43,6 +43,12 @@ const lessons = Object.freeze({
         brief: "Design a comparison of two hypothetical markets using public indicators and a plan to verify assumptions without demographic stereotypes.",
         checkpoint: "سؤال بحث ومؤشرات ومصادر محتملة وحدود الاستنتاج."
     },
+    market_bot: {
+        title: "اختبار بوت الأسواق الورقي",
+        objective: "دراسة مؤشرات الأسواق والعملات الرقمية والتحقق من فرضيات محاكاة البوت.",
+        brief: "Design a historical replay study on fictional market data. Cover lot and contract sizing, data leakage, fees, slippage, and validation against a simple baseline. Use no real orders or investment recommendations.",
+        checkpoint: "خطة تجربة خارج العينة مع فرضيات الرسوم والانزلاق وحالات التوقف."
+    },
     reporting: {
         title: "التقارير القابلة للمراجعة",
         objective: "إيصال النتائج والشكوك والخطوة التالية بوضوح للمالك.",

@@ -33,6 +33,7 @@ function clearSession() {
     operations.clear();
     window.ownerBankUI?.clear();
     window.marketLabUI?.clear();
+    window.paperResearchUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
     element("research-results").replaceChildren();

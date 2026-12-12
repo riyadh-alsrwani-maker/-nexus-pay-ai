@@ -85,6 +85,20 @@ const auditControl = db.prepare("INSERT INTO audit_logs (user_id, action, resour
 const brain = createExecutiveBrain({ orchestrator, master });
 const router = express.Router();
 router.use(ownerAuth);
+const { createPaperResearchDesk } = require("./ownerPaperResearch");
+const paperResearch = createPaperResearchDesk({ db, activeOwnerId, async verifyLocal(ownerId) {
+    if (!providers.local?.authenticated) return false;
+    const current = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
+    const age = Date.now() - Date.parse(current?.checkedAt);
+    if (current?.status === "connected" && age >= 0 && age < 300_000) return true;
+    const probe = await orchestrator.probe("local");
+    return probe.status === 200 && probe.provider?.status === "connected";
+}, dispatch(ownerId, input, scheduleDay) {
+    if (!providers.local?.authenticated) return null;
+    return orchestrator.submit(ownerId, { agent: "MARKET_PAPER_RESEARCH", provider: "local", input },
+        { scheduleDay, uniqueActiveAgent: true });
+} });
+router.use("/paper-research", paperResearch);
 
 const collaboration = buildAgentCollaborationGraph();
 router.get("/", (req, res) => {
@@ -147,7 +161,10 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
-router.closeAgentQueue = brain.close;
+router.closeAgentQueue = () => {
+    paperResearch.closePaperResearch();
+    brain.close();
+};
 router.growthRuntime = {
     activeOwnerId,
     enqueue(ownerId, input, taskId) {

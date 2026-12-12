@@ -3,7 +3,7 @@
 const { registry: defaultRegistry } = require("./registry");
 
 const definitions = [
-    ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH"]],
+    ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH", "MARKET_PAPER_RESEARCH"]],
     ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["BUSINESS_DISCOVERY", "REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
     ["financial_analysis", "التحليل المالي", "Financial analysis", ["FINANCIAL_ANALYSIS", "OWNER_ASSET_MANAGEMENT"]],
     ["enterprise", "عمليات المؤسسة", "Enterprise operations", ["CENTRAL_ORCHESTRATOR", "BACKEND_ENGINEERING", "DATABASE_ENGINEERING"]],

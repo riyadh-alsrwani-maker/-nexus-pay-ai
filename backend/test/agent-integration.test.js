@@ -231,7 +231,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
         assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
         const catalog = (await university("")).data.courses;
-        assert.equal(Object.keys(catalog).length, 8);
+        assert.equal(Object.keys(catalog).length, 9);
         assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
         const project = await university("/projects", { student, professor, course: "evidence" });
         assert.equal(project.status, 201);
@@ -302,6 +302,27 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.deepEqual((await control("start-agent", task.agent)).body.pausedAgents, []);
     await completedTask(held.body.task.id);
     assert.equal((await control("restart-failed")).body.queued, 0);
+    await t.test("owner paper room validates orders and controls only daily research", async () => {
+        const bot = "/paper-research/control";
+        assert.equal((await api(bot, nonOwner.token, { command: "start" })).status, 403);
+        assert.equal((await api("/paper-research", undefined)).status, 401);
+        assert.equal((await api("/paper-research/news/not-a-topic", owner.token)).status, 404);
+        const paper = await api("/paper-research/review", owner.token, {
+            brokerReference: "PAPER-TEST", instrument: { symbol: "DEMO", contractSize: "100", lotIncrement: "0.01", priceIncrement: "0.01" },
+            order: { side: "buy", lots: "0.25", entryPrice: "10", stopPrice: "9.9", exitPrice: "10.5" },
+            limits: { startingCapital: "1000", maxNotional: "500", maxRiskFraction: "0.005" }
+        });
+        assert.equal(paper.status, 200);
+        assert.equal(paper.body.execution, "none");
+        assert.equal(paper.body.metrics.estimatedPnlBeforeCosts, "12.5");
+        assert.equal((await api(bot, owner.token, { command: "start" })).body.queued, true);
+        assert.equal((await api(bot, owner.token, { command: "start" })).body.queued, false);
+        const queued = (await api("", owner.token)).body.tasks.find(item => item.agent === "MARKET_PAPER_RESEARCH");
+        await completedTask(queued.id);
+        assert.equal((await api(bot, owner.token, { command: "stop" })).body.enabled, false);
+        assert.equal((await api("/paper-research", owner.token)).body.enabled, false);
+        assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries").get().n, 0);
+    });
     const batch = await control("start-all");
     assert.equal(batch.status, 200);
     assert.equal(batch.body.queued, dashboard.body.registry.length);

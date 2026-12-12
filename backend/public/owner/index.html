@@ -14,6 +14,7 @@
 <script src="/owner/bank.js" defer></script>
 <script src="/owner/workspace.js" defer></script>
 <script src="/owner/market-lab.js" defer></script>
+<script src="/owner/paper-research.js" defer></script>
 </head>
 <body>
 <main>
@@ -62,6 +63,7 @@
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
+<a href="#workspace-markets">غرفة الأسواق</a>
 <a href="#workspace-ai">عالم الوكلاء</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
@@ -223,6 +225,55 @@
 </select></label>
 <button>حفظ المرحلة</button>
 </form>
+</section>
+</section>
+<section id="workspace-markets" class="workspace-section paper-research" aria-labelledby="paper-research-title">
+<header class="paper-room-header"><div><h2 id="paper-research-title" class="workspace-title">غرفة أبحاث الأسواق</h2>
+<p>أبحاث الأسهم والعملات والأصول الرقمية ومحاكاة أوامر للتقييم.</p></div>
+<p id="paper-bot-state" role="status">بانتظار قراءة حالة البوت</p></header>
+<nav class="paper-rooms" aria-label="أقسام غرفة الأسواق">
+<a href="#paper-order">محاكاة الأمر</a>
+<a href="#paper-news">أخبار الأسواق</a>
+<a href="#market-lab">مختبر المؤشرات</a>
+<a href="#owner-operations" id="paper-university-link">درس اختبار البوت</a>
+</nav>
+<section id="paper-order" class="paper-room" aria-labelledby="paper-order-title">
+<h3 id="paper-order-title">محاكاة الأمر</h3>
+<form id="paper-order-form">
+<div class="paper-fields">
+<label>مرجع الوسيط (اختباري) <input name="brokerReference" maxlength="40" required dir="ltr"></label>
+<label>رمز السوق <input name="symbol" maxlength="16" required dir="ltr"></label>
+<label>اللوت <input name="lots" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>حجم العقد <input name="contractSize" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>خطوة اللوت <input name="lotIncrement" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>خطوة السعر <input name="priceIncrement" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
+<label>سعر الدخول <input name="entryPrice" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>سعر الوقف <input name="stopPrice" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>سعر الخروج (اختياري) <input name="exitPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>رأس المال الافتراضي <input name="startingCapital" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>أقصى قيمة اسمية <input name="maxNotional" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>أقصى نسبة مخاطرة (%) <input name="riskPercent" type="number" min=".0001" max="2" step="any" required dir="ltr"></label>
+</div>
+<div class="actions"><button type="button" id="paper-order-example">تحميل أمر اصطناعي</button><button>تحقق من المحاكاة</button></div>
+</form>
+<p id="paper-order-status" role="status"></p>
+<div id="paper-order-results" class="summary-grid" aria-live="polite"></div>
+</section>
+<section id="paper-news" class="paper-room" aria-labelledby="paper-news-title"><h3 id="paper-news-title">الأخبار العالمية للأسواق</h3>
+<form id="paper-news-form">
+<label>فئة الأخبار <select name="topic"><option value="equities">الأسهم</option><option value="fx">العملات</option><option value="digitalAssets">الأصول الرقمية</option></select></label>
+<button>جلب عناوين الأخبار</button></form>
+<p id="paper-news-status" role="status"></p><ul id="paper-news-items"></ul>
+</section>
+<section class="paper-room" aria-labelledby="paper-bot-title">
+<h3 id="paper-bot-title">بوت الأبحاث</h3>
+<p>عند التشغيل، يجدول مهمة بحث يومية عبر المزوّد المحلي الموثّق. إيقافه يوقف جدولة المهام الجديدة.</p>
+<form id="paper-bot-form" class="actions">
+<button name="command" value="start">تشغيل البوت</button>
+<button name="command" value="stop">إيقاف البوت</button>
+</form>
+<p id="paper-bot-message" role="status"></p>
 </section>
 </section>
 <section id="workspace-ai" class="workspace-section" aria-labelledby="workspace-ai-title">

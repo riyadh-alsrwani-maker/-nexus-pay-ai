@@ -87,3 +87,23 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
     .owner-activity-rail { grid-column:1 / -1 }
 }
 @media(max-width:48rem) { .owner-observatory { grid-template-columns:minmax(0,1fr) } }
+
+.paper-research { color:#e4eef9; background:radial-gradient(ellipse at 50% 0%,#233757,#0d1426 64%); border-color:#466184 }
+.paper-room-header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:1rem; padding:1rem; border:1px solid #a88752; border-radius:.9rem; background:#161f35 }
+.paper-room-header .workspace-title { color:#f5d88d; margin:0 }
+.paper-room-header p { margin-block:.4rem 0; color:#c3dcf1 }
+.paper-rooms { display:flex; flex-wrap:wrap; gap:.6rem; margin-block:.9rem }
+.paper-rooms a { color:#dcf0ff; background:#202e48; border:1px solid #6d638b; border-radius:.55rem; padding:.55rem .8rem;text-decoration:none }
+.paper-room { border:1px solid #3b5375; background:#111c31; border-radius:.85rem; padding:clamp(.75rem,2.5vw,1.4rem); margin-block:.85rem; scroll-margin-block-start:5rem }
+.paper-room h3 { color:#f0cc83; margin-block:0 .55rem }
+.paper-room form { max-width:none }
+.paper-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:0 .7rem }
+.paper-fields select,#paper-news-form select { padding:.55rem; border:1px solid #677b99; border-radius:.4rem }
+#paper-news-items li { overflow-wrap:anywhere; padding-block:.4rem }
+.paper-rooms a { flex:1 0 min(100%,9.25rem); display:flex; align-items:center; justify-content:center; gap:.6rem; min-height:3.1rem; border-block-end-color:#cda96a; text-align:center }
+.paper-rooms a::before { content:""; flex:none; width:.8rem; aspect-ratio:1; border:1px solid currentColor; transform:rotate(28deg) skewX(-12deg); box-shadow:.18rem .18rem #0c1426 }
+.paper-rooms a:nth-child(1)::before { color:#78dfc8 }
+.paper-rooms a:nth-child(2)::before { color:#8fcaf7 }
+.paper-rooms a:nth-child(3)::before { color:#ceb7ff }
+.paper-rooms a:nth-child(4)::before { color:#f0cf92 }
+.paper-rooms a:hover,.paper-rooms a:focus-visible { background:#304469 }

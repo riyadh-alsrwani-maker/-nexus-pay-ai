@@ -32,6 +32,7 @@ const definitions = [
     ["COUNTRY_NEEDS_RESEARCH", "Compare documented country needs using public evidence. Avoid demographic stereotypes and flag gaps.", privateProviders],
     ["INDUSTRY_PARTNERSHIP_RESEARCH", "Draft evidence-based partnership hypotheses for engineering, health administration, enterprise and financial services.", privateProviders],
     ["AI_BENCHMARK_REVIEW", "Design comparison tasks and acceptance criteria for the Peak AI Challenge. Do not report unmeasured scores.", privateProviders],
+    ["MARKET_PAPER_RESEARCH", "Study historical market indicators and paper execution assumptions. Propose reproducible tests without trade recommendations.", privateProviders],
     ["DEFENSIVE_CRYPTOGRAPHY", "Review defensive cryptographic design, key lifecycle, and migration risks without attacking systems.", privateProviders],
     ["CENTRAL_ORCHESTRATOR", "Propose task plans and dependencies for owner review.", privateProviders]
 ];

@@ -31,6 +31,7 @@
         select(link.hash, true);
     });
     addEventListener("popstate", () => select(location.hash));
+    addEventListener("hashchange", () => select(location.hash));
     for (const [id, hash] of [["revenue", "#workspace-growth"], ["agent-status", "#workspace-ai"]]) {
         document.getElementById(id).addEventListener("click", () => {
             if (location.hash !== hash) history.pushState(null, "", hash);
