@@ -24,6 +24,15 @@ const promotionCriteria = Object.freeze([
     "SECURITY_COMPLIANCE", "LEARNING_CAPABILITY"
 ]);
 const promotionPolicy = Object.freeze({ minimumCriterion: 80, minimumSecurity: 90, maximumRanksPerProject: 1 });
+const responsibilities = Object.freeze({
+    evidence_review: { minimumRank: "AI_ASSISTANT", prompt: "Review the quality of fictional supporting evidence and list checks a reviewer should perform." },
+    specialist_plan: { minimumRank: "AI_SPECIALIST", prompt: "Draft a solution in your specialty for a fictional organization; specify tests and assumptions." },
+    team_review: { minimumRank: "AI_MANAGER", prompt: "Draft a review plan for a fictional team of AI agents. List roles, handoff criteria, and conflicts." },
+    portfolio_review: { minimumRank: "AI_DIRECTOR", prompt: "Compare a fictional portfolio of projects using qualitative risk and verification criteria." },
+    strategy_review: { minimumRank: "AI_EXECUTIVE", prompt: "Draft a governance strategy for a fictional organization; include oversight and escalation criteria." },
+    benchmark_design: { minimumRank: "AI_ELITE", prompt: "Design a reproducible benchmark for a fictional workflow without claiming measured results." }
+});
+const eligible = (rank, assignment) => employeeRanks.indexOf(rank) >= employeeRanks.indexOf(assignment.minimumRank);
 const registryRole = id => typeof id === "string" && agentById.has(id);
 
 function createUniversityRouter({ path, runtime }) {
@@ -72,10 +81,36 @@ function createUniversityRouter({ path, runtime }) {
         res.json({
             ranks: employeeRanks, criteria: promotionCriteria, policy: promotionPolicy,
             agents: read(owner, "agent").filter(agent => agent.role === "student").map(agent => ({
-                agent: agent.agent, role: agent.role, rank: agent.employeeRank ?? employeeRanks[0]
+                agent: agent.agent, role: agent.role, rank: agent.employeeRank ?? employeeRanks[0],
+                responsibilities: Object.entries(responsibilities)
+                    .filter(([, assignment]) => eligible(agent.employeeRank ?? employeeRanks[0], assignment))
+                    .map(([id]) => id)
             })),
+            salary: { enabled: false, monthlySalary: 0, financialWages: false },
+            assignments: read(owner, "responsibility").map(item => ({ ...item, execution: runtime.reviewTask(owner, item.id) })),
             history: read(owner, "promotion_evidence")
         });
+    });
+    router.post("/promotions/assignments", (req, res, next) => {
+        const owner = req.owner.id;
+        const { agent, responsibility, approved } = req.body ?? {};
+        if (!registryRole(agent) || typeof responsibility !== "string" || !Object.hasOwn(responsibilities, responsibility) || approved !== true ||
+            Object.keys(req.body).length !== 3) return res.status(400).json({ message: "Explicit approval for a listed responsibility is required" });
+        const definition = responsibilities[responsibility];
+        const assignment = db.transaction(() => {
+            const employee = entry(byKey.get(owner, "university_agent", agent));
+            if (employee?.role !== "student" || !eligible(employee.employeeRank ?? employeeRanks[0], definition)) return null;
+            const key = JSON.stringify([agent, responsibility]);
+            return entry(byKey.get(owner, "university_responsibility", key)) ??
+                add(owner, "responsibility", { agent, responsibility, authorizedRank: employee.employeeRank }, key);
+        }).immediate();
+        if (!assignment) return res.status(403).json({ message: "This rank does not qualify for the responsibility" });
+        try {
+            const taskId = runtime.enqueueTraining(owner, agent, "Finish this authorized read-only exercise. Return a written draft only. " +
+                "Do not use private data, external actions, or commands. " + definition.prompt, assignment.id);
+            return taskId ? res.status(202).json({ ...assignment, taskId }) :
+                res.status(503).json({ message: "Authenticated local model is unavailable. The approved assignment can be retried." });
+        } catch (error) { return next(error); }
     });
     router.post("/promotions/evidence", (req, res) => {
         const owner = req.owner.id;

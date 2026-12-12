@@ -226,6 +226,8 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         const promotions = await university("/promotions");
         assert.equal(promotions.data.ranks.length, 7);
         assert.equal(promotions.data.agents[0].rank, "AI_TRAINEE");
+        const assignment = { agent: student, responsibility: "evidence_review", approved: true };
+        assert.equal((await university("/promotions/assignments", assignment)).status, 403);
         const scores = Object.fromEntries(promotions.data.criteria.map(key => [key, 95]));
         const evidence = { projectId: id, scores };
         assert.equal((await university("/promotions/evidence", evidence, nonOwner.token)).status, 403);
@@ -241,6 +243,16 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal(promoted.status, 201);
         assert.equal(promoted.data.rank, "AI_ASSISTANT");
         assert.equal(promoted.data.promoted, true);
+        assert.equal((await university("/promotions/assignments", assignment, nonOwner.token)).status, 403);
+        assert.equal((await university("/promotions/assignments", { ...assignment, approved: false })).status, 400);
+        assert.equal((await university("/promotions/assignments", { ...assignment, responsibility: "team_review" })).status, 403);
+        const assigned = await university("/promotions/assignments", assignment);
+        assert.equal(assigned.status, 202);
+        await completedTask(assigned.data.taskId);
+        assert.equal((await university("/promotions/assignments", assignment)).data.taskId, assigned.data.taskId);
+        const responsibilities = (await university("/promotions")).data;
+        assert.equal(responsibilities.salary.enabled, false);
+        assert.equal(responsibilities.assignments[0].execution.status, "completed");
         assert.equal((await university("/promotions/evidence", evidence)).status, 409);
         assert.equal((await university("/graduate", { projectId: id })).data.rank, "graduate");
         assert.equal((await university("/graduate", { projectId: id })).status, 409);

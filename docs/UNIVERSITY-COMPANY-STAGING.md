@@ -30,3 +30,5 @@ Matching uses skill equality and the founder assigns and reviews work. AI task d
 ## AI employee promotion
 
 The owner university has a separate AI employee rank, from AI_TRAINEE through AI_ELITE. The owner scores an approved, completed AI training project once on seven criteria. A score of at least 80 on each criterion and 90 on security advances the eligible agent by one rank. Decisions and rank changes are audited. The rank is separate from the academic rank and carries no automatic access, model changes, or compensation.
+
+Each promoted rank makes a corresponding read-only responsibility available in the owner portal, starting with evidence review and progressing through specialist planning, team review, portfolio review, strategy, and benchmark design. The owner explicitly approves each assignment. The existing local queue retains the task and the operations store audits the authorization. Repeating the same approval reuses the original task. These assignments grant no general privileges or financial authority. Specialized model assignment by rank is pending; execution uses the authenticated local provider already configured for the agent.

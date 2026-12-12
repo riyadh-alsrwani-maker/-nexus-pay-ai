@@ -26,6 +26,22 @@ const operations = (() => {
             const ranks = promotions.agents.map(agent => {
                 const row = document.createElement("li");
                 row.textContent = agent.agent + " · " + agent.rank;
+                const labels = { evidence_review: "مراجعة الأدلة", specialist_plan: "خطة تخصصية", team_review: "مراجعة عمل الفريق",
+                    portfolio_review: "مراجعة مجموعة المشاريع", strategy_review: "مراجعة الاستراتيجية", benchmark_design: "تصميم اختبار معياري" };
+                for (const responsibility of agent.responsibilities) {
+                    const assignment = promotions.assignments.find(item => item.agent === agent.agent && item.responsibility === responsibility);
+                    if (assignment?.execution) {
+                        const result = document.createElement("p");
+                        result.textContent = [labels[responsibility], assignment.execution.status, assignment.execution.text].filter(Boolean).join(" · ");
+                        row.append(result);
+                        continue;
+                    }
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = "اعتماد وتشغيل " + labels[responsibility];
+                    button.onclick = () => university("promotions/assignments", { agent: agent.agent, responsibility, approved: true });
+                    row.append(" ", button);
+                }
                 return row;
             });
             element("ai-promotion-history").replaceChildren(...ranks, ...promotions.history.map(event => {
