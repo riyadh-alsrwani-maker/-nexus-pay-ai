@@ -53,6 +53,7 @@ function addAmount(totals, asset, key, signedAtoms, decimals) {
 function fetchOwnerFinances(db, ownerId) {
     const totals = new Map();
     const daily = new Map();
+    const movements = new Map();
     const cutoff = new Date(Date.now() - 89 * 86400000).toISOString().slice(0, 10);
     const recent = { incoming: [], outgoing: [], settlements: [] };
     const counts = { incoming: 0, outgoing: 0, settlements: 0, excluded: 0 };
@@ -87,12 +88,30 @@ function fetchOwnerFinances(db, ownerId) {
         } else if (accountType === "asset" || accountType === "wallet") {
             addAmount(totals, asset, "assets", debit ? atoms : -atoms, assetDecimals);
             recordDaily("assets", debit ? atoms : -atoms);
-            const flow = debit ? "incoming" : "outgoing";
-            counts[flow]++;
-            if (recent[flow].length < 100) recent[flow].push(record);
+            const key = JSON.stringify([entryId, asset]);
+            let movement = movements.get(key);
+            if (!movement) {
+                movement = { record, lines: 0, amounts: new Map() };
+                movements.set(key, movement);
+            }
+            movement.lines++;
+            addAmount(movement.amounts, asset, "assets", debit ? atoms : -atoms, assetDecimals);
         }
     }
 
+    for (const { record, lines, amounts } of movements.values()) {
+        const { assets: net, decimals } = amounts.get(record.asset);
+        if (!net) continue;
+        const incoming = net > 0n;
+        const flow = incoming ? "incoming" : "outgoing";
+        counts[flow]++;
+        if (recent[flow].length < 100) recent[flow].push({
+            ...record,
+            ...(lines === 1 ? {} : { accountId: null, accountName: null }),
+            ...serialize(incoming ? net : -net, decimals),
+            direction: incoming ? "debit" : "credit"
+        });
+    }
     const byAsset = Array.from(totals.values()).sort((a, b) => a.asset.localeCompare(b.asset))
         .map(({ asset, decimals, revenue, expense, assets }) => ({
             asset,

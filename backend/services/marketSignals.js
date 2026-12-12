@@ -110,7 +110,10 @@ function startMarketSignals(value, { fetchImpl = globalThis.fetch, intervalMs = 
             }
             if (closed) return snapshot;
             for (const code of codes) {
-                const { use, gdp } = results.get(code);
+                const incoming = results.get(code);
+                const previous = lastAvailable[code];
+                const use = incoming.use && (!previous.use || incoming.use.year >= previous.use.year) ? incoming.use : null;
+                const gdp = incoming.gdp && (!previous.gdp || incoming.gdp.year >= previous.gdp.year) ? incoming.gdp : null;
                 const checkedAt = new Date().toISOString();
                 countryStatus[code] = {
                     status: use && gdp ? "verified" : use || gdp ? "partial" : "unavailable",
@@ -118,7 +121,6 @@ function startMarketSignals(value, { fetchImpl = globalThis.fetch, intervalMs = 
                     indicators: { internetUse: Boolean(use), gdp: Boolean(gdp) }
                 };
                 if (!use || !gdp) failedCountries.push(code);
-                const previous = lastAvailable[code];
                 const cached = lastAvailable[code] = {
                     use: use ? { ...use, checkedAt } : previous.use,
                     gdp: gdp ? { ...gdp, checkedAt } : previous.gdp,

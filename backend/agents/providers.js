@@ -71,7 +71,7 @@ function reportedUsage(name, native, result) {
         ? { input, output } : null;
 }
 
-function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000, reserveRequest, recordUsage } = {}) {
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000, reserveRequest, recordUsage, onInvalid } = {}) {
     const providers = {};
     for (const [name, defaultAdapter] of Object.entries(adapters)) {
         const prefix = `NEXUS_AI_${name.toUpperCase()}`;
@@ -84,9 +84,16 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
         }
         const native = name === "local" && env.NEXUS_AI_LOCAL_PROTOCOL === "ollama";
         const adapter = native ? ollama : defaultAdapter;
-        const endpoint = endpointFor(url, name, model);
-        if (native && (new URL(endpoint).pathname !== "/api/generate" || /(?:-cloud|:cloud)$/i.test(model))) {
-            throw new Error("Native Ollama requires a local model and /api/generate");
+        let endpoint;
+        try {
+            endpoint = endpointFor(url, name, model);
+            if (native && (new URL(endpoint).pathname !== "/api/generate" || /(?:-cloud|:cloud)$/i.test(model))) {
+                throw new Error("Native Ollama requires a local model and /api/generate");
+            }
+        } catch (error) {
+            if (!onInvalid) throw error;
+            onInvalid(name);
+            continue;
         }
         providers[name] = {
             name,

@@ -107,3 +107,18 @@ test("an unrelated state file is preserved and the scan continues", async t => {
     assert.equal(report.countryStatus.ARE.status, "unavailable");
     assert.equal(fs.readFileSync(statePath, "utf8"), '{"unrelated":true}');
 });
+
+test("older observations cannot overwrite newer observations or appear fresh", async t => {
+    let year = "2024";
+    const monitor = startMarketSignals("ARE", { fetchImpl: async url => {
+        const id = url.pathname.split("/").at(-1);
+        return Response.json([{}, [{ countryiso3code: "ARE", indicator: { id }, date: year, value: 50 }]]);
+    } });
+    t.after(monitor.close);
+    assert.equal((await monitor.refresh()).countryStatus.ARE.status, "verified");
+    year = "2020";
+    const latest = await monitor.refresh();
+    assert.equal(latest.countryStatus.ARE.status, "unavailable");
+    assert.equal(latest.opportunities[0].marketEvidence.internetUseYear, "2024");
+    assert.equal(latest.opportunities[0].marketEvidence.stale, true);
+});

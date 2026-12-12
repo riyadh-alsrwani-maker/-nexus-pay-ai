@@ -103,3 +103,16 @@ test("native Ollama sends a bounded loopback request and rejects cloud model nam
     assert.equal(await local.generate("Probe"), "Fixture response");
     assert.throws(() => createProviders({ env: { ...env, NEXUS_AI_LOCAL_MODEL: "fixture:cloud" } }), /local model/);
 });
+
+test("runtime can isolate bad optional provider configuration while preserving local", () => {
+    const env = {
+        NEXUS_AI_LOCAL_URL: "http://127.0.0.1:8080/v1/chat/completions",
+        NEXUS_AI_LOCAL_MODEL: "fixture", NEXUS_AI_OPENAI_URL: "invalid",
+        NEXUS_AI_OPENAI_MODEL: "fixture", NEXUS_AI_OPENAI_API_KEY: "fixture"
+    };
+    const failed = [];
+    assert.throws(() => createProviders({ env }), /Invalid openai/i);
+    const providers = createProviders({ env, onInvalid: name => failed.push(name) });
+    assert.deepEqual(Object.keys(providers), ["local"]);
+    assert.deepEqual(failed, ["openai"]);
+});

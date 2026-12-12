@@ -40,18 +40,26 @@ function createGrowthRouter({ path, runtime, snapshot }) {
         event(owner, `${kind}_recorded`, id);
         return id;
     });
+    const claimDaily = db.transaction((owner, day, market) => {
+        if (!db.prepare("INSERT OR IGNORE INTO growth_runs (owner_id,day) VALUES (?,?)").run(owner, day).changes) return false;
+        const evidence = market.slice(0, 3);
+        const summary = evidence.length ? JSON.stringify(evidence) : "No verified public observations currently available";
+        save(owner, "research", { title: `Daily market review ${day}`, market: "World Bank", summary,
+            source: "World Bank public indicators", taskId: null, status: "snapshot_only" }, day);
+        return true;
+    });
     const schedule = createGrowthScheduler({
         listEnabledOwners: () => db.prepare("SELECT owner_id FROM growth_settings WHERE automatic=1").all()
             .map(row => row.owner_id).filter(id => id === runtime.activeOwnerId()),
         snapshot,
-        claim: (owner, day) => Boolean(db.prepare("INSERT OR IGNORE INTO growth_runs (owner_id,day) VALUES (?,?)").run(owner, day).changes),
+        claim: (owner, day, market) => claimDaily.immediate(owner, day, market),
         enqueue: (owner, { day, market }) => {
             const evidence = market.slice(0, 3);
             const summary = evidence.length ? JSON.stringify(evidence) : "No verified public observations currently available";
             const prompt = `Draft an evidence-limited growth brief for human review. Identify what still needs research; never promise returns. Public indicators only: ${summary}`;
             const taskId = evidence.length ? runtime.enqueue(owner, prompt) : null;
-            save.immediate(owner, "research", { title: `Daily market review ${day}`, market: "World Bank", summary,
-                source: "World Bank public indicators", taskId, status: taskId ? "analysis_queued" : "snapshot_only" }, day);
+            if (taskId) db.prepare(`UPDATE growth_records SET payload=json_set(payload,'$.taskId',?,'$.status','analysis_queued')
+                WHERE owner_id=? AND kind='research' AND dedup=?`).run(taskId, owner, day);
             return true;
         },
         audit: ({ ownerId, status }) => {

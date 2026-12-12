@@ -3,7 +3,7 @@
 const { registry, agentById } = require("./registry");
 
 const isActive = task => task.status === "queued" || task.status === "running";
-const verified = new Set(["connected", "reachable_unauthenticated"]);
+const verified = new Set(["connected"]);
 const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "REVENUE_GENERATION", "COUNTRY_NEEDS_RESEARCH"]);
 const researchTopicByRole = Object.freeze({
     AI_RESEARCH_RADAR: "ai", SPECIALTY_DISCOVERY: "ai", AI_BENCHMARK_REVIEW: "ai",
@@ -22,6 +22,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     let cursor = 0;
     let closed = false;
     let checking = false;
+    let ticking = false;
     let revision = 0;
     const ownerAtStartup = activeOwnerId();
     const saved = ownerAtStartup ? store?.readControls(ownerAtStartup) : null;
@@ -105,7 +106,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     }
 
     async function tick() {
-        if (closed || !automatic || mode !== "running") return;
+        if (closed || ticking || !automatic || mode !== "running") return;
+        ticking = true;
         try {
             const ownerId = activeOwnerId();
             const priorRevision = revision;
@@ -120,6 +122,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
             if (queued) note(ownerId, "automatic-cycle", queued);
         } catch {
             // The polling loop should survive a temporary store failure.
+        } finally {
+            ticking = false;
         }
     }
 

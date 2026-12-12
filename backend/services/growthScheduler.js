@@ -32,7 +32,7 @@ function createGrowthScheduler({
         for (const ownerId of owners) {
             if (closed || dayInRiyadh(clock()) !== day) return;
             try {
-                if (await claim(ownerId, day) !== true) continue;
+                if (await claim(ownerId, day, market) !== true) continue;
                 // Consume the claim before dispatch to prevent duplicate execution across processes.
                 // If dispatch fails, leave the claim intact and record the missed run.
                 const accepted = await enqueue(ownerId, { day, market });

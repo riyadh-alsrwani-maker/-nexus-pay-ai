@@ -17,7 +17,9 @@ test("public research sweeps are opt-in, rate-bounded, and retain an honest stal
     assert.equal(disabled.status()[0].state, "disabled");
     assert.equal(calls.length, 0);
     const radar = createKnowledgeRadar({ enabled: true, read, clock: () => now });
-    await Promise.all([radar.refreshAll(), radar.refreshAll()]);
+    const pending = radar.refreshAll();
+    assert.equal(radar.refreshAll(), pending);
+    await pending;
     assert.equal(calls.length, 3);
     assert.equal(radar.status()[0].state, "available");
     assert.equal(radar.status()[1].state, "empty");

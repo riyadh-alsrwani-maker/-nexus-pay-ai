@@ -56,6 +56,7 @@ let providers = {};
 try {
     const remoteLimit = Number(process.env.NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT ?? 0);
     providers = createProviders({
+        onInvalid: name => console.error("Invalid AI provider configuration: " + name),
         reserveRequest: (name, day) => name === "local"
             ? !queue || queue.reserveRequest(name, day, Number.MAX_SAFE_INTEGER)
             : queue?.reserveRequest(name, day, remoteLimit) ?? false,

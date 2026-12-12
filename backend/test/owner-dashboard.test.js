@@ -73,7 +73,7 @@ test("owner financial dashboard isolates ledger lines and approves owner operati
     line(owner.id, "revenue", "900719925474099300", "credit");
     line(owner.id, "expense", "1250", "debit", { decimals: 3 });
     line(owner.id, "wallet", "550", "debit", { accountName: "<script>private owner asset</script>" });
-    line(owner.id, "wallet", "110", "credit");
+    line(owner.id, "wallet", "110", "credit", { entryId: entry.run("separate-outflow", "posted").lastInsertRowid });
     line(owner.id, "settlement", "500", "debit", { entryId: pending });
     line(owner.id, "revenue", "5000", "credit", { entryId: pending });
     line(other.id, "wallet", "9900", "debit", { accountName: "other private asset" });

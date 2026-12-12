@@ -105,6 +105,9 @@ function createUniversityRouter({ path, runtime }) {
                 add(owner, "responsibility", { agent, responsibility, authorizedRank: employee.employeeRank }, key);
         }).immediate();
         if (!assignment) return res.status(403).json({ message: "This rank does not qualify for the responsibility" });
+        if (runtime.reviewTask(owner, assignment.id)?.status === "failed") {
+            return res.status(409).json({ message: "The approved responsibility exhausted its retries", taskId: assignment.id });
+        }
         try {
             const taskId = runtime.enqueueTraining(owner, agent, "Finish this authorized read-only exercise. Return a written draft only. " +
                 "Do not use private data, external actions, or commands. " + definition.prompt, assignment.id);

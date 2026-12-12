@@ -3,6 +3,7 @@
 function createKnowledgeRadar({ enabled, read, clock = Date.now }) {
     const snapshots = new Map();
     const attempts = new Map();
+    let inFlight;
     const topics = ["ai", "markets", "opportunities"];
     function status() {
         return topics.map(topic => snapshots.get(topic) ?? {
@@ -22,7 +23,11 @@ function createKnowledgeRadar({ enabled, read, clock = Date.now }) {
                 lastAttemptAt: new Date(now).toISOString() });
         }
     }
-    return { enabled, status, async refreshAll() { await Promise.all(topics.map(refresh)); } };
+    function refreshAll() {
+        if (!inFlight) inFlight = Promise.all(topics.map(refresh)).finally(() => { inFlight = undefined; });
+        return inFlight;
+    }
+    return { enabled, status, refreshAll };
 }
 
 module.exports = { createKnowledgeRadar };
