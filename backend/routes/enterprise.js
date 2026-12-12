@@ -13,7 +13,7 @@ const plans = Object.freeze(["STARTER", "BUSINESS", "PROFESSIONAL", "ENTERPRISE"
 const valid = (value, limit) => typeof value === "string" && value.trim().length > 0 && value.length <= limit;
 const invalid = res => res.status(400).json({ message: "invalid_input" });
 
-function createEnterprise(db) {
+function createEnterprise(db, provider) {
     const customer = express.Router();
     const owner = express.Router();
     if (!db || db.pragma("user_version", { simple: true }) !== 3) {
@@ -26,12 +26,13 @@ function createEnterprise(db) {
     const company = db.prepare("SELECT id,name,industry,region,status,created FROM enterprises WHERE founder=?");
     const audit = db.prepare("INSERT INTO enterprise_audit(enterprise_id,actor,action,resource,created) VALUES(?,?,?,?,?)");
     const record = (companyId, actor, action, resource) => audit.run(companyId, actor, action, resource, Date.now());
+    require("./enterpriseAnalysis").mountEnterpriseAnalysis(customer, { db, company, record, provider });
     customer.get("/", (req, res) => {
         const tenant = company.get(req.customerId);
         const requests = tenant ? db.prepare(`SELECT id,specialty,description,plan,status,created
             FROM enterprise_requests WHERE enterprise_id=? ORDER BY created DESC LIMIT 50`).all(tenant.id)
             .map(row => ({ ...row, plan: JSON.parse(row.plan) })) : [];
-        res.json({ company: tenant ?? null, requests, plans, specialties: Object.keys(specialties), billingAvailable: false });
+        res.json({ company: tenant ?? null, requests, plans, analysisAvailable: Boolean(provider?.authenticated), specialties: Object.keys(specialties), billingAvailable: false });
     });
     customer.post("/register", (req, res) => {
         const { name, industry, region } = req.body ?? {};

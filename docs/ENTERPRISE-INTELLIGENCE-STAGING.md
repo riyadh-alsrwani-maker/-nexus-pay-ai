@@ -2,7 +2,7 @@
 
 The company workspace uses an existing verified customer login. A customer can register one company. The project owner uses the separate owner portal to record a decision and a reference to externally checked evidence. The reference is an audit record. The system does not query a corporate registry.
 
-Once verified, a company can submit a business requirement and receive a rules-based review plan with a suggested specialty agent when that agent exists. Financial analysis and security requests remain pending human approval. The plan is stored only for its company. This version does not dispatch company inputs to any model or automatically execute plans. It records registration, review decisions, and plan creation in the enterprise audit table.
+Once verified, a company can submit a business requirement and receive a rules-based review plan with a suggested specialty agent when that agent exists. Financial analysis and security requests remain pending human approval. The plan is stored only for its company. Optional local analysis creates a written draft after customer consent. Set NEXUS_ENTERPRISE_LOCAL_ANALYSIS=true only with an authenticated loopback model configured for the application and approved to keep company data local. The draft stays in the customer store. No owner jobs, remote fallback, or actions are invoked. High-risk requests stay at human review. It records registration, review decisions, and plan creation in the enterprise audit table.
 
 ## Staging setup
 

@@ -134,6 +134,7 @@ router.growthRuntime = {
         return { status: task.status, text: task.result?.text ?? null };
     }
 };
+router.enterpriseLocalProvider = process.env.NEXUS_ENTERPRISE_LOCAL_ANALYSIS === "true" ? providers.local : undefined;
 router.universityRuntime = {
     enqueueTraining(ownerId, agent, input, taskId) {
         if (ownerId === activeOwnerId() && queue?.get(ownerId, taskId)) return taskId;

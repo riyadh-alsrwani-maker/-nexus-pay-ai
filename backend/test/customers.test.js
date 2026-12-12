@@ -14,11 +14,20 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"), NEXUS_CUSTOMER_DB_PATH: path.join(directory, "customer.sqlite"),
         NEXUS_CUSTOMER_RESEND_KEY: "synthetic-resend-key", NEXUS_CUSTOMER_EMAIL_FROM: "staging@example.test",
         NEXUS_CUSTOMER_MFA_KEY: randomBytes(32).toString("hex"),
+        NEXUS_ENTERPRISE_LOCAL_ANALYSIS: "true", NEXUS_AI_LOCAL_URL: "http://127.0.0.1:8099/v1/chat/completions",
+        NEXUS_AI_LOCAL_MODEL: "enterprise-fixture", NEXUS_AI_LOCAL_API_KEY: "enterprise-fixture-key",
         NEXUS_AI_QUEUE_PATH: "", NEXUS_REVENUE_INPUT_DIR: "", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: ""
     });
     const emails = [];
     const directFetch = globalThis.fetch;
+    let localCalls = 0;
     globalThis.fetch = async (url, options) => {
+        if (url === "http://127.0.0.1:8099/v1/chat/completions") {
+            assert.equal(options.headers.Authorization, "Bearer enterprise-fixture-key");
+            assert.match(options.body, /Map reporting delays/);
+            localCalls++;
+            return Response.json({ choices: [{ message: { content: "Test draft for reporting delays." } }] });
+        }
         assert.equal(url, "https://api.resend.com/emails");
         const data = JSON.parse(options.body);
         emails.push({ email: data.to[0], code: data.text.match(/[a-f0-9]{64}$/)[0] });
@@ -101,6 +110,15 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         assert.equal(task.body.plan.humanReview, true);
         const routine = await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token);
         assert.equal(routine.body.status, "quality_review");
+        const analysis = id => "enterprise/requests/" + id + "/analysis";
+        assert.equal((await api(analysis(routine.body.id), { consent: false }, token)).status, 400);
+        assert.equal((await api(analysis(task.body.id), { consent: true }, token)).status, 403);
+        assert.equal((await api(analysis(routine.body.id), { consent: true }, other)).status, 404);
+        assert.equal((await api(analysis(routine.body.id), { consent: true }, token)).status, 200);
+        assert.equal((await api(analysis(routine.body.id), { consent: true }, token)).status, 409);
+        const draft = (await api("enterprise", undefined, token)).body.requests.find(item => item.id === routine.body.id);
+        assert.equal(draft.plan.analysis.draft, "Test draft for reporting delays.");
+        assert.equal(localCalls, 1);
         assert.equal((await api("enterprise", undefined, token)).body.requests.length, 2);
         assert.deepEqual((await api("enterprise", undefined, other)).body.requests, []);
     });

@@ -140,7 +140,7 @@ app.get("/api/owner/challenge", require("./security/ownerAuth"), (_req, res) => 
     ? res.json(challenge.summary()) : res.status(503).json({ message: "Challenge storage unavailable" }));
 const { createEnterprise } = require("./routes/enterprise");
 let enterprise;
-try { enterprise = createEnterprise(customerDB); }
+try { enterprise = createEnterprise(customerDB, ownerAgents.enterpriseLocalProvider); }
 catch { console.error("Enterprise storage unavailable"); enterprise = createEnterprise(); }
 app.use("/api/owner/enterprise", require("./security/ownerAuth"), (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
