@@ -13,6 +13,7 @@
 <script src="/owner/growth.js" defer></script>
 <script src="/owner/bank.js" defer></script>
 <script src="/owner/workspace.js" defer></script>
+<script src="/owner/market-lab.js" defer></script>
 </head>
 <body>
 <main>
@@ -61,7 +62,7 @@
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
-<a href="#workspace-ai">الذكاء الاصطناعي</a>
+<a href="#workspace-ai">عالم الوكلاء</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
 
@@ -69,13 +70,24 @@
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>
 <button type="button" id="quant-language" aria-label="Switch financial overview language">English</button></header>
 <div id="quant-status-bar" class="quant-status"></div>
+<div class="owner-observatory">
+<section class="owner-ledger-kpi" aria-labelledby="owner-ledger-kpi-title">
+<h3 id="owner-ledger-kpi-title" data-en="Posted ledger">القيود المالية المرحلة</h3>
+<div id="owner-ledger-kpi"></div>
+</section>
+<figure class="market-globe-card">
+<canvas id="market-globe" width="600" height="350" aria-hidden="true"></canvas>
+<figcaption id="market-globe-status" role="status"></figcaption>
+</figure>
+<section class="owner-activity-rail" aria-labelledby="owner-activity-title"><h3 id="owner-activity-title" data-en="Recent activity">آخر النشاطات</h3><div id="quant-activity"></div></section>
+</div>
 <div id="quant-widgets" class="quant-widgets">
 <section class="quant-widget" data-widget="finance"><h3 data-en="Financial overview">نظرة مالية</h3><div id="quant-finance"></div></section>
 <section class="quant-widget" data-widget="markets"><h3 data-en="Market intelligence">ذكاء الأسواق</h3><div id="quant-markets"></div></section>
 <section class="quant-widget" data-widget="performance"><h3 data-en="Ledger performance">أداء القيود</h3><div id="quant-performance"></div></section>
-<section class="quant-widget" data-widget="engines"><h3 data-en="Engine monitor">مراقبة المحركات</h3><div id="quant-engines"></div></section>
-<section class="quant-widget quant-wide" data-widget="network"><h3 data-en="Agent network">شبكة الوكلاء</h3><div id="quant-network"></div><div id="quant-agent-detail" role="status"></div></section>
-<section class="quant-widget" data-widget="activity"><h3 data-en="Recent activity">آخر النشاطات</h3><div id="quant-activity"></div></section>
+
+
+
 </div></section>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
 <section id="workspace-finance" class="workspace-section" aria-labelledby="workspace-finance-title"><h2 id="workspace-finance-title" class="workspace-title">المالية والأصول</h2>
@@ -213,7 +225,33 @@
 </form>
 </section>
 </section>
-<section id="workspace-ai" class="workspace-section" aria-labelledby="workspace-ai-title"><h2 id="workspace-ai-title" class="workspace-title">تشغيل الذكاء الاصطناعي</h2>
+<section id="workspace-ai" class="workspace-section" aria-labelledby="workspace-ai-title">
+<header class="agent-world-header">
+<div><h2 id="workspace-ai-title" class="workspace-title">عالم الوكلاء</h2>
+<p>مركز التشغيل، مختبر المحركات، ودروس جامعة NEXUS.</p></div>
+<button form="master-command" name="command" value="start-all">تشغيل جميع الوكلاء</button>
+</header>
+<nav class="agent-world-links" aria-label="مسارات عالم الوكلاء">
+<a href="#master-control">لوحة التشغيل</a>
+<a href="#market-lab">مختبر المحركات</a>
+<a href="#owner-operations">الجامعة والترقيات</a>
+<a href="#research-radar">مرصد الأبحاث</a>
+</nav>
+<div class="agent-world-grid"><section class="quant-widget agent-network-tower" data-widget="network"><h3 data-en="Agent network">شبكة الوكلاء</h3><div id="quant-network"></div><div id="quant-agent-detail" role="status"></div></section><section class="quant-widget" data-widget="engines"><h3 data-en="Engine monitor">مراقبة المحركات</h3><div id="quant-engines"></div></section></div>
+<details id="market-lab" class="growth-center">
+<summary>مختبر المحركات</summary>
+<p>حلّل بيانات تاريخية مدخلة واختبر سيناريوهات المخاطر والتنفيذ الورقي.</p>
+<form id="market-lab-form">
+<label>بيانات السوق والسيناريو بصيغة JSON
+<textarea id="market-lab-input" name="input" dir="ltr" rows="8" minlength="2" maxlength="150000" required></textarea></label>
+<div class="actions">
+<button type="button" id="market-lab-example">تحميل مثال اصطناعي</button>
+<button type="submit">تشغيل المختبر</button>
+</div>
+</form>
+<p id="market-lab-status" role="status"></p>
+<div id="market-lab-results" class="summary-grid" aria-live="polite"></div>
+</details>
 <details class="growth-center" id="research-radar">
 <summary>مرصد أبحاث الذكاء الاصطناعي والأسواق</summary>
 <button type="button" id="research-read">عرض آخر المراجع</button>

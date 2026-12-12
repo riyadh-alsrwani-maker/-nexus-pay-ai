@@ -42,7 +42,80 @@ const quantDashboard = (() => {
         container.replaceChildren(list);
     }
 
+    const marketCoordinates = {
+        ARE:[24,54], EGY:[27,30], JOR:[31,36], MAR:[32,-7], TUN:[34,10], DZA:[28,2], TUR:[39,35],
+        IND:[22,79], CHN:[34,104], JPN:[36,138], SGP:[1,104], MYS:[4,102], IDN:[-4,116],
+        GBR:[54,-2], DEU:[51,10], FRA:[47,2], USA:[39,-98], CAN:[55,-106], BRA:[-12,-52], ZAF:[-30,25]
+    };
+
+    function observatory() {
+        const assets = ownerData?.finances.byAsset ?? [];
+        const kpi = byId("owner-ledger-kpi");
+        kpi.replaceChildren(...assets.slice(0, 3).map(asset => {
+            const line = node("div");
+            line.className = "owner-kpi-row";
+            const figure = node("strong", asset.netProfit.amount);
+            figure.dir = "ltr";
+            line.append(figure, node("span", asset.asset + " · " + t("صافي النتيجة", "Net result")));
+            return line;
+        }));
+        if (!assets.length) kpi.append(node("p", t("لا توجد نتائج مالية مرحلة.", "No posted financial results.")));
+        const canvas = byId("market-globe");
+        const context = canvas.getContext("2d");
+        const { width, height } = canvas;
+        context.clearRect(0, 0, width, height);
+        const cx = width / 2;
+        const cy = height / 2;
+        const radius = height * 0.425;
+        const radians = Math.PI / 180;
+        function point(lat, lon, center = 22) {
+            const phi = lat * radians;
+            const theta = (lon - center) * radians;
+            const tilt = 12 * radians;
+            const depth = Math.sin(tilt) * Math.sin(phi) + Math.cos(tilt) * Math.cos(phi) * Math.cos(theta);
+            return [cx + radius * Math.cos(phi) * Math.sin(theta),
+                cy - radius * (Math.cos(tilt) * Math.sin(phi) - Math.sin(tilt) * Math.cos(phi) * Math.cos(theta)), depth];
+        }
+        const glow = context.createRadialGradient(cx, cy, 10, cx, cy, radius * 1.12);
+        glow.addColorStop(0, "#23445c");
+        glow.addColorStop(.72, "#11253a");
+        glow.addColorStop(1, "#090f1c");
+        context.fillStyle = glow;
+        context.beginPath();
+        context.arc(cx, cy, radius, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "#70b9c582";
+        context.stroke();
+        for (let lat = -85; lat <= 85; lat += 4) {
+            const step = 4 / Math.max(.25, Math.cos(lat * radians));
+            for (let lon = -180; lon < 180; lon += step) {
+                const [x, y, depth] = point(lat, lon);
+                if (depth <= 0) continue;
+                context.globalAlpha = .16 + depth * .53;
+                context.fillStyle = "#76c8d7";
+                context.fillRect(x, y, 1.55, 1.55);
+            }
+        }
+        context.globalAlpha = 1;
+        const verified = [...new Set((marketData?.opportunities ?? []).map(item => item.marketEvidence)
+            .filter(item => item && !item.stale && Object.hasOwn(marketCoordinates, item.countryCode)).map(item => item.countryCode))];
+        // Place visible markets on the sphere and list all observed markets in the caption.
+        for (const code of verified) {
+            const [x, y, depth] = point(...marketCoordinates[code]);
+            if (depth <= 0) continue;
+            context.strokeStyle = "#e8c477";
+            context.fillStyle = "#f9df9c";
+            context.beginPath();
+            context.arc(x, y, 5, 0, Math.PI * 2);
+            context.stroke();
+            context.fillRect(x - 1, y - 1, 2, 2);
+        }
+        byId("market-globe-status").textContent = verified.length ?
+            t("أسواق ببيانات عامة متحققة", "Markets with verified public observations") + " · " + verified.join(" · ") :
+            t("بانتظار بيانات الأسواق الموثقة", "Awaiting verified market observations");
+    }
     function finance() {
+        observatory();
         const fields = ownerData?.finances.byAsset.flatMap(asset => [
             [`${asset.asset} ${t("صافي حركة الأصول", "Net posted asset movement")}`, asset.bookAssetBalance.amount],
             [`${asset.asset} ${t("الإيراد المثبت", "Posted revenue")}`, asset.verifiedRevenue.amount],
@@ -56,6 +129,7 @@ const quantDashboard = (() => {
     }
 
     function markets() {
+        observatory();
         const entries = (marketData?.opportunities ?? []).map(item => item.marketEvidence).filter(Boolean).slice(0, 8);
         rows("quant-markets", entries.map(item => [item.countryCode + (item.stale ? t(" · بيانات قديمة", " · stale") : ""),
             `${t("استخدام الإنترنت", "Internet use")} ${item.internetUsePercent}% (${item.internetUseYear})`]),
@@ -143,6 +217,7 @@ const quantDashboard = (() => {
         const registry = agentData?.registry ?? [];
         const grid = node("div");
         grid.className = "quant-agents";
+        if (!selectedAgent && registry.some(agent => agent.id === "CENTRAL_ORCHESTRATOR")) selectedAgent = "CENTRAL_ORCHESTRATOR";
         const detail = byId("quant-agent-detail");
         const renderSelection = () => {
             const agent = registry.find(item => item.id === selectedAgent);
@@ -210,15 +285,23 @@ const quantDashboard = (() => {
             [t("تحليل المخاطر", "Risk analysis"), t("سيناريو افتراضي", "Hypothetical scenarios")],
             [t("مهام فعلية مكتملة ضمن السجل المعروض", "Completed non-simulation tasks in displayed history"), completed.length]
         ], "");
-        const activity = [...(controls?.events ?? []).map(event => ({ at: event.at, label: event.action, value: event.queued })),
-            ...(agentData?.tasks ?? []).map(task => ({ at: task.updatedAt ?? task.createdAt, label: task.agent,
-                value: status(task.status) + (task.provider === "simulation" ? ` · ${status("simulated")}` : "") }))];
-        activity.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-        rows("quant-activity", activity.slice(0, 12).map(event => [`${dates(event.at)} · ${event.label}`, event.value]),
-            t("لا توجد أحداث مسجّلة.", "No recorded events."));
+        activityRail();
         network();
     }
 
+    function activityRail() {
+        const finances = ownerData?.finances;
+        const movements = [...(finances?.incoming ?? []).map(record => ({
+            at: record.createdAt, label: t("وارد مرحّل", "Posted inflow"), value: record.amount + " " + record.asset
+        })), ...(finances?.outgoing ?? []).map(record => ({
+            at: record.createdAt, label: t("صادر مرحّل", "Posted outflow"), value: record.amount + " " + record.asset
+        }))];
+        const jobs = (agentData?.tasks ?? []).map(task => ({ at: task.updatedAt ?? task.createdAt, label: task.agent,
+            value: status(task.status) + (task.provider === "simulation" ? " · " + status("simulated") : "") }));
+        const entries = [...movements, ...jobs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        rows("quant-activity", entries.slice(0, 9).map(event => [dates(event.at) + " · " + event.label, event.value]),
+            t("لا توجد أحداث مسجّلة.", "No recorded events."));
+    }
     function repaint() { finance(); markets(); performance(); operations(); }
     const headings = [...root.querySelectorAll("[data-en]")].map(item => ({ item, ar: item.textContent, en: item.dataset.en }));
     function controlsFor(widget) {
@@ -262,7 +345,7 @@ const quantDashboard = (() => {
     });
 
     return {
-        owner(data) { ownerData = data; finance(); performance(); },
+        owner(data) { ownerData = data; finance(); performance(); activityRail(); },
         market(data) { marketData = data; markets(); operations(); },
         agents(data, state) { agentData = data; controls = state ?? controls; updatedAt = new Date(); operations(); },
         clear() { ownerData = marketData = agentData = controls = selectedAgent = updatedAt = undefined; repaint(); }

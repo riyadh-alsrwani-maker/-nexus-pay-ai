@@ -41,3 +41,49 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
 .quant-list meter { display:block; width:100%; margin-block-start:.2rem; accent-color:var(--cyan) }
 @media (max-width: 65rem) { .quant-widgets { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 44rem) { .quant-widgets { grid-template-columns: minmax(0, 1fr) } .quant-widget.quant-wide { grid-column: auto } main { padding: .75rem } .agent-panel { padding: .8rem } }
+
+.agent-world-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding:clamp(1rem,3vw,2rem); border:1px solid var(--line); border-radius:1rem; color:var(--text); background:linear-gradient(145deg,#1c354c,#0d1525 70%) }
+.agent-world-header .workspace-title { color:var(--gold-light); margin:0 }
+.agent-world-header p { color:#bdccdf; margin-block:.4rem 0 }
+.agent-world-header button { color:#101826; background:#e7c67b; font-weight:750 }
+.agent-world-links { display:flex; flex-wrap:wrap; gap:.65rem; padding-block:.8rem }
+.agent-world-links a { padding:.5rem .8rem; border:1px solid #476787; border-radius:.65rem; color:inherit; text-decoration:none }
+#market-lab form { max-width:60rem }
+#market-lab textarea { font: .86rem/1.55 ui-monospace, monospace; width:100%; min-height:8rem; resize:vertical; padding:.7rem; border-radius:.5rem }
+
+.workspace-section { color:#152f49 }
+@media(max-width:42rem) {
+    .agent-world-header button { width:100% }
+    .agent-world-links a { flex:1 0 37%; text-align:center }
+}
+
+.owner-observatory { display:grid; grid-template-columns:minmax(13rem,.85fr) minmax(0,2fr); gap:.75rem; margin-block:.8rem }
+.owner-ledger-kpi,.market-globe-card { margin:0; padding:clamp(.9rem,2vw,1.55rem); border:1px solid #2c3d55; border-radius:.9rem; background:#0c1524 }
+.owner-ledger-kpi { display:grid; align-content:center }
+.owner-ledger-kpi h3 { margin-block:0 .7rem; color:#b8ccdd; font-size:.92rem }
+.owner-kpi-row { display:grid; padding:.5rem 0; overflow-wrap:anywhere }
+.owner-kpi-row strong { color:#ffe3a9; font-variant-numeric:tabular-nums; font-size:clamp(1.5rem,4vw,3.3rem); line-height:1.08; justify-self:start }
+.owner-kpi-row span,.market-globe-card figcaption { color:#abc8d7; font-size:.83rem }
+.market-globe-card { display:grid; align-content:center; text-align:center; overflow:hidden }
+#market-globe { width:100%; max-height:22rem; object-fit:contain }
+.agent-world-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(13rem,1fr); gap:.85rem; margin-block:.6rem 1rem }
+.agent-network-tower { background:radial-gradient(ellipse at 50% 65%,#342559,#111628 72%) }
+.agent-network-tower .quant-agents { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:.55rem; padding:.75rem; border-radius:.8rem; background:repeating-linear-gradient(0deg,transparent 0 21px,#6967ad23 22px 23px),repeating-linear-gradient(90deg,transparent 0 21px,#6967ad23 22px 23px),#100f24 }
+.agent-network-tower .quant-agents button { min-height:4rem; color:#deecfd; border-color:#655aa0; background:linear-gradient(180deg,#3b315b,#17172c) }
+.agent-network-tower .quant-agents button::before { content:""; display:block; width:.47rem; aspect-ratio:1; border-radius:50%; margin:0 auto .3rem; background:#c6b0ea; box-shadow:0 0 .55rem #c6b0ea }
+.agent-network-tower .quant-agents button[data-state="completed"]::before { background:#78e8b8; box-shadow:0 0 .55rem #78e8b8 }
+.agent-network-tower .quant-agents button[data-state="failed"]::before { background:#ff7287; box-shadow:0 0 .55rem #ff7287 }
+.agent-network-tower .quant-agents button[data-state="running"]::before { background:#87d9ff; box-shadow:0 0 .55rem #87d9ff }
+.agent-network-tower .quant-agents button[data-agent="CENTRAL_ORCHESTRATOR"] { border-color:#d9b778; color:#ffe8ac }
+.agent-network-tower .quant-agents button[aria-pressed="true"] { outline:2px solid #bfb1ff; outline-offset:1px }
+@media(max-width:48rem) { .owner-observatory,.agent-world-grid { grid-template-columns:minmax(0,1fr) } }
+
+.owner-observatory { grid-template-columns:minmax(11rem,.8fr) minmax(0,1.65fr) minmax(13rem,1fr) }
+.owner-activity-rail { min-width:0; padding:clamp(.75rem,1.5vw,1.2rem); background:#0c1524; border:1px solid #2c3d55; border-radius:.9rem; overflow-wrap:anywhere }
+.owner-activity-rail h3 { margin:0; font-size:1rem; color:#d4e3f0 }
+.owner-activity-rail p { color:#b6ccde }
+@media(max-width:68rem) {
+    .owner-observatory { grid-template-columns:minmax(12rem,.8fr) minmax(0,1.65fr) }
+    .owner-activity-rail { grid-column:1 / -1 }
+}
+@media(max-width:48rem) { .owner-observatory { grid-template-columns:minmax(0,1fr) } }

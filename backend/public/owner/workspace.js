@@ -5,7 +5,13 @@
     const links = [...nav.querySelectorAll("a")];
     const panels = new Map(links.map(link => [link.hash, document.getElementById(link.hash.slice(1))]));
     function select(hash, userInitiated = false) {
-        if (!panels.has(hash)) hash = links[0].hash;
+        if (!panels.has(hash)) {
+            const target = document.getElementById(hash.slice(1));
+            const section = target?.closest(".workspace-section, .quant-console");
+            const parentHash = section ? "#" + section.id : "";
+            hash = panels.has(parentHash) ? parentHash : links[0].hash;
+            if (target?.tagName === "DETAILS") target.open = true;
+        }
         for (const [id, panel] of panels) panel.hidden = id !== hash;
         for (const link of links) {
             if (link.hash === hash) link.setAttribute("aria-current", "location");

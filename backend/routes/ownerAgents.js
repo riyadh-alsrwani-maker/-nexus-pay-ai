@@ -16,6 +16,7 @@ const { createKnowledgeRadar } = require("../services/knowledgeRadar");
 const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
 const { analyzeCandles } = require("../services/quantAnalysis");
+const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
 
 function canonicalPath(filename) {
@@ -97,6 +98,14 @@ router.post("/research/refresh", async (_req, res, next) => {
         await knowledgeRadar.refreshAll();
         return res.json({ topics: knowledgeRadar.status() });
     } catch (error) { return next(error); }
+});
+router.post("/control/market-lab", (req, res) => {
+    try {
+        return res.json(runMarketLab(req.body));
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
 });
 router.post("/control/quant", (req, res) => {
     try {

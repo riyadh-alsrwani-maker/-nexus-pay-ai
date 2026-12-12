@@ -126,6 +126,16 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.ok(Math.abs(quant.body.indicators.ema26 - 100) < 1e-9);
     assert.equal(quant.body.indicators.rsi14, 50);
     assert.equal(quant.body.indicators.atr14, 4);
+    const labInput = { series: [{ symbol: "FIXTURE", candles }], horizon: 5,
+        paper: { side: "buy", capital: 1000, entryPrice: 100, exitPrice: 105, stopPrice: 98, quantity: 1 } };
+    assert.equal((await api("/control/market-lab", nonOwner.token, labInput)).status, 403);
+    const lab = await api("/control/market-lab", owner.token, labInput);
+    assert.equal(lab.status, 200);
+    assert.equal(lab.body.mode, "research_only");
+    assert.equal(lab.body.markets[0].scenario.windows, 45);
+    assert.equal(lab.body.paper.estimatedPnlBeforeCosts, 5);
+    assert.equal((await api("/control/market-lab", owner.token, { ...labInput, horizon: 11 })).status, 400);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries").get().n, 0);
     const risk = await api("/control/quant", owner.token, { candles,
         scenario: { startingCapital: 1000, dailyLoss: 20, riskFraction: 0.005, dailyLossLimit: 0.02 } });
     assert.deepEqual(risk.body.simulatedRisk, { hypotheticalRiskAmount: 5, dailyLossFraction: 0.02, lossLimitReached: true });
