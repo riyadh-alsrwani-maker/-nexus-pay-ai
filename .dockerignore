@@ -1,0 +1,10 @@
+**/.env
+**/.env.*
+**/node_modules
+**/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.pem
+**/*.key
+.git
+gha-creds-*.json

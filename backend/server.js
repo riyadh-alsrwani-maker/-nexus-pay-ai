@@ -1,6 +1,6 @@
 "use strict";
 
-if (process.env.NODE_ENV !== "test") {
+if (process.env.NODE_ENV !== "test" && process.env.NEXUS_CLOUD_STAGING !== "true") {
     require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 }
 
