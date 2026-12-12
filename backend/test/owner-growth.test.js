@@ -120,6 +120,6 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     assert.equal(report.analytics.totalLeads, 1);
     assert.equal(report.analytics.acquisitionCost, null);
     assert.equal(report.settings.spending, "disabled");
-    assert.ok(report.events.some(event => event.action === "scheduler_enqueued"));
+    assert.ok(report.events.some(event => event.action === "scheduler_snapshot_only"));
     assert.equal(ownerDB.prepare("SELECT count(*) AS n FROM journal_entries").get().n, 0);
 });

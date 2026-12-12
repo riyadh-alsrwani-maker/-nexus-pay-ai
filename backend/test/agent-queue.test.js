@@ -230,3 +230,20 @@ test("opt-in remote failover records the authenticated local provider and keeps 
         orchestrator.close();
     }
 });
+
+test("manual retry preserves the failed job input and context and renews the attempt budget", t => {
+    const queue = openAgentQueue(":memory:", { maxAttempts: 1 });
+    t.after(() => queue.close());
+    const input = { agent: "GLOBAL_RESEARCH", provider: "local", input: "Original report request", contextTaskId: "original-context" };
+    const queued = queue.enqueue(1, input);
+    const claimed = queue.claim(1);
+    assert.equal(queue.fail(1, queued.id, claimed.leaseToken, "fixture failure").status, "failed");
+    assert.equal(queue.retryFailed(2, queued.id), null);
+    const retried = queue.retryFailed(1, queued.id);
+    assert.equal(retried.id, queued.id);
+    assert.equal(retried.status, "queued");
+    assert.equal(retried.attempts, 0);
+    assert.deepEqual(retried.input, input);
+    assert.equal(queue.retryFailed(1, queued.id), null);
+    assert.equal(queue.claim(1).attempts, 1);
+});

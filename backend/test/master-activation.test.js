@@ -19,3 +19,35 @@ test("automatic activation rejects reachable but unauthenticated local models", 
     assert.equal(result.status, 503);
     assert.equal(probes, 1);
 });
+
+test("expired authenticated model health is rechecked before activation", async t => {
+    const now = Date.parse("2026-12-12T12:00:00Z");
+    let probes = 0;
+    const orchestrator = {
+        status: () => ({ providers: [{ name: "local", status: "connected", checkedAt: new Date(now - 300001).toISOString() }], tasks: [] }),
+        probe: async () => { probes++; return { status: 502 }; },
+        setControls() {},
+        submit() { assert.fail("Stale connection must not permit a new batch"); }
+    };
+    const master = createMaster({ orchestrator, activeOwnerId: () => 1, clock: () => now });
+    t.after(() => master.close());
+    assert.equal((await master.command(1, { command: "start-all" })).status, 503);
+    assert.equal(probes, 1);
+});
+
+test("restart-failed delegates the actual failed task ID instead of generating a new prompt", async t => {
+    const restarted = [];
+    const orchestrator = {
+        status: () => ({ providers: [], tasks: [{
+            id: "later-task", agent: "GLOBAL_RESEARCH", provider: "simulation", status: "completed", createdAt: "2026-12-12T01:00:00Z"
+        }, {
+            id: "failed-task", agent: "GLOBAL_RESEARCH", provider: "simulation", status: "failed", createdAt: "2026-12-12T00:00:00Z"
+        }] }),
+        retryFailed(owner, id) { restarted.push([owner, id]); return true; },
+        submit() { assert.fail("Must not create another task"); }
+    };
+    const master = createMaster({ orchestrator, activeOwnerId: () => 1 });
+    t.after(() => master.close());
+    assert.equal((await master.command(1, { command: "restart-failed" })).queued, 1);
+    assert.deepEqual(restarted, [[1, "failed-task"]]);
+});

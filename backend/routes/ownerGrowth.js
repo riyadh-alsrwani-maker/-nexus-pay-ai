@@ -40,26 +40,33 @@ function createGrowthRouter({ path, runtime, snapshot }) {
         event(owner, `${kind}_recorded`, id);
         return id;
     });
-    const claimDaily = db.transaction((owner, day, market) => {
-        if (!db.prepare("INSERT OR IGNORE INTO growth_runs (owner_id,day) VALUES (?,?)").run(owner, day).changes) return false;
-        const evidence = market.slice(0, 3);
-        const summary = evidence.length ? JSON.stringify(evidence) : "No verified public observations currently available";
-        save(owner, "research", { title: `Daily market review ${day}`, market: "World Bank", summary,
-            source: "World Bank public indicators", taskId: null, status: "snapshot_only" }, day);
-        return true;
+    const dailyReport = db.prepare("SELECT id,payload FROM growth_records WHERE owner_id=? AND kind='research' AND dedup=?");
+    const prepareDaily = db.transaction((owner, day, market) => {
+        const first = db.prepare("INSERT OR IGNORE INTO growth_runs (owner_id,day) VALUES (?,?)").run(owner, day).changes;
+        let row = dailyReport.get(owner, day);
+        if (!row) {
+            const evidence = market.slice(0, 3);
+            const summary = evidence.length ? JSON.stringify(evidence) : "No verified public observations currently available";
+            save(owner, "research", { title: `Daily market review ${day}`, market: "World Bank", summary,
+                source: "World Bank public indicators", taskId: null, status: "snapshot_only" }, day);
+            row = dailyReport.get(owner, day);
+        }
+        const data = JSON.parse(row.payload);
+        if (data.taskId) return null;
+        if (data.summary.startsWith("[")) return { id: row.id, summary: data.summary };
+        return first ? { id: row.id } : null;
     });
     const schedule = createGrowthScheduler({
         listEnabledOwners: () => db.prepare("SELECT owner_id FROM growth_settings WHERE automatic=1").all()
             .map(row => row.owner_id).filter(id => id === runtime.activeOwnerId()),
         snapshot,
-        claim: (owner, day, market) => claimDaily.immediate(owner, day, market),
-        enqueue: (owner, { day, market }) => {
-            const evidence = market.slice(0, 3);
-            const summary = evidence.length ? JSON.stringify(evidence) : "No verified public observations currently available";
+        prepare: (owner, day, market) => prepareDaily.immediate(owner, day, market),
+        enqueue: (owner, { id, summary }) => {
             const prompt = `Draft an evidence-limited growth brief for human review. Identify what still needs research; never promise returns. Public indicators only: ${summary}`;
-            const taskId = evidence.length ? runtime.enqueue(owner, prompt) : null;
-            if (taskId) db.prepare(`UPDATE growth_records SET payload=json_set(payload,'$.taskId',?,'$.status','analysis_queued')
-                WHERE owner_id=? AND kind='research' AND dedup=?`).run(taskId, owner, day);
+            const taskId = runtime.enqueue(owner, prompt, id);
+            if (!taskId) return false;
+            db.prepare(`UPDATE growth_records SET payload=json_set(payload,'$.taskId',?,'$.status','analysis_queued')
+                WHERE owner_id=? AND kind='research' AND id=?`).run(taskId, owner, id);
             return true;
         },
         audit: ({ ownerId, status }) => {

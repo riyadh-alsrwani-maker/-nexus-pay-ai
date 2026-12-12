@@ -172,6 +172,20 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             AND lease_token = @leaseToken AND lease_until > @now
         RETURNING *
     `);
+    const restartFailed = db.prepare(`
+        UPDATE agent_jobs SET status='queued', attempts=0, error=NULL, updated_at=@now
+        WHERE owner_id=@ownerId AND id=@id AND status='failed'
+        RETURNING *
+    `);
+    const retryJob = db.transaction((ownerId, id, now) => {
+        const row = get.get(ownerId, id);
+        if (!row || row.status !== "failed") return null;
+        const job = jobFromRow(row);
+        if (activeAgent.get(ownerId, job.input.agent)) return null;
+        const restarted = restartFailed.get({ ownerId, id, now });
+        if (restarted) audit(ownerId, "manually_requeued", id, now);
+        return jobFromRow(restarted) || null;
+    });
     const claimNext = db.transaction((ownerId, pausedAgents) => {
         const now = clock();
         recoverLeases(ownerId, now);
@@ -242,6 +256,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         list(ownerId) {
             requireOwner(ownerId);
             return inspectJobs.immediate(ownerId);
+        },
+        retryFailed(ownerId, id) {
+            requireOwner(ownerId);
+            return retryJob.immediate(ownerId, id, clock());
         },
         claim(ownerId, pausedAgents = []) {
             requireOwner(ownerId);

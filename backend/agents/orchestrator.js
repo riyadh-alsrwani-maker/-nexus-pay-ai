@@ -144,6 +144,18 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             void tick();
             return { status: 202, task: publicTask(task) };
         },
+        retryFailed(ownerId, id) {
+            if (!queue || stopped || paused || ownerId !== activeOwnerId()) return false;
+            const task = queue.get(ownerId, id);
+            if (task?.status !== "failed") return false;
+            const { agent, provider, contextTaskId, destinationId } = task.input;
+            if (pausedAgents.has(agent) || !agentById.get(agent)?.allowedProviders.includes(provider) || !availability(provider)) return false;
+            if (isRemote(provider) && (!destinationId || providers[provider].destinationId !== destinationId)) return false;
+            if (contextTaskId && completedContext(queue, ownerId, contextTaskId, provider, destinationId) === null) return false;
+            if (!queue.retryFailed(ownerId, id)) return false;
+            void tick();
+            return true;
+        },
         async probe(name) {
             if (!allProviders.includes(name)) return { status: 400, message: "Unknown provider" };
             if (!availability(name)) return { status: 503, provider: providerStatus(name) };

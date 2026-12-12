@@ -13,7 +13,7 @@ const researchTopicByRole = Object.freeze({
 const riyadhDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", dateStyle: "short" });
 
 function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}),
-    publicMarketEvidence = () => [], knowledgeRadar, intervalMs = 300_000 }) {
+    publicMarketEvidence = () => [], knowledgeRadar, intervalMs = 300_000, clock = Date.now }) {
     const pausedAgents = new Set();
     const events = [];
     let mode = "running";
@@ -90,7 +90,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
 
     function localVerified(ownerId) {
         const local = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
-        return verified.has(local?.status);
+        const age = clock() - Date.parse(local?.checkedAt);
+        return verified.has(local?.status) && age >= 0 && age < 5 * 60_000;
     }
 
     async function verifyLocal(ownerId) {
@@ -184,7 +185,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
             if (["start-all", "start-agent", "restart-failed"].includes(command)) {
                 const requestedRevision = revision;
                 if (mode !== "running") return result(409, { message: "Master controller is paused" });
-                if (!await verifyLocal(ownerId)) return result(503, { message: "Verified local model unavailable" });
+                if (command !== "restart-failed" && !await verifyLocal(ownerId)) return result(503, { message: "Verified local model unavailable" });
                 if (closed || mode !== "running" || requestedRevision !== revision ||
                     ownerId !== activeOwnerId()) return result(409, { message: "Master controls changed" });
                 let agents = registry;
@@ -192,12 +193,21 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
                 if (command === "restart-failed") {
                     const latest = new Map();
                     for (const task of orchestrator.status(ownerId).tasks) {
+                        if (task.status !== "failed") continue;
                         const prior = latest.get(task.agent);
                         if (!prior || Date.parse(task.createdAt) > Date.parse(prior.createdAt)) latest.set(task.agent, task);
                     }
-                    agents = registry.filter(entry => latest.get(entry.id)?.status === "failed");
+                    const failed = [...latest.values()];
+                    const localReady = failed.some(task => task.provider === "local") && await verifyLocal(ownerId);
+                    if (closed || mode !== "running" || requestedRevision !== revision || ownerId !== activeOwnerId())
+                        return result(409, { message: "Master controls changed" });
+                    queued = 0;
+                    for (const task of failed) {
+                        if ((task.provider !== "local" || localReady) && orchestrator.retryFailed(ownerId, task.id)) queued++;
+                    }
+                } else {
+                    queued = queueAgents(ownerId, agents, registry.length);
                 }
-                queued = queueAgents(ownerId, agents, registry.length);
             }
             note(ownerId, command, queued);
             return result(200, queued === undefined ? {} : { queued });

@@ -10,7 +10,7 @@ function dayInRiyadh(now) {
 }
 
 function createGrowthScheduler({
-    listEnabledOwners, claim, enqueue, snapshot, audit = () => {}, clock = Date.now, intervalMs = 60_000
+    listEnabledOwners, prepare, enqueue, snapshot, audit = () => {}, clock = Date.now, intervalMs = 60_000
 }) {
     let pending;
     let closed = false;
@@ -32,10 +32,13 @@ function createGrowthScheduler({
         for (const ownerId of owners) {
             if (closed || dayInRiyadh(clock()) !== day) return;
             try {
-                if (await claim(ownerId, day, market) !== true) continue;
-                // Consume the claim before dispatch to prevent duplicate execution across processes.
-                // If dispatch fails, leave the claim intact and record the missed run.
-                const accepted = await enqueue(ownerId, { day, market });
+                const work = await prepare(ownerId, day, market);
+                if (!work) continue;
+                if (!work.summary) {
+                    await record({ ownerId, day, status: "snapshot_only" });
+                    continue;
+                }
+                const accepted = await enqueue(ownerId, work);
                 if (accepted === false) throw new Error("Dispatch declined");
                 await record({ ownerId, day, status: "enqueued" });
             } catch {
