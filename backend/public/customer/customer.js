@@ -17,11 +17,13 @@ function setLanguage(value) {
     customerId("language").textContent = tr("English", "العربية");
     for (const entry of strings) entry.element.textContent = entry[language];
     challengeUI.render();
+    window.universityNetworkUI?.refreshIfOpen();
 }
 
 function clearAccount() {
     token = undefined;
     window.enterpriseUI?.clear();
+    window.universityNetworkUI?.clear();
     challengeUI.clear();
     selectedTicket = undefined;
     customerId("account").hidden = true;

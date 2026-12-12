@@ -6,8 +6,24 @@ const ownerAuth = require("../security/ownerAuth");
 const { agentById } = require("../agents/registry");
 const { openGrowthStore } = require("../services/growthStore");
 
-const subjects = Object.freeze({ evidence: "Evaluate the quality and limits of supplied public evidence.",
-    product: "Draft a zero-spend product validation plan.", accessibility: "Write an accessibility test checklist for an Arabic and English interface." });
+const subjects = Object.freeze({
+    evidence: "Evaluate the quality and limits of supplied public evidence.",
+    product: "Draft a zero-spend product validation plan.",
+    accessibility: "Write an accessibility test checklist for an Arabic and English interface.",
+    data_quality: "Describe how to assess a public dataset for completeness and duplicate observations.",
+    operations: "Describe how to evaluate the reliability of a synthetic workflow from test observations.",
+    security_policy: "Draft a checklist for checking that sensitive information is absent from a fictional report.",
+    research_methods: "Compare methods for testing a research hypothesis using public sources.",
+    reporting: "Outline an evidence-based executive report and how to communicate uncertainty."
+});
+const employeeRanks = Object.freeze([
+    "AI_TRAINEE", "AI_ASSISTANT", "AI_SPECIALIST", "AI_MANAGER", "AI_DIRECTOR", "AI_EXECUTIVE", "AI_ELITE"
+]);
+const promotionCriteria = Object.freeze([
+    "PERFORMANCE", "ACCURACY", "PRODUCTIVITY", "PROBLEM_SOLVING", "TASK_COMPLETION",
+    "SECURITY_COMPLIANCE", "LEARNING_CAPABILITY"
+]);
+const promotionPolicy = Object.freeze({ minimumCriterion: 80, minimumSecurity: 90, maximumRanksPerProject: 1 });
 const registryRole = id => typeof id === "string" && agentById.has(id);
 
 function createUniversityRouter({ path, runtime }) {
@@ -30,7 +46,7 @@ function createUniversityRouter({ path, runtime }) {
     const byId = db.prepare("SELECT id,payload FROM growth_records WHERE owner_id=? AND kind=? AND id=?");
     const list = db.prepare("SELECT id,payload,created_at AS createdAt FROM growth_records WHERE owner_id=? AND kind=? ORDER BY rowid DESC LIMIT 100");
     const replace = db.prepare("UPDATE growth_records SET payload=? WHERE id=? AND owner_id=?");
-    const entry = row => row ? { id: row.id, ...JSON.parse(row.payload) } : null;
+    const entry = row => row ? { id: row.id, ...JSON.parse(row.payload), ...(row.createdAt ? { createdAt: row.createdAt } : {}) } : null;
     const stamp = () => new Date().toISOString();
     function add(owner, kind, data, key = null) {
         const id = randomUUID();
@@ -50,6 +66,51 @@ function createUniversityRouter({ path, runtime }) {
         if (!registryRole(agent) || !["student", "professor"].includes(role)) return res.status(400).json({ message: "Invalid registry role" });
         const result = db.transaction(() => add(req.owner.id, "agent", { agent, role, rank: role === "student" ? "trainee" : "reviewer" }, agent)).immediate();
         return result ? res.status(201).json(result) : res.status(409).json({ message: "Agent already enrolled" });
+    });
+    router.get("/promotions", (req, res) => {
+        const owner = req.owner.id;
+        res.json({
+            ranks: employeeRanks, criteria: promotionCriteria, policy: promotionPolicy,
+            agents: read(owner, "agent").filter(agent => agent.role === "student").map(agent => ({
+                agent: agent.agent, role: agent.role, rank: agent.employeeRank ?? employeeRanks[0]
+            })),
+            history: read(owner, "promotion_evidence")
+        });
+    });
+    router.post("/promotions/evidence", (req, res) => {
+        const owner = req.owner.id;
+        const { projectId, scores } = req.body ?? {};
+        if (Object.keys(req.body ?? {}).length !== 2 || typeof projectId !== "string" ||
+            !scores || typeof scores !== "object" || Array.isArray(scores) ||
+            Object.keys(scores).length !== promotionCriteria.length ||
+            !promotionCriteria.every(key => Object.hasOwn(scores, key) && Number.isInteger(scores[key]) && scores[key] >= 0 && scores[key] <= 100)) {
+            return res.status(400).json({ message: "Supply an approved project ID and one integer score (0–100) per criterion" });
+        }
+        const result = db.transaction(() => {
+            const project = entry(byId.get(owner, "university_project", projectId));
+            if (!project) return { code: 404, message: "Project not found" };
+            if (project.status !== "approved" || !project.taskId) return { code: 409, message: "An approved completed project is required" };
+            const student = entry(byKey.get(owner, "university_agent", project.student));
+            if (student?.role !== "student") return { code: 409, message: "An enrolled student is required" };
+            const fromRank = student.employeeRank ?? employeeRanks[0];
+            const rankIndex = employeeRanks.indexOf(fromRank);
+            if (rankIndex < 0) return { code: 409, message: "Employee rank is invalid" };
+            const qualified = scores.SECURITY_COMPLIANCE >= promotionPolicy.minimumSecurity &&
+                promotionCriteria.every(key => scores[key] >= promotionPolicy.minimumCriterion);
+            const toRank = qualified && rankIndex < employeeRanks.length - 1 ? employeeRanks[rankIndex + 1] : fromRank;
+            const promoted = toRank !== fromRank;
+            const evidence = add(owner, "promotion_evidence", {
+                agent: student.agent, projectId, scores, fromRank, toRank, promoted
+            }, projectId);
+            if (!evidence) return { code: 409, message: "This project already has promotion evidence" };
+            if (promoted) {
+                const { id, ...studentData } = student;
+                replace.run(JSON.stringify({ ...studentData, employeeRank: toRank }), id, owner);
+                event.run(owner, "university_employee_promoted", evidence.id, stamp());
+            }
+            return { code: 201, data: { agent: student.agent, rank: toRank, promoted, evidenceId: evidence.id } };
+        }).immediate();
+        return res.status(result.code).json(result.data ?? { message: result.message });
     });
     router.post("/projects", (req, res) => {
         const owner = req.owner.id;
@@ -110,8 +171,9 @@ function createUniversityRouter({ path, runtime }) {
             if (!project || project.status !== "approved") return null;
             const student = entry(byKey.get(owner, "university_agent", project.student));
             if (student?.role !== "student" || student.rank !== "trainee") return null;
-            const updated = { agent: student.agent, role: student.role, rank: "graduate" };
-            replace.run(JSON.stringify(updated), student.id, owner);
+            const { id, ...studentData } = student;
+            const updated = { ...studentData, rank: "graduate" };
+            replace.run(JSON.stringify(updated), id, owner);
             event.run(owner, "university_graduated", project.id, stamp());
             return updated;
         }).immediate();

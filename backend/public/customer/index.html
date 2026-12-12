@@ -10,6 +10,7 @@
 <script src="/customer/challenge.js" defer></script>
 <script src="/customer/customer.js" defer></script>
 <script src="/customer/enterprise.js" defer></script>
+<script src="/customer/university-network.js" defer></script>
 </head>
 <body><main>
 <header class="command-header">
@@ -41,6 +42,25 @@
 </section>
 <section id="account" hidden>
 <div class="actions"><button id="logout" data-en="Sign out">خروج</button></div>
+<details class="agent-panel" id="university-network">
+<summary data-en="University and company network">شبكة الجامعة والمؤسسات</summary>
+<button type="button" id="university-network-refresh" data-en="Refresh">تحديث</button>
+<p id="university-network-status" role="status"></p>
+<form id="network-student" hidden>
+<label><span data-en="University">الجامعة</span><input name="university" required maxlength="100"></label>
+<label><span data-en="Major">التخصص</span><input name="major" required maxlength="100"></label>
+<label><span data-en="Country">الدولة</span><input name="country" required maxlength="100"></label>
+<label><span data-en="Skills, separated by commas">المهارات، مفصولة بفواصل</span><input name="skills" required maxlength="500"></label>
+<button data-en="Save student profile">حفظ ملف الطالب</button>
+</form>
+<form id="network-opportunity" hidden>
+<label><span data-en="Opportunity title">عنوان الفرصة</span><input name="title" required maxlength="120"></label>
+<label><span data-en="Brief visible to registered students">الوصف الظاهر للطلاب المسجلين</span><textarea name="brief" required maxlength="1600"></textarea></label>
+<label><span data-en="Required skill">المهارة المطلوبة</span><input name="skill" required maxlength="40"></label>
+<button data-en="Publish opportunity">نشر الفرصة</button>
+</form>
+<ul id="university-network-items"></ul>
+</details>
 <details class="agent-panel" id="enterprise-panel">
 <summary data-en="Company workspace">مساحة المؤسسة</summary>
 <button type="button" id="enterprise-refresh" data-en="Refresh workspace">تحديث مساحة المؤسسة</button>

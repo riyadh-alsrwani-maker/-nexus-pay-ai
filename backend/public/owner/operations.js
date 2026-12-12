@@ -11,9 +11,28 @@ const operations = (() => {
         if (!session) return;
         try {
             if (body) await request("university/" + path, { body });
-            const result = await request("university");
+            const [result, promotions] = await Promise.all([request("university"), request("university/promotions")]);
             if (token !== session) return;
             status.textContent = result.agents.map(agent => agent.agent + " · " + agent.rank).join(" | ");
+            const courses = panel.querySelector('select[name="course"]');
+            const selected = courses.value;
+            const extraCourses = { data_quality: "جودة البيانات", operations: "العمليات", security_policy: "سياسة الأمان",
+                research_methods: "مناهج البحث", reporting: "التقارير" };
+            for (const [id, name] of Object.entries(extraCourses)) {
+                if (Object.hasOwn(result.courses, id) && !Array.from(courses.options).some(option => option.value === id))
+                    courses.add(new Option(name, id));
+            }
+            if (selected) courses.value = selected;
+            const ranks = promotions.agents.map(agent => {
+                const row = document.createElement("li");
+                row.textContent = agent.agent + " · " + agent.rank;
+                return row;
+            });
+            element("ai-promotion-history").replaceChildren(...ranks, ...promotions.history.map(event => {
+                const row = document.createElement("li");
+                row.textContent = [event.agent, event.fromRank, event.toRank].join(" · ");
+                return row;
+            }));
             list.replaceChildren(...result.projects.map(project => {
                 const item = document.createElement("li");
                 item.textContent = [project.id, project.student, project.course, project.status, project.execution?.status].filter(Boolean).join(" · ");
@@ -35,6 +54,30 @@ const operations = (() => {
                     button.textContent = "تسجيل التخرج";
                     button.onclick = () => university("graduate", { projectId: project.id });
                     item.append(" ", button);
+                }
+                if (project.status === "approved" && !promotions.history.some(event => event.projectId === project.id)) {
+                    const evidence = document.createElement("form");
+                    for (const criterion of promotions.criteria) {
+                        const label = document.createElement("label");
+                        label.textContent = criterion + " ";
+                        const input = document.createElement("input");
+                        input.type = "number";
+                        input.min = "0";
+                        input.max = "100";
+                        input.required = true;
+                        input.name = criterion;
+                        label.append(input);
+                        evidence.append(label);
+                    }
+                    const submit = document.createElement("button");
+                    submit.textContent = "سجّل تقييم الترقية";
+                    evidence.append(submit);
+                    evidence.onsubmit = event => {
+                        event.preventDefault();
+                        const scores = Object.fromEntries([...new FormData(evidence)].map(([key, value]) => [key, Number(value)]));
+                        void university("promotions/evidence", { projectId: project.id, scores });
+                    };
+                    item.append(evidence);
                 }
                 return item;
             }));
@@ -66,6 +109,6 @@ const operations = (() => {
     return { clear() {
         panel.open = false;
         for (const form of panel.querySelectorAll("form")) form.reset();
-        for (const node of [status, list, paperOutput]) node.replaceChildren();
+        for (const node of [status, list, paperOutput, element("ai-promotion-history")]) node.replaceChildren();
     } };
 })();

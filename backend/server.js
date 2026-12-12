@@ -128,7 +128,7 @@ if (process.env.NEXUS_CUSTOMER_DB_PATH) {
 app.locals.closeCustomers = () => customerDB?.close();
 app.use("/customer", express.static(require("node:path").join(__dirname, "public", "customer")));
 const customerMfaKey = process.env.NEXUS_CUSTOMER_MFA_KEY;
-if ([2, 3].includes(customerDB?.pragma("user_version", { simple: true }))) {
+if ([2, 3, 4].includes(customerDB?.pragma("user_version", { simple: true }))) {
     try {
         require("./services/challengeMigration").verifyChallengeSchema(customerDB);
         challenge = require("./services/challenge").createChallenge(customerDB);

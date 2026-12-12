@@ -202,9 +202,9 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal((await api("", nonOwner.token)).status, 403);
 
     await t.test("university dispatches to the authenticated loopback fixture and requires independent review", async () => {
-        async function university(route, body) {
+        async function university(route, body, token = owner.token) {
             const response = await fetch(`http://127.0.0.1:${server.address().port}/api/owner/university${route}`, {
-                method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + owner.token, "Content-Type": "application/json" },
+                method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
                 body: body && JSON.stringify(body)
             });
             return { status: response.status, data: await response.json() };
@@ -216,14 +216,40 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         const project = await university("/projects", { student, professor, course: "evidence" });
         assert.equal(project.status, 201);
         const { id, taskId } = project.data;
+        const promotions = await university("/promotions");
+        assert.equal(promotions.data.ranks.length, 7);
+        assert.equal(promotions.data.agents[0].rank, "AI_TRAINEE");
+        const scores = Object.fromEntries(promotions.data.criteria.map(key => [key, 95]));
+        const evidence = { projectId: id, scores };
+        assert.equal((await university("/promotions/evidence", evidence, nonOwner.token)).status, 403);
+        assert.equal((await university("/promotions/evidence", evidence)).status, 409);
+        assert.equal((await university("/promotions/evidence", { ...evidence, rank: "AI_ELITE" })).status, 400);
         assert.equal((await university("/graduate", { projectId: id })).status, 409);
         assert.equal((await university("/projects/" + id + "/review", { professor: student, approved: true })).status, 403);
         await completedTask(taskId);
         assert.match(modelCalls.at(-1), /Academic sandbox exercise/);
         assert.equal((await university("")).data.projects[0].execution.status, "completed");
         assert.equal((await university("/projects/" + id + "/review", { professor, approved: true })).data.status, "approved");
+        const promoted = await university("/promotions/evidence", evidence);
+        assert.equal(promoted.status, 201);
+        assert.equal(promoted.data.rank, "AI_ASSISTANT");
+        assert.equal(promoted.data.promoted, true);
+        assert.equal((await university("/promotions/evidence", evidence)).status, 409);
         assert.equal((await university("/graduate", { projectId: id })).data.rank, "graduate");
         assert.equal((await university("/graduate", { projectId: id })).status, 409);
+        const next = await university("/projects", { student, professor, course: "reporting" });
+        await completedTask(next.data.taskId);
+        assert.equal((await university("/projects/" + next.data.id + "/review", { professor, approved: true })).data.status, "approved");
+        const held = await university("/promotions/evidence", {
+            projectId: next.data.id, scores: { ...scores, SECURITY_COMPLIANCE: 89 }
+        });
+        assert.equal(held.status, 201);
+        assert.equal(held.data.promoted, false);
+        const reviewed = (await university("/promotions")).data;
+        assert.equal(reviewed.agents[0].rank, "AI_ASSISTANT");
+        assert.equal(reviewed.history[1].fromRank, "AI_TRAINEE");
+        assert.equal(reviewed.history[1].projectId, id);
+        assert.ok(reviewed.history[1].createdAt);
     });
     const control = (command, agent) => api("/control", owner.token, { command, agent });
     assert.equal((await api("/control")).status, 401);

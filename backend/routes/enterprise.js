@@ -16,7 +16,7 @@ const invalid = res => res.status(400).json({ message: "invalid_input" });
 function createEnterprise(db, provider) {
     const customer = express.Router();
     const owner = express.Router();
-    if (!db || db.pragma("user_version", { simple: true }) !== 3) {
+    if (!db || ![3, 4].includes(db.pragma("user_version", { simple: true }))) {
         const disabled = (_req, res) => res.status(503).json({ message: "enterprise_unavailable" });
         customer.use(disabled);
         owner.use(disabled);
@@ -27,6 +27,7 @@ function createEnterprise(db, provider) {
     const audit = db.prepare("INSERT INTO enterprise_audit(enterprise_id,actor,action,resource,created) VALUES(?,?,?,?,?)");
     const record = (companyId, actor, action, resource) => audit.run(companyId, actor, action, resource, Date.now());
     require("./enterpriseAnalysis").mountEnterpriseAnalysis(customer, { db, company, record, provider });
+    customer.use("/university", require("./universityNetwork").createUniversityNetwork(db, company, record));
     customer.get("/", (req, res) => {
         const tenant = company.get(req.customerId);
         const requests = tenant ? db.prepare(`SELECT id,specialty,description,plan,status,created

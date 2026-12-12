@@ -49,6 +49,7 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         assert.equal(checked.prepare("SELECT name FROM customers WHERE email='legacy@example.test'").get().name, "Legacy");
         checked.close();
     }
+    assert.equal(await migrateEnterprise({ source, backup: path.join(directory, "network-backup.sqlite"), confirmOffline: true, universityNetwork: true }), true);
     const app = require("../server");
     const ownerDB = require("../database/db");
     const { openCustomerStore } = require("../services/customerStore");
@@ -119,6 +120,25 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         const draft = (await api("enterprise", undefined, token)).body.requests.find(item => item.id === routine.body.id);
         assert.equal(draft.plan.analysis.draft, "Test draft for reporting delays.");
         assert.equal(localCalls, 1);
+        const network = "enterprise/university";
+        const opportunity = { title: "Market evidence", brief: "Summarize public evidence", skill: "Research" };
+        assert.equal((await api(network + "/opportunities", opportunity, other)).status, 403);
+        const published = await api(network + "/opportunities", opportunity, token);
+        assert.equal(published.status, 201);
+        const route = network + "/opportunities/" + published.body.id;
+        assert.equal((await api(route + "/apply", {}, other)).status, 403);
+        assert.equal((await api(network + "/student", { university: "Example University", major: "Business", country: "SA", skills: ["research"] }, other)).status, 204);
+        assert.equal((await api(network, undefined, other)).body.opportunities[0].skillMatch, true);
+        assert.equal((await api(route + "/apply", {}, other)).status, 204);
+        assert.equal((await api(route + "/apply", {}, other)).status, 409);
+        assert.equal((await api(network + "/opportunities", undefined, other)).status, 403);
+        const candidate = (await api(network + "/opportunities", undefined, token)).body[0].applicants[0].candidate;
+        assert.equal((await api(route + "/assign", { candidate }, other)).status, 404);
+        assert.equal((await api(route + "/assign", { candidate }, token)).status, 204);
+        assert.equal((await api(route + "/complete", { candidate }, token)).status, 409);
+        assert.equal((await api(route + "/submit", { submission: "Verified public sources." }, other)).status, 204);
+        assert.equal((await api(route + "/complete", { candidate }, token)).status, 204);
+        assert.equal((await api(network, undefined, other)).body.completed, 1);
         assert.equal((await api("enterprise", undefined, token)).body.requests.length, 2);
         assert.deepEqual((await api("enterprise", undefined, other)).body.requests, []);
     });

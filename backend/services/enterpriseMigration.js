@@ -37,32 +37,36 @@ function check(db, version) {
         throw Error("Unexpected or inconsistent customer schema");
     }
     require("./challengeMigration").verifyChallengeSchema(db);
+    if (version >= 3) verifyEnterpriseSchema(db);
+    if (version >= 4) require("../routes/universityNetwork").verifyUniversityNetworkSchema(db);
 }
 
-async function migrateEnterprise({ source, backup, confirmOffline }) {
+async function migrateEnterprise({ source, backup, confirmOffline, universityNetwork = false }) {
     if (!confirmOffline || !path.isAbsolute(source ?? "") || !path.isAbsolute(backup ?? "")) throw Error("Confirm offline migration with absolute paths");
     const stat = fs.lstatSync(source);
     if (!stat.isFile() || stat.nlink !== 1) throw Error("Customer database must be an existing regular file");
     const db = new Database(source, { fileMustExist: true });
     try {
         db.pragma("foreign_keys=ON");
-        if (db.pragma("user_version", { simple: true }) === 3) {
-            check(db, 3);
-            verifyEnterpriseSchema(db);
+        const previous = universityNetwork ? 3 : 2;
+        const target = previous + 1;
+        const version = db.pragma("user_version", { simple: true });
+        if (version === target || (!universityNetwork && version === 4)) {
+            check(db, version);
             return false;
         }
-        check(db, 2);
+        check(db, previous);
         const revision = db.pragma("data_version", { simple: true });
         fs.closeSync(fs.openSync(backup, "wx", 0o600));
         await db.backup(backup);
         const copy = new Database(backup, { readonly: true, fileMustExist: true });
-        try { check(copy, 2); } finally { copy.close(); }
+        try { check(copy, previous); } finally { copy.close(); }
         db.transaction(() => {
             if (db.pragma("data_version", { simple: true }) !== revision) throw Error("Customer database changed during backup");
-            createEnterpriseSchema(db);
-            verifyEnterpriseSchema(db);
-            db.pragma("user_version=3");
-            check(db, 3);
+            if (universityNetwork) require("../routes/universityNetwork").createUniversityNetworkSchema(db);
+            else createEnterpriseSchema(db);
+            db.pragma("user_version=" + target);
+            check(db, target);
         }).immediate();
         return true;
     } finally { db.close(); }
@@ -70,8 +74,8 @@ async function migrateEnterprise({ source, backup, confirmOffline }) {
 
 if (require.main === module) {
     const { values } = require("node:util").parseArgs({ options: { source: { type: "string" },
-        backup: { type: "string" }, "confirm-offline": { type: "boolean" } } });
-    migrateEnterprise({ source: values.source, backup: values.backup, confirmOffline: values["confirm-offline"] })
+        backup: { type: "string" }, "confirm-offline": { type: "boolean" }, "university-network": { type: "boolean" } } });
+    migrateEnterprise({ source: values.source, backup: values.backup, confirmOffline: values["confirm-offline"], universityNetwork: values["university-network"] })
         .then(applied => console.log(applied ? "Enterprise migration applied after verified backup" : "Enterprise migration already applied"))
         .catch(error => { console.error(error.message); process.exitCode = 1; });
 }
