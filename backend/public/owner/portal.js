@@ -173,10 +173,17 @@ function action(id, eventName, handler, messageId = "message", pendingMessage = 
     });
 }
 
+function normalizeOwnerCode(input) {
+    const code = String(input ?? "").replace(/\s/gu, "").replace(/[٠-٩۰-۹]/g, digit =>
+        String(digit.charCodeAt(0) - (digit <= "٩" ? 0x660 : 0x6f0)));
+    if (!/^[0-9]{6}$/.test(code)) throw new Error("أدخل رمز التحقق المكوّن من ستة أرقام فقط.");
+    return code;
+}
 action("login", "submit", async form => {
     const input = Object.fromEntries(new FormData(form));
     input.method = element("existing-authenticator").hidden ? "email" : "totp";
     if (!input.password) throw new Error("أدخل كلمة مرور حساب المالك.");
+    if (input.method === "totp") input.code = normalizeOwnerCode(input.code);
     let session;
     try {
         session = await request("login", { body: input });
@@ -189,7 +196,8 @@ action("login", "submit", async form => {
             code.name = "code";
             code.inputMode = "numeric";
             code.autocomplete = "one-time-code";
-            code.pattern = "[0-9]{6}";
+            code.maxLength = 32;
+            code.dir = "ltr";
             code.required = true;
             label.append(code);
             section.replaceChildren(label);
@@ -234,7 +242,7 @@ element("email-cancel").addEventListener("click", clearSession);
 action("email-verification", "submit", async form => {
     const pending = otpChallenge;
     if (!pending) return;
-    const code = new FormData(form).get("code");
+    const code = normalizeOwnerCode(new FormData(form).get("code"));
     let session;
     try {
         session = await request("login/email/verify", {
@@ -254,7 +262,8 @@ action("email-verification", "submit", async form => {
 
 action("mfa", "submit", async form => {
     const currentToken = token;
-    const session = await request("mfa/verify", { body: Object.fromEntries(new FormData(form)) });
+    const code = normalizeOwnerCode(new FormData(form).get("code"));
+    const session = await request("mfa/verify", { body: { code } });
     if (!currentToken || token !== currentToken) return;
     saveSession(session);
     form.reset();

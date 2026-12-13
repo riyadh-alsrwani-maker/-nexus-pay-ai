@@ -43,7 +43,7 @@
 <form id="email-verification" method="post" hidden>
 <h2>التحقق عبر البريد الإلكتروني</h2>
 <p>أُرسل رمز إلى البريد الإلكتروني المعتمد لحساب المالك. الرمز صالح لمدة خمس دقائق.</p>
-<label>رمز البريد الإلكتروني <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<label>رمز البريد الإلكتروني <input name="code" required inputmode="numeric" maxlength="32" autocomplete="one-time-code" dir="ltr"></label>
 <button>تحقق ودخول</button>
 <button type="button" id="email-cancel">العودة إلى تسجيل الدخول</button>
 <p id="otp-message" class="login-message" role="status"></p>
@@ -56,7 +56,7 @@
 <summary>إدخال مفتاح الإعداد يدويًا</summary>
 <output id="secret" dir="ltr"></output>
 </details>
-<label>رمز التطبيق <input name="code" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" dir="ltr"></label>
+<label>رمز التطبيق <input name="code" required inputmode="numeric" maxlength="32" autocomplete="one-time-code" dir="ltr"></label>
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
