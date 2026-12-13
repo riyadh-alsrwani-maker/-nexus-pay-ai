@@ -51,3 +51,23 @@ test("restart-failed delegates the actual failed task ID instead of generating a
     assert.equal((await master.command(1, { command: "restart-failed" })).queued, 1);
     assert.deepEqual(restarted, [[1, "failed-task"]]);
 });
+
+test("failed activation leaves a paused worker and its tasks untouched", async t => {
+    const saved = [];
+    let changes = 0;
+    const orchestrator = {
+        status: () => ({ providers: [], tasks: [] }),
+        probe: async () => ({ status: 502 }),
+        setControls() { changes++; },
+        submit() { assert.fail("Must not submit work"); }
+    };
+    const store = { readControls: () => null, writeControls: (_owner, state) => saved.push(state.mode) };
+    const master = createMaster({ orchestrator, store, activeOwnerId: () => 1 });
+    t.after(() => master.close());
+    assert.equal((await master.command(1, { command: "pause" })).mode, "paused");
+    const result = await master.command(1, { command: "start-all" });
+    assert.equal(result.status, 503);
+    assert.equal(result.mode, "paused");
+    assert.equal(changes, 1);
+    assert.deepEqual(saved, ["paused"]);
+});

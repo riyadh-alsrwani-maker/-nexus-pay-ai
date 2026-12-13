@@ -140,6 +140,14 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
             if (ownerId !== activeOwnerId()) return result(403, { message: "Active owner required" });
             const agent = agentById.get(agentId);
             if ((command === "start-agent" || command === "stop-agent") && !agent) return result(400);
+            if (command === "start-agent" && mode !== "running")
+                return result(409, { message: "Master controller is paused" });
+            if (command === "start-all" || command === "start-agent") {
+                const requestedRevision = revision;
+                if (!await verifyLocal(ownerId)) return result(503, { message: "Verified local model unavailable" });
+                if (closed || requestedRevision !== revision || ownerId !== activeOwnerId())
+                    return result(409, { message: "Master controls changed" });
+            }
             switch (command) {
                 case "pause":
                 case "maintenance":
@@ -185,7 +193,6 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
             if (["start-all", "start-agent", "restart-failed"].includes(command)) {
                 const requestedRevision = revision;
                 if (mode !== "running") return result(409, { message: "Master controller is paused" });
-                if (command !== "restart-failed" && !await verifyLocal(ownerId)) return result(503, { message: "Verified local model unavailable" });
                 if (closed || mode !== "running" || requestedRevision !== revision ||
                     ownerId !== activeOwnerId()) return result(409, { message: "Master controls changed" });
                 let agents = registry;
