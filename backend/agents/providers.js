@@ -1,0 +1,147 @@
+"use strict";
+
+const { createHash } = require("node:crypto");
+const { readJson } = require("../services/boundedJson");
+
+const openaiCompatible = {
+    request: (model, prompt, key) => ({
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        body: { model, messages: [{ role: "user", content: prompt }], max_tokens: 1024 }
+    }),
+    text: result => result?.choices?.[0]?.message?.content
+};
+
+const ollama = {
+    request: (model, prompt, key) => ({
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        body: { model, prompt, stream: false, options: { num_predict: 1024 } }
+    }),
+    text: result => result?.done === true ? result.response : null
+};
+
+const adapters = {
+    openai: openaiCompatible,
+    anthropic: {
+        request: (model, prompt, key) => ({
+            headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+            body: { model, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }
+        }),
+        text: result => result?.content?.filter(part => part.type === "text").map(part => part.text).join("\n")
+    },
+    google: {
+        request: (model, prompt, key) => ({
+            headers: { "x-goog-api-key": key },
+            body: {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { maxOutputTokens: 1024 }
+            }
+        }),
+        text: result => result?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n")
+    },
+    local: openaiCompatible,
+    external: openaiCompatible
+};
+
+function endpointFor(value, name, model) {
+    try {
+        const endpoint = new URL(value);
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+        const permittedProtocol = name === "local"
+            ? loopback && ["http:", "https:"].includes(endpoint.protocol)
+            : endpoint.protocol === "https:";
+        if (!permittedProtocol || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+            throw new Error();
+        }
+        if (name === "google") {
+            endpoint.pathname = endpoint.pathname.replace(/\/$/, "") + "/" +
+                encodeURIComponent(model) + ":generateContent";
+        }
+        return endpoint.href;
+    } catch {
+        throw new Error(`Invalid ${name} provider endpoint`);
+    }
+}
+
+function reportedUsage(name, native, result) {
+    const [input, output] = native ? [result?.prompt_eval_count, result?.eval_count] : name === "anthropic"
+        ? [result?.usage?.input_tokens, result?.usage?.output_tokens] : name === "google"
+            ? [result?.usageMetadata?.promptTokenCount, result?.usageMetadata?.candidatesTokenCount]
+            : [result?.usage?.prompt_tokens, result?.usage?.completion_tokens];
+    return [input, output].every(count => Number.isSafeInteger(count) && count >= 0 && count <= 1_000_000_000)
+        ? { input, output } : null;
+}
+
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000, reserveRequest, recordUsage, onInvalid } = {}) {
+    const providers = {};
+    for (const [name, defaultAdapter] of Object.entries(adapters)) {
+        const prefix = `NEXUS_AI_${name.toUpperCase()}`;
+        const url = env[`${prefix}_URL`];
+        const model = env[`${prefix}_MODEL`];
+        const key = env[`${prefix}_API_KEY`];
+        if ((name === "external" && env.NEXUS_AI_EXTERNAL_AUTHORIZED !== "true") ||
+            !url || !model || (!key && name !== "local")) {
+            continue;
+        }
+        const native = name === "local" && env.NEXUS_AI_LOCAL_PROTOCOL === "ollama";
+        const adapter = native ? ollama : defaultAdapter;
+        let endpoint;
+        try {
+            endpoint = endpointFor(url, name, model);
+            if (native && (new URL(endpoint).pathname !== "/api/generate" || /(?:-cloud|:cloud)$/i.test(model))) {
+                throw new Error("Native Ollama requires a local model and /api/generate");
+            }
+        } catch (error) {
+            if (!onInvalid) throw error;
+            onInvalid(name);
+            continue;
+        }
+        providers[name] = {
+            name,
+            model,
+            authenticated: Boolean(key),
+            destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
+            async generate(prompt) {
+                if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
+                    throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
+                }
+                const day = new Date().toISOString().slice(0, 10);
+                if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
+                const request = adapter.request(model, prompt, key);
+                const signal = AbortSignal.timeout(timeoutMs);
+                let response;
+                try {
+                    response = await fetchImpl(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", ...request.headers },
+                        body: JSON.stringify(request.body),
+                        redirect: "error",
+                        signal
+                    });
+                } catch {
+                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
+                }
+                if (!response.ok) {
+                    await response.body?.cancel().catch(() => {});
+                    throw new Error(`${name} provider returned HTTP ${response.status}`);
+                }
+                let output;
+                try {
+                    const result = await readJson(response);
+                    const usage = reportedUsage(name, native, result);
+                    if (usage) recordUsage?.(name, day, usage);
+                    output = adapter.text(result);
+                } catch {
+                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
+                }
+                if (typeof output !== "string" || !output.trim()) {
+                    throw new Error(`${name} provider returned no text`);
+                }
+                return output;
+            }
+        };
+    }
+
+    return providers;
+}
+
+module.exports = { createProviders };

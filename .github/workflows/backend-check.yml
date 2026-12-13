@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev/nexus-launch-readiness
   pull_request:
     branches:
       - main
@@ -30,25 +31,16 @@ jobs:
         working-directory: backend
         run: npm install --no-audit --no-fund
 
-      - name: Test Database Initialization
+      - name: Run isolated security and database tests
         working-directory: backend
         run: |
-          node -e "
-          const db = require('./database/db');
-
-          const tables = db.prepare(
-            \"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'\"
-          ).all();
-
-          console.log('Database tables:', tables.map(t => t.name));
-
-          if (tables.length < 8) {
-            console.error('Database test failed');
-            db.close();
-            process.exit(1);
-          }
-
-          console.log('NEXUS DATABASE TEST PASSED');
-
-          db.close();
-          "
+          set -o pipefail
+          node --check public/owner/portal.js
+          npm test 2>&1 | tee backend-test-results.txt
+      - name: Upload backend test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/backend-test-results.txt
+          if-no-files-found: ignore

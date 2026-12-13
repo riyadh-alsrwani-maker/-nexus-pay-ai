@@ -1,0 +1,75 @@
+name: Deploy synthetic Google Cloud staging
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: nexus-cloud-staging
+  cancel-in-progress: false
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/dev/nexus-launch-readiness'
+    environment: staging
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: ${{ vars.STAGING_GCP_PROJECT_ID }}
+      REGION: ${{ vars.STAGING_GCP_REGION }}
+      REPOSITORY: ${{ vars.STAGING_ARTIFACT_REPOSITORY }}
+      EMAIL_FROM: ${{ vars.STAGING_OWNER_EMAIL_FROM }}
+      RUNTIME_ACCOUNT: ${{ vars.STAGING_RUNTIME_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test release source
+        working-directory: backend
+        run: npm install --no-audit --no-fund && npm test
+      - name: Verify staging target
+        run: |
+          [[ "$PROJECT" =~ ^nexus-pay-ai-staging(-[a-z0-9]+)?$ ]]
+          [[ "$REGION" =~ ^[a-z]+(-[a-z]+)+[0-9]+$ ]]
+          [[ "$REPOSITORY" =~ ^[a-z0-9][a-z0-9-]+$ ]]
+          [[ "$RUNTIME_ACCOUNT" == *@"$PROJECT".iam.gserviceaccount.com ]]
+          [[ "$EMAIL_FROM" =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]]
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.STAGING_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and deploy IAM-protected staging
+        id: deploy
+        run: |
+          registry="$REGION-docker.pkg.dev"
+          image="$registry/$PROJECT/$REPOSITORY/nexus-pay-ai:$GITHUB_SHA"
+          gcloud auth configure-docker "$registry" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+          gcloud run deploy nexus-pay-ai-staging --project="$PROJECT" --region="$REGION" \
+            --image="$image" --service-account="$RUNTIME_ACCOUNT" --no-allow-unauthenticated \
+            --min-instances=0 --max-instances=1 --concurrency=1 --port=8080 \
+            --set-env-vars="NEXUS_OWNER_EMAIL_FROM=$EMAIL_FROM" \
+            --set-secrets='MFA_ENCRYPTION_KEY=nexus-staging-mfa:1,OWNER_SETUP_TOKEN=nexus-staging-owner-setup:1,NEXUS_OWNER_RESEND_API_KEY=nexus-staging-resend:1' --quiet
+          url=$(gcloud run services describe nexus-pay-ai-staging --project="$PROJECT" --region="$REGION" --format='value(status.url)')
+          [[ "$url" == https://* ]]
+          printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+      - uses: google-github-actions/auth@v2
+        id: identity
+        with:
+          workload_identity_provider: ${{ vars.STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.STAGING_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ steps.deploy.outputs.url }}
+          create_credentials_file: false
+      - name: Check private HTTPS endpoint
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          ID_TOKEN: ${{ steps.identity.outputs.id_token }}
+        run: |
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$URL/owner/")
+          [[ "$status" == 401 || "$status" == 403 ]]
+          curl --fail --silent --show-error --output /dev/null --header "X-Serverless-Authorization: Bearer $ID_TOKEN" "$URL/api/ready"
+          app_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --header "X-Serverless-Authorization: Bearer $ID_TOKEN" "$URL/api/owner/agents")
+          [[ "$app_status" == 401 ]]
+          printf '%s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"

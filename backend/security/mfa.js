@@ -73,8 +73,7 @@ function getEncryptionKey() {
 }
 
 // Encrypt MFA secret
-function encryptSecret(secret) {
-    const key = getEncryptionKey();
+function encryptSecret(secret, key = getEncryptionKey()) {
     const iv = crypto.randomBytes(12);
 
     const cipher = crypto.createCipheriv(
@@ -98,7 +97,7 @@ function encryptSecret(secret) {
 }
 
 // Decrypt MFA secret
-function decryptSecret(data) {
+function decryptSecret(data, key = getEncryptionKey()) {
     const parts = data.split(":");
 
     if (parts.length !== 3) {
@@ -117,7 +116,7 @@ function decryptSecret(data) {
 
     const decipher = crypto.createDecipheriv(
         "aes-256-gcm",
-        getEncryptionKey(),
+        key,
         Buffer.from(ivHex, "hex")
     );
 
@@ -188,7 +187,7 @@ function verifyCode(secret, code) {
 }
 
 // Generate new MFA setup
-function createMfaSetup(email) {
+function createMfaSetup(email, key) {
     if (
         typeof email !== "string" ||
         email.length > 254
@@ -210,7 +209,7 @@ function createMfaSetup(email) {
 
     return {
         secret,
-        encryptedSecret: encryptSecret(secret),
+        encryptedSecret: encryptSecret(secret, key),
         otpauthUrl: uri
     };
 }

@@ -1,41 +1,31 @@
 "use strict";
-
 const Database = require("better-sqlite3");
 const fs = require("fs");
 const path = require("path");
-
-// Database paths
-const databasePath = path.join(__dirname, "nexus.db");
+const migration = require("./001-owner-security");
+const databasePath = path.resolve(process.env.DATABASE_PATH || path.join(__dirname, "nexus.db"));
 const schemaPath = path.join(__dirname, "schema.sql");
-
-// Verify schema file
-if (!fs.existsSync(schemaPath)) {
-    throw new Error("NEXUS DATABASE schema.sql was not found");
+const exists = fs.existsSync(databasePath);
+// Never mutate or initialize an existing unverified database at application startup.
+if (exists) {
+    const probe = new Database(databasePath, { readonly: true, fileMustExist: true });
+    try {
+        if (!migration.isApplied(probe)) throw new Error("Security migration is required; use the documented offline migration process");
+        migration.verify(probe);
+    } finally { probe.close(); }
+} else if (process.env.NODE_ENV === "production" || process.env.NEXUS_INIT_NEW_DATABASE !== "true" || !process.env.DATABASE_PATH) {
+    throw new Error("Database not found: set DATABASE_PATH and NEXUS_INIT_NEW_DATABASE=true for an explicitly approved non-production new database");
 }
-
-// Open database
-const db = new Database(databasePath);
-
-// Configure database security and performance
-db.pragma("foreign_keys = ON");
-db.pragma("journal_mode = WAL");
-db.pragma("busy_timeout = 5000");
-
-// Initialize database schema
+// Exclusive creation avoids accidentally initializing a file created after the check.
+if (!exists) fs.closeSync(fs.openSync(databasePath, "wx", 0o600));
+const db = new Database(databasePath, { fileMustExist: true });
 try {
-    const schema = fs.readFileSync(schemaPath, "utf8");
-
-    db.exec(schema);
-
-    console.log("NEXUS DATABASE initialized successfully");
-
-} catch (error) {
-    db.close();
-
-    console.error("Database initialization failed:", error.message);
-
-    throw error;
-}
-
-// Export database connection
+    db.pragma("foreign_keys = ON");
+    db.pragma("busy_timeout = 5000");
+    if (!exists) {
+        db.exec(fs.readFileSync(schemaPath, "utf8"));
+        migration.up(db);
+    }
+    migration.verify(db);
+} catch (error) { db.close(); throw error; }
 module.exports = db;
