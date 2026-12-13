@@ -69,8 +69,10 @@ app.get("/api/health", (req, res) => {
     });
 });
 
+const queueMaintenance = process.env.NEXUS_LOCAL_QUEUE_MAINTENANCE === "true";
 app.get("/api/ready", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    if (queueMaintenance) return res.status(503).json({ status: "queue_maintenance" });
     try {
         if (process.env.NODE_ENV === "production" && !/^[a-f0-9]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY ?? "")) {
             return res.status(503).json({ status: "unavailable" });
@@ -100,12 +102,12 @@ const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
-const ownerGrowth = createGrowthRouter({ path: process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
+const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
     runtime: ownerAgents.growthRuntime, snapshot: ownerRevenue.publicMarketEvidence });
 app.use("/api/owner/growth", ownerGrowth);
 app.locals.closeGrowth = ownerGrowth.closeGrowth;
 const { createUniversityRouter } = require("./routes/ownerUniversity");
-const university = createUniversityRouter({ path: process.env.NEXUS_UNIVERSITY_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
+const university = createUniversityRouter({ path: !queueMaintenance && process.env.NEXUS_UNIVERSITY_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
     runtime: ownerAgents.universityRuntime });
 app.use("/api/owner/university", university);
 app.locals.closeUniversity = university.closeUniversity;
@@ -145,6 +147,7 @@ try { enterprise = createEnterprise(customerDB, ownerAgents.enterpriseLocalProvi
 catch { console.error("Enterprise storage unavailable"); enterprise = createEnterprise(); }
 app.use("/api/owner/enterprise", require("./security/ownerAuth"), (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
+
     next();
 }, enterprise.owner);
 app.use("/api/customer", createCustomerRouter({ db: customerDB, sendMail: customerMail(), challenge, enterprise: enterprise.customer,

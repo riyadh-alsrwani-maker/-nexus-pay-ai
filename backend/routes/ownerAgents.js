@@ -30,7 +30,7 @@ function canonicalPath(filename) {
 }
 
 let queue;
-if (process.env.NEXUS_AI_QUEUE_PATH) {
+if (process.env.NEXUS_AI_QUEUE_PATH && process.env.NEXUS_LOCAL_QUEUE_MAINTENANCE !== "true") {
     try {
         const queuePath = canonicalPath(process.env.NEXUS_AI_QUEUE_PATH);
         const ledgerPath = canonicalPath(db.name);
