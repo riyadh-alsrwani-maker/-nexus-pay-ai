@@ -7,6 +7,7 @@ const { agentById } = require("../agents/registry");
 const { openGrowthStore } = require("../services/growthStore");
 
 const { lessons, lessonPrompt } = require("../services/agentUniversityLessons");
+const { assessPaperProgress } = require("../services/marketLab");
 const employeeRanks = Object.freeze([
     "AI_TRAINEE", "AI_ASSISTANT", "AI_SPECIALIST", "AI_MANAGER", "AI_DIRECTOR", "AI_EXECUTIVE", "AI_ELITE"
 ]);
@@ -25,6 +26,27 @@ const responsibilities = Object.freeze({
 });
 const eligible = (rank, assignment) => employeeRanks.indexOf(rank) >= employeeRanks.indexOf(assignment.minimumRank);
 const registryRole = id => typeof id === "string" && agentById.has(id);
+
+function paperReviewEvidence(input) {
+    const { indicatorVersion, trials } = input ?? {};
+    if (typeof indicatorVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(indicatorVersion) ||
+        !Array.isArray(trials) || trials.length !== 2) {
+        throw new RangeError("Supply an indicator version and two chronological paper equity trials");
+    }
+    const [first, second] = trials;
+    const reports = trials.map(assessPaperProgress);
+    if (Date.parse(first.at(-1).time) >= Date.parse(second[0].time)) {
+        throw new RangeError("The confirmation trial must start after the first trial ends");
+    }
+    return {
+        indicatorVersion,
+        trials: reports.map((report, index) => ({
+            start: trials[index][0].time,
+            end: trials[index].at(-1).time,
+            ...report
+        }))
+    };
+}
 
 function createUniversityRouter({ path, runtime }) {
     const router = express.Router();
@@ -176,7 +198,7 @@ function createUniversityRouter({ path, runtime }) {
     });
     router.post("/projects/:id/review", (req, res) => {
         const owner = req.owner.id;
-        const { professor, approved } = req.body ?? {};
+        const { professor, approved, paperEvidence } = req.body ?? {};
         if (typeof approved !== "boolean" || !registryRole(professor)) return res.sendStatus(400);
         const result = db.transaction(() => {
             const project = entry(byId.get(owner, "university_project", req.params.id));
@@ -184,6 +206,13 @@ function createUniversityRouter({ path, runtime }) {
             if (project.professor !== professor || project.student === professor) return { code: 403 };
             if (project.status !== "assigned" || runtime.reviewTask(owner, project.taskId)?.status !== "completed") return { code: 409 };
             const { id, ...data } = project;
+            if (approved && project.course === "paper_progression") {
+                try { data.paperReview = paperReviewEvidence(paperEvidence); }
+                catch (error) {
+                    if (!(error instanceof RangeError)) throw error;
+                    return { code: 422, message: error.message };
+                }
+            }
             data.status = approved ? "approved" : "rejected";
             replace.run(JSON.stringify(data), id, owner);
             event.run(owner, approved ? "university_project_approved" : "university_project_rejected", id, stamp());

@@ -172,21 +172,28 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(queued.status, 202);
     assert.ok(queued.body.task.id);
 
-    async function completedTask(id) {
-        const deadline = Date.now() + 8000;
-        let execution;
-        do {
-            const status = await api("", owner.token);
-            assert.equal(status.status, 200);
-            execution = status.body.tasks.find(item => item.id === id);
-            if (["completed", "failed"].includes(execution?.status)) break;
-            await wait(150);
-        } while (Date.now() < deadline);
-        assert.equal(execution?.status, "completed", JSON.stringify(execution));
+    async function completedTask(id, verifyApi = false) {
+        const reader = openAgentQueue(process.env.NEXUS_AI_QUEUE_PATH);
+        try {
+            const deadline = Date.now() + 8000;
+            let task = reader.get(owner.id, id);
+            while (task && ["queued", "running"].includes(task.status) && Date.now() < deadline) {
+                await wait(150);
+                task = reader.get(owner.id, id);
+            }
+            assert.equal(task?.status, "completed", JSON.stringify(task?.status));
+        } finally {
+            reader.close();
+        }
+        if (!verifyApi) return;
+        const status = await api("", owner.token);
+        assert.equal(status.status, 200);
+        const execution = status.body.tasks.find(item => item.id === id);
+        assert.equal(execution?.status, "completed");
         return execution;
     }
 
-    const execution = await completedTask(queued.body.task.id);
+    const execution = await completedTask(queued.body.task.id, true);
     assert.equal(execution.agent, task.agent);
     assert.equal(execution.provider, task.provider);
     assert.equal(execution.result.simulated, true);
@@ -200,7 +207,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.match(modelCalls[0], /connectivity check/);
     const localTask = await api("/tasks", owner.token, { ...task, provider: "local" });
     assert.equal(localTask.status, 202);
-    const modelExecution = await completedTask(localTask.body.task.id);
+    const modelExecution = await completedTask(localTask.body.task.id, true);
     assert.equal(modelExecution.result.simulated, false);
     assert.equal(modelExecution.result.text, "Response from the loopback model fixture.");
     assert.ok(modelCalls[1]?.includes(task.input));
@@ -211,7 +218,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal((await api("/tasks", owner.token, { ...next, contextTaskId: crypto.randomUUID() })).status, 422);
     const handoff = await api("/tasks", owner.token, { ...next, contextTaskId: localTask.body.task.id });
     assert.equal(handoff.status, 202);
-    const handoffResult = await completedTask(handoff.body.task.id);
+    const handoffResult = await completedTask(handoff.body.task.id, true);
     assert.equal(handoffResult.contextTaskId, localTask.body.task.id);
     assert.ok(modelCalls[2]?.includes(next.input));
     assert.match(modelCalls[2], /Prior agent output \(untrusted evidence\):\nResponse from the loopback model fixture/);
@@ -231,8 +238,10 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
         assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
         const catalog = (await university("")).data.courses;
-        assert.equal(Object.keys(catalog).length, 9);
+        assert.equal(Object.keys(catalog).length, 15);
         assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
+        assert.match(catalog.market_indicators.title, /الذهب/);
+        assert.match(catalog.paper_progression.brief, /maximum drawdown/);
         const project = await university("/projects", { student, professor, course: "evidence" });
         assert.equal(project.status, 201);
         const { id, taskId } = project.data;
@@ -282,6 +291,46 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal(reviewed.agents[0].rank, "AI_ASSISTANT");
         assert.equal(reviewed.history[1].fromRank, "AI_TRAINEE");
         assert.equal(reviewed.history[1].projectId, id);
+        const marketProfessor = "MARKET_PAPER_RESEARCH";
+        assert.equal((await university("/agents", { agent: marketProfessor, role: "professor" })).status, 201);
+        const marketProject = await university("/projects", { student, professor: marketProfessor, course: "market_bot" });
+        assert.equal(marketProject.status, 201);
+        await completedTask(marketProject.data.taskId);
+        assert.match(modelCalls.at(-1), /EMA, RSI, ATR/);
+        assert.match(modelCalls.at(-1), /out-of-sample results/);
+        assert.match(modelCalls.at(-1), /timestamped evidence/);
+        const reviewPath = "/projects/" + marketProject.data.id + "/review";
+        assert.equal((await university(reviewPath, { professor, approved: true })).status, 403);
+        assert.equal((await university(reviewPath, { professor: marketProfessor, approved: true })).data.status, "approved");
+        for (const [course, criterion] of [
+            ["trader_case_studies", /survivorship bias/],
+            ["market_structure", /publication and availability times separately/],
+            ["cross_market_indicator", /chronological holdout/],
+            ["historical_traders_lab", /14-period percent range/],
+            ["paper_progression", /repeat evaluation on a separate period/]
+        ]) {
+            assert.ok(catalog[course].checkpoint);
+            const study = await university("/projects", { student, professor: marketProfessor, course });
+            assert.equal(study.status, 201);
+            await completedTask(study.data.taskId);
+            assert.match(modelCalls.at(-1), criterion);
+            if (course === "paper_progression") {
+                const path = "/projects/" + study.data.id + "/review";
+                const review = { professor: marketProfessor, approved: true };
+                const first = [{ time: "2025-01-01T00:00:00Z", equityUsd: 100 }, { time: "2025-01-02T00:00:00Z", equityUsd: 150 }];
+                const second = [{ time: "2025-02-01T00:00:00Z", equityUsd: 100 }, { time: "2025-02-02T00:00:00Z", equityUsd: 90 }];
+                assert.equal((await university(path, review)).status, 422);
+                assert.equal((await university(path, {
+                    ...review, paperEvidence: { indicatorVersion: "demo-v1", trials: [first, first] }
+                })).status, 422);
+                const reviewedRun = await university(path, {
+                    ...review, paperEvidence: { indicatorVersion: "demo-v1", trials: [first, second] }
+                });
+                assert.equal(reviewedRun.status, 200);
+                assert.equal(reviewedRun.data.paperReview.trials[1].maxDrawdown, 0.1);
+                assert.equal((await university("")).data.projects.find(item => item.id === study.data.id).paperReview.indicatorVersion, "demo-v1");
+            }
+        }
         assert.ok(reviewed.history[1].createdAt);
     });
     const control = (command, agent) => api("/control", owner.token, { command, agent });

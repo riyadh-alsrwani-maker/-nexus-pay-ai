@@ -46,8 +46,54 @@ const lessons = Object.freeze({
     market_bot: {
         title: "اختبار بوت الأسواق الورقي",
         objective: "دراسة مؤشرات الأسواق والعملات الرقمية والتحقق من فرضيات محاكاة البوت.",
-        brief: "Design a historical replay study on fictional market data. Cover lot and contract sizing, data leakage, fees, slippage, and validation against a simple baseline. Use no real orders or investment recommendations.",
+        brief: "Design a historical replay study on fictional market data. Show the formulas and a worked example for EMA, RSI, ATR, and lot and contract sizing. Compare chronological, out-of-sample results to a no-change baseline and explain data leakage, fees, slippage, and drawdown. Treat news as timestamped evidence, check source provenance and independent corroboration, and separate reported events from assumptions about price impact. Use no real orders or investment recommendations.",
         checkpoint: "خطة تجربة خارج العينة مع فرضيات الرسوم والانزلاق وحالات التوقف."
+    },
+    market_indicators: {
+        title: "مختبر مؤشرات العملات الرقمية والذهب",
+        objective: "تصميم مؤشر قابل لإعادة الاختبار ومقارنته بمؤشر مرجعي عبر أكثر من سوق.",
+        brief: "Propose one candidate indicator for crypto or gold with an exact formula, timestamped data provenance, input requirements, and a worked calculation. Separate development and out-of-sample periods, prevent look-ahead, compare with a named baseline across market regimes, and report fees, slippage, parameter sensitivity and failure cases. Draft an owner-review handoff to marketing describing only verified capabilities, measurement limits and any data redistribution restrictions. Do not publish, spend, or promise returns.",
+        checkpoint: "مواصفة المؤشر وحالة اختبار حسابية ونتائج مستقلة ومسودة عرض قابلة للمراجعة."
+    },
+    trader_case_studies: {
+        title: "دراسة قرارات المتداولين المحترفين",
+        references: [{ title: "Market Wizards · Jack D. Schwager", url: "https://www.wiley.com/en-us/shop/general-finance-investments/market-wizards-interviews-with-top-traders-updated-p-9781118273050" }],
+        objective: "استخلاص فرضيات قابلة للاختبار من المقابلات ودراسة حدود الاستدلال من قصص النجاح.",
+        brief: "Use the publisher's Market Wizards index to identify interviews with Ed Seykota, Larry Hite, Paul Tudor Jones and Bruce Kovner. Base any claim about an interview on an excerpt supplied to you and cite its page. Without an excerpt, label the claim unverified. Compare two decision frameworks by entry conditions, invalidation, sizing, and response to losses. Formulate one paper-test hypothesis and explain selection and survivorship bias.",
+        checkpoint: "مصفوفة قرارات موثقة، مع فرضية قابلة للدحض وسيناريو يبيّن متى تفشل."
+    },
+    market_structure: {
+        title: "بنية الأسواق والأخبار",
+        references: [{ title: "Gold Futures Contract Specs · CME Group", url: "https://www.cmegroup.com/markets/metals/precious/gold/specs.html" }],
+        objective: "فهم اختلاف البيانات والتنفيذ بين العملات الرقمية والذهب والأسهم والعملات.",
+        brief: "Compare spot crypto, gold futures, equities, and FX. Use authoritative contract, venue and release-calendar references supplied to you. Record the quote currency, session and timezone, tick and contract sizes where applicable, liquidity, fees, funding or roll, and corporate actions where relevant. For news, record publication and availability times separately and use only information available at the evaluation time. Do not infer causation from timing alone.",
+        checkpoint: "بطاقة مواصفات لكل سوق، وسيناريو يختبر فصل وقت الخبر عن وقت معرفة الباحث به."
+    },
+    cross_market_indicator: {
+        title: "مشروع تخرج: ابتكار مؤشر عبر الأسواق",
+        references: [{ title: "Systematic Trading · Robert Carver", url: "https://www.harriman-house.com/authors/robert-carver/systematic-trading/9780857195005" }, { title: "Time Series Momentum · Moskowitz, Ooi and Pedersen", url: "https://www.aqr.com/insights/research/journal-article/time-series-momentum" }],
+        objective: "تطوير نموذج أولي قابل لإعادة التشغيل والدراسة على أدوات وأسواق مختلفة بإشراف أستاذ مكلّف.",
+        brief: "Turn a principle from a cited case study or research paper into an original indicator. Pre-register the exact formula, parameters, inclusion criteria, decision horizon, no-action condition, and acceptance thresholds. Use a chronological holdout, avoid fitting on it, report coverage and failures, compare identical time windows to simple baselines, and report fees, slippage and drawdown for any paper strategy. Compare spot crypto, gold futures and at least one equity or FX series if suitable data are supplied. Include a minimal worked test case. Submit source citations, data-license questions and a draft product description for independent review.",
+        checkpoint: "معادلة وكود ونوافذ اختبار قابلة للتكرار وتقرير قبول أو رفض يراجعه الأستاذ قبل أي اعتماد تسويقي."
+    },
+    historical_traders_lab: {
+        title: "مختبر روّاد التداول: سوروس، دروكنميلر، سيمونز، جونز، دينيس، ويليامز وليبشوتز",
+        references: [
+            { title: "The Soros Lectures · George Soros", url: "https://www.georgesoros.com/wp-content/uploads/2017/10/the_soros_lectures-human_uncertainty_principle-2017_10_05.pdf" },
+            { title: "Market Wizards · Jack D. Schwager", url: "https://www.wiley.com/en-us/shop/general-finance-investments/market-wizards-interviews-with-top-traders-updated-p-9781118273050" },
+            { title: "The New Market Wizards · Jack D. Schwager", url: "https://www.wiley-vch.de/en/areas-interest/finance-economics-law/the-new-market-wizards-978-1-59280-337-8" },
+            { title: "Jim Simons Reflects on His Career · Simons Foundation", url: "https://www.simonsfoundation.org/2024/05/14/jim-simons-reflects-on-his-career-in-mathematics/" },
+            { title: "Williams %R · Fidelity", url: "https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/williams-r" }
+        ],
+        objective: "تحويل الأساليب المنشورة إلى فرضيات قابلة للقياس، مع فصل المعادلات الموثقة عن اجتهاد الطالب.",
+        brief: "Design a paper-only experiment based on one of seven case studies. For Soros and Druckenmiller, distinguish documented macro events, information available before the event, and your own hypotheses. For Simons, study reproducible quantitative research without claiming knowledge of proprietary equations. For Tudor Jones and Lipschutz, use sourced interviews to derive testable risk and decision-journal questions. For Dennis, compare a clearly attributed public breakout rule against a baseline. For Williams, compute the documented 14-period percent range and test flat-range handling. Submit the source, one worked example, a proposed original variation, a locked chronological test plan, and an independent acceptance criterion. Do not place orders or promise returns.",
+        checkpoint: "دراسة موثقة ومعادلة قابلة للاختبار ومقارنة ورقية يراجعها الأستاذ قبل إدراج المؤشر في البوت."
+    },
+    paper_progression: {
+        title: "مختبر مراحل رأس المال الورقي",
+        objective: "قياس بلوغ الأهداف المتتابعة بالدولار والوقت والتراجع، ومراجعة جودة المؤشرات قبل أي تطوير.",
+        brief: "Use a hypothetical paper account starting at USD 100 with checkpoints at 1000, 5000, 10000, 20000, 50000, 100000, 150000, 300000, 600000, and 1000000. Submit timestamped equity after simulated fees and slippage, excluding deposits and withdrawals. Report elapsed time, maximum drawdown, failed runs, and checkpoint crossings that share the same observation. Compare indicator computation to a reference and evaluate predictive performance against a baseline on untouched data. Propose a versioned model or indicator change for professor review and repeat evaluation on a separate period before adopting it. Do not adjust risk to chase a target or place trades.",
+        checkpoint: "مسار رصيد زمني وتقرير مخاطر ودقة، مع مراجعة الأستاذ قبل اعتماد أي تعديل."
     },
     reporting: {
         title: "التقارير القابلة للمراجعة",

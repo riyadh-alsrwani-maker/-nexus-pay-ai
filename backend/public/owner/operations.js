@@ -24,6 +24,15 @@ const operations = (() => {
             function showLesson() {
                 const lesson = result.courses[courses.value];
                 preview.textContent = lesson ? lesson.objective + " " + lesson.checkpoint : "";
+                for (const reference of lesson?.references ?? []) {
+                    if (!reference.url.startsWith("https://")) continue;
+                    const link = document.createElement("a");
+                    link.href = reference.url;
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    link.textContent = reference.title;
+                    preview.append(document.createElement("br"), link);
+                }
             }
             courses.onchange = showLesson;
             showLesson();
@@ -61,11 +70,43 @@ const operations = (() => {
                     proposal.textContent = project.execution.text;
                     item.append(proposal);
                 }
+                if (project.paperReview) {
+                    const detail = document.createElement("p");
+                    const usd = new Intl.NumberFormat("ar", { style: "currency", currency: "USD" });
+                    const percent = new Intl.NumberFormat("ar", { style: "percent", maximumFractionDigits: 2 });
+                    detail.textContent = project.paperReview.indicatorVersion + " · " + project.paperReview.trials.map(
+                        trial => trial.start.slice(0, 10) + "–" + trial.end.slice(0, 10) +
+                            " · الختامي " + usd.format(trial.endingEquityUsd) + " · التراجع " + percent.format(trial.maxDrawdown)
+                    ).join(" | ");
+                    item.append(detail);
+                }
                 if (project.status === "assigned" && project.execution?.status === "completed") {
+                    let evidenceInput;
+                    if (project.course === "paper_progression") {
+                        const label = document.createElement("label");
+                        label.textContent = "أدلة التجربتين الورقيتين في فترتين منفصلتين (JSON)";
+                        evidenceInput = document.createElement("textarea");
+                        evidenceInput.rows = 5;
+                        evidenceInput.dir = "ltr";
+                        evidenceInput.placeholder = '{"indicatorVersion":"demo-v1","trials":[[{"time":"2025-01-01T00:00:00Z","equityUsd":100},...],[...]]}';
+                        label.append(evidenceInput);
+                        item.append(label);
+                    }
                     for (const [label, approved] of [["اعتماد", true], ["رفض", false]]) {
                         const button = document.createElement("button");
                         button.textContent = label;
-                        button.onclick = () => university("projects/" + project.id + "/review", { professor: project.professor, approved });
+                        button.onclick = () => {
+                            let paperEvidence;
+                            if (approved && evidenceInput) {
+                                try { paperEvidence = JSON.parse(evidenceInput.value); }
+                                catch {
+                                    status.textContent = "أدخل أدلة التجربتين بصيغة JSON صحيحة.";
+                                    evidenceInput.focus();
+                                    return;
+                                }
+                            }
+                            university("projects/" + project.id + "/review", { professor: project.professor, approved, paperEvidence });
+                        };
                         item.append(" ", button);
                     }
                 }
