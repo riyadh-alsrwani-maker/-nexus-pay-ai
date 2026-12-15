@@ -1,6 +1,6 @@
 "use strict";
 
-const { existsSync, lstatSync, mkdtempSync, readFileSync, renameSync, writeFileSync } = require("node:fs");
+const { chownSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { basename, isAbsolute, join } = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -8,7 +8,25 @@ const { spawnSync } = require("node:child_process");
 if (process.env.NEXUS_CLOUD_STAGING !== "true" || !/^[a-f0-9]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY ?? "")) {
     throw new Error("Staging marker and independent staging MFA key are required");
 }
-const volume = process.env.NEXUS_STAGING_VOLUME;
+let volume = process.env.NEXUS_STAGING_VOLUME;
+if (process.getuid?.() === 0 && process.env.RAILWAY_VOLUME_MOUNT_PATH) {
+    const mount = "/railway-data";
+    if (volume !== mount || process.env.RAILWAY_VOLUME_MOUNT_PATH !== mount || !lstatSync(mount).isDirectory()) {
+        throw new Error("Unexpected Railway staging volume configuration");
+    }
+    volume = join(mount, "nexus");
+    if (!existsSync(volume)) {
+        mkdirSync(volume, { mode: 0o700 });
+        chownSync(volume, 1000, 1000);
+    }
+    const storage = lstatSync(volume);
+    if (!storage.isDirectory() || storage.uid !== 1000 || storage.gid !== 1000 || (storage.mode & 0o077)) {
+        throw new Error("Railway staging volume has unexpected permissions");
+    }
+    process.setgroups([]);
+    process.setgid(1000);
+    process.setuid(1000);
+}
 if (volume && (!isAbsolute(volume) || !lstatSync(volume).isDirectory())) {
     throw new Error("NEXUS_STAGING_VOLUME must point to an existing mounted directory");
 }

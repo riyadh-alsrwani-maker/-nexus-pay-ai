@@ -15,6 +15,8 @@ The workflow checks the Cloud Run IAM boundary, HTTPS readiness, and the indepen
 
 For a single staging replica on a host with a persistent volume, set `NEXUS_STAGING_VOLUME` to the absolute mount path. The mount must be writable by the Docker service user. The boot process creates fresh isolated synthetic stores in a temporary subdirectory of that mount, applies the initial migrations, then publishes the directory atomically as `nexus-synthetic-v1`. On subsequent boots it opens the same marked stores and refuses to initialize an incomplete or unrecognized directory.
 
+For Railway, attach the synthetic volume at /railway-data and set NEXUS_STAGING_VOLUME=/railway-data and RAILWAY_RUN_UID=0. The wrapper creates an owner-only directory for the container node user (UID/GID 1000) and drops privileges before opening databases or starting the server.
+
 Leave this setting unset for the ephemeral Cloud Run workflow. Keep the service private, use a separate staging encryption key, and use synthetic accounts on the volume. The pre-migration files on the same disk are not off-volume disaster recovery backups. Validate a separate encrypted backup and restoration before considering production or changes to existing stores.
 ## Latest rehearsal
 
