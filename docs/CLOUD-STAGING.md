@@ -10,6 +10,12 @@ Configure the environment variables referenced by the workflow on a dedicated Go
 
 The workflow checks the Cloud Run IAM boundary, HTTPS readiness, and the independent application owner authorization boundary. Service-level tests use X-Serverless-Authorization, leaving Authorization available for an application session. The default staging boot does not connect AI providers. For browser acceptance, use an approved authenticated connection to the private Cloud Run service.
 
+
+## Optional persistent synthetic rehearsal
+
+For a single staging replica on a host with a persistent volume, set `NEXUS_STAGING_VOLUME` to the absolute mount path. The mount must be writable by the Docker service user. The boot process creates fresh isolated synthetic stores in a temporary subdirectory of that mount, applies the initial migrations, then publishes the directory atomically as `nexus-synthetic-v1`. On subsequent boots it opens the same marked stores and refuses to initialize an incomplete or unrecognized directory.
+
+Leave this setting unset for the ephemeral Cloud Run workflow. Keep the service private, use a separate staging encryption key, and use synthetic accounts on the volume. The pre-migration files on the same disk are not off-volume disaster recovery backups. Validate a separate encrypted backup and restoration before considering production or changes to existing stores.
 ## Latest rehearsal
 
 On source commit 218f8f3 the isolated local browser reached the current owner dashboard, performed an authorized synthetic bank review and exercised the Market Lab. A separate model-backed activation run completed all 31 registered roles and one university lesson through graduation. The rehearsal used synthetic email, market and citation fixtures. All three temporary SQLite stores passed integrity and foreign-key checks, and the ledger remained empty.
