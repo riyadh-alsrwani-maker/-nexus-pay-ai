@@ -216,6 +216,18 @@
 <section id="revenue-panel" hidden>
 <h2>فرص وتمويل مقترح</h2>
 <div id="opportunities" class="summary-grid"></div>
+<form id="opportunity-hunter">
+<h3>محرك اكتشاف الفرص العالمية</h3>
+<label>نوع البحث <select name="mode">
+<option value="discover">اكتشاف أفكار</option>
+<option value="evaluate">تقييم فرصة وجدواها</option>
+<option value="plan">خطة للتحقق من الطلب</option>
+<option value="learn">خطة لقياس النتائج</option>
+</select></label>
+<label>الفرصة <select name="id"><option value="">دون فرصة محددة</option></select></label>
+<button>إرسال مهمة بحث</button>
+<p id="opportunity-hunter-status" role="status"></p>
+</form>
 <form id="opportunity-stage" hidden>
 <label>الفرصة <select name="id" required></select></label>
 <label>مرحلة التحقق <select name="stage">

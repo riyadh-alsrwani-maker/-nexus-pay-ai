@@ -53,6 +53,9 @@ function clearSession() {
     element("mission-updated").removeAttribute("datetime");
     element("opportunities").textContent = "";
     element("revenue-panel").hidden = true;
+    element("opportunity-hunter-status").replaceChildren();
+    element("opportunity-hunter").reset();
+    element("opportunity-hunter").elements.namedItem("id").replaceChildren(new Option("دون فرصة محددة", ""));
     element("opportunity-stage").reset();
     element("opportunity-stage").elements.namedItem("id").replaceChildren();
     clearMfaSetup();
@@ -346,10 +349,23 @@ async function showRevenue() {
     element("opportunities").replaceChildren(...opportunities);
     const options = [...entries].map(([id, opportunity]) => new Option(opportunity.market + " — " + opportunity.offer, id));
     form.elements.namedItem("id").replaceChildren(...options);
+    const hunter = element("opportunity-hunter").elements.namedItem("id");
+    const selected = hunter.value;
+    hunter.replaceChildren(new Option("دون فرصة محددة", ""), ...options.map(option => option.cloneNode(true)));
+    if (options.some(option => option.value === selected)) hunter.value = selected;
     form.hidden = report.tracking !== "available" || options.length === 0;
 }
 
 action("revenue", "click", showRevenue);
+action("opportunity-hunter", "submit", async form => {
+    const currentToken = token;
+    const { mode, id } = Object.fromEntries(new FormData(form));
+    if (mode !== "discover" && !id) throw new Error("اختر فرصة لهذا النوع من البحث.");
+    const { task } = await request("revenue/hunter", { body: { mode, ...(id && { id }) } });
+    if (currentToken === token) {
+        element("opportunity-hunter-status").textContent = "أُضيفت مهمة البحث إلى سجل مهام الوكلاء. رقم المهمة " + task.id;
+    }
+}, "opportunity-hunter-status", "جارٍ التحقق من النموذج وإرسال المهمة…");
 action("opportunity-stage", "submit", async form => {
     const { id, stage } = Object.fromEntries(new FormData(form));
     await request("revenue/opportunities/" + encodeURIComponent(id) + "/stage", { body: { stage } });

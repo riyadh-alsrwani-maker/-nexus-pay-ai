@@ -161,6 +161,22 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
+router.runOpportunityHunter = async (ownerId, input) => {
+    if (!providers.local?.authenticated) {
+        return { status: 503, message: "النموذج المحلي الموثّق غير متاح." };
+    }
+    const health = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
+    const age = Date.now() - Date.parse(health?.checkedAt);
+    if (health?.status !== "connected" || !(age >= 0 && age < 300_000)) {
+        const probe = await orchestrator.probe("local");
+        if (probe.provider?.status !== "connected") {
+            return { status: 503, message: "تعذّر التحقق من اتصال النموذج المحلي." };
+        }
+    }
+    return brain.dispatch(ownerId, { agent: "VENTURE_INNOVATION", provider: "local", input },
+        { uniqueActiveAgent: true });
+};
+
 router.closeAgentQueue = () => {
     paperResearch.closePaperResearch();
     brain.close();

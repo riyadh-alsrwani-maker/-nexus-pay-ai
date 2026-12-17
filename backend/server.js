@@ -101,6 +101,7 @@ app.locals.closeRevenue = ownerRevenue.closeRevenue;
 const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
+app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
     runtime: ownerAgents.growthRuntime, snapshot: ownerRevenue.publicMarketEvidence });

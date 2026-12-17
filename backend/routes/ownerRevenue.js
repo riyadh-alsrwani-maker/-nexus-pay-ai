@@ -8,6 +8,7 @@ const { startDiscovery } = require("../revenue");
 const { startMarketSignals } = require("../services/marketSignals");
 const { describeOpportunity, openOpportunityTracking } = require("../services/opportunityTracking");
 
+const { buildHunterMission } = require("../services/globalOpportunityHunter");
 const router = express.Router();
 const getReport = startDiscovery(process.env.NEXUS_REVENUE_INPUT_DIR);
 let market;
@@ -58,6 +59,23 @@ router.get("/", (req, res) => {
         })) ?? [],
         ledger: { basis: "posted_owner_journal", attributedToOpportunities: false, verifiedRevenue }
     });
+});
+
+router.post("/hunter", async (req, res, next) => {
+    const { mode, id } = req.body ?? {};
+    if (id !== undefined && (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id))) {
+        return res.status(400).json({ message: "Invalid opportunity ID" });
+    }
+    const ownerId = req.owner.id;
+    const opportunity = id && (discovery().opportunities.find(entry => entry.id === id) ??
+        tracking?.list(ownerId).find(entry => entry.id === id)?.opportunity);
+    if (id && !opportunity) return res.status(404).json({ message: "Opportunity not found" });
+    const input = buildHunterMission(mode, opportunity, router.publicMarketEvidence());
+    if (!input) return res.status(400).json({ message: "Invalid research mode or missing opportunity" });
+    try {
+        const result = await req.app.locals.runOpportunityHunter(ownerId, input);
+        return res.status(result.status).json(result);
+    } catch (error) { return next(error); }
 });
 
 router.post("/opportunities/:id/stage", (req, res) => {
