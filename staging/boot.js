@@ -102,6 +102,14 @@ try {
 Object.assign(process.env, settings);
 process.env.NEXUS_GROWTH_ENABLED = "true";
 process.env.NEXUS_UNIVERSITY_ENABLED = "true";
+if (process.env.NEXUS_STAGING_LOCAL_MODEL === "true") {
+    process.env.NEXUS_AI_LOCAL_URL = "http://127.0.0.1:8091/v1/chat/completions";
+    process.env.NEXUS_AI_LOCAL_MODEL = "nexus-smollm2";
+    process.env.NEXUS_AI_LOCAL_API_KEY = require("node:crypto").randomBytes(32).toString("hex");
+    process.env.NEXUS_AI_LOCAL_PROTOCOL = "openai";
+    require("../backend/supervise-local");
+    return;
+}
 const app = require("../backend/server");
 const db = require("../backend/database/db");
 const server = app.listen(settings.PORT, settings.HOST, () => console.log("Synthetic staging portal listening"));

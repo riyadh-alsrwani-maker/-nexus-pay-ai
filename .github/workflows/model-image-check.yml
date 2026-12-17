@@ -1,0 +1,45 @@
+name: Verify Linux model image
+on:
+  push:
+    branches: [dev/nexus-model-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated staging image with SmolLM2
+        run: docker build --build-arg NEXUS_STAGING_LOCAL_MODEL=true --tag nexus-model-smoke .
+      - name: Check portal, model readiness and authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          container=$(docker run -d -e NEXUS_STAGING_LOCAL_MODEL=true \
+            -e MFA_ENCRYPTION_KEY="$(openssl rand -hex 32)" nexus-model-smoke)
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          docker exec "$container" node -e '
+            const assert = require("node:assert/strict");
+            const wait = require("node:timers/promises").setTimeout;
+            async function main() {
+              for (let attempt = 0; attempt < 90; attempt++) {
+                try {
+                  const portal = await fetch("http://127.0.0.1:8080/api/ready", { signal: AbortSignal.timeout(1000) });
+                  const health = await fetch("http://127.0.0.1:8091/health", { signal: AbortSignal.timeout(1000) });
+                  if (portal.ok && health.ok) {
+                    const model = await fetch("http://127.0.0.1:8091/v1/models", { signal: AbortSignal.timeout(1000) });
+                    assert.equal(model.status, 401);
+                    console.log("Portal ready, local model loaded, unauthenticated access denied.");
+                    return;
+                  }
+                } catch (error) {
+                  if (error.code === "ERR_ASSERTION") throw error;
+                }
+                await wait(1000);
+              }
+              throw new Error("Portal or model failed to become ready");
+            }
+            main().catch(error => { console.error(error.message); process.exitCode = 1; });
+          '
