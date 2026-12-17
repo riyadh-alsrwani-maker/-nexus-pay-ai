@@ -108,34 +108,33 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
 .paper-rooms a:nth-child(4)::before { color:#f0cf92 }
 .paper-rooms a:hover,.paper-rooms a:focus-visible { background:#304469 }
 
-@media (min-width:55rem) and (prefers-reduced-motion:no-preference) {
-    .agent-network-tower .quant-agents {
-        perspective:850px;
-        gap:.8rem .65rem;
-        padding:1.1rem;
-        background:repeating-linear-gradient(25deg,transparent 0 27px,#7777b82b 28px 29px),
-            repeating-linear-gradient(155deg,transparent 0 27px,#7f6cab38 28px 29px), radial-gradient(ellipse,#2f2352,#100f22 74%);
-    }
-    .agent-network-tower .quant-agents button {
-        position:relative;
-        transform-style:preserve-3d;
-        box-shadow:0 4px 0 #161728, 4px 8px 0 #1d2038;
-        transition:transform .18s ease, box-shadow .18s ease;
-    }
-    .agent-network-tower .quant-agents button:hover,
-    .agent-network-tower .quant-agents button:focus-visible {
-        transform:translateY(-4px);
-        box-shadow:0 8px 0 #21263e, 4px 12px 0 #161e38;
-    }
-    .agent-network-tower .quant-agents button[data-agent="CENTRAL_ORCHESTRATOR"] {
-        grid-column:1 / -1;
-        grid-row:1;
-        min-height:4.65rem;
-        background:linear-gradient(135deg,#403253,#1d223d);
-        box-shadow:0 5px 0 #725a38;
-    }
-    .agent-network-tower .quant-agents button[data-agent="CENTRAL_ORCHESTRATOR"]::before {
-        background:#ffe0a6;
-        box-shadow:0 0 1rem #ffdc7d;
-    }
+.agent-network-tower .quant-agents {
+    gap: .9rem .75rem;
+    padding: .9rem;
+    background:
+        repeating-linear-gradient(30deg, transparent 0 26px, #7889c52e 26px 27px),
+        repeating-linear-gradient(150deg, transparent 0 26px, #7889c52e 26px 27px),
+        radial-gradient(ellipse at 50% 0%, #263754, #101426 72%);
+}
+
+.agent-network-tower .quant-agents button {
+    position: relative;
+    border-radius: .5rem .5rem .35rem .35rem;
+    box-shadow: 0 4px 0 #171c32, 4px 7px 0 #232b47;
+}
+
+[dir="rtl"] .agent-network-tower .quant-agents button {
+    box-shadow: 0 4px 0 #171c32, -4px 7px 0 #232b47;
+}
+
+.agent-network-tower .quant-agents button[data-agent="CENTRAL_ORCHESTRATOR"] {
+    grid-column: 1 / -1;
+    min-height: 4.65rem;
+    background: linear-gradient(135deg, #403253, #1d223d);
+    box-shadow: 0 5px 0 #725a38;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .agent-network-tower .quant-agents button { transition: transform .18s ease; }
+    .agent-network-tower .quant-agents button:hover { transform: translateY(-4px); }
 }

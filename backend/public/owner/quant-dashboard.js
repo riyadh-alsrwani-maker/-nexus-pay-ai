@@ -246,7 +246,9 @@ const quantDashboard = (() => {
             }
             if (upstream) detail.append(node("p", `${t("سياق موثّق من", "Recorded handoff from")} ${upstream.agent}`));
         };
-        for (const agent of registry) {
+        const coordinator = registry.find(agent => agent.id === "CENTRAL_ORCHESTRATOR");
+        const orderedAgents = coordinator ? [coordinator, ...registry.filter(agent => agent !== coordinator)] : registry;
+        for (const agent of orderedAgents) {
             const latest = tasks.find(task => task.agent === agent.id);
             const button = node("button", agent.id);
             button.type = "button";
