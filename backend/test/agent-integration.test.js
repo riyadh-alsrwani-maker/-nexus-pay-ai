@@ -22,6 +22,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     }
     const modelKey = crypto.randomBytes(24).toString("hex");
     const modelCalls = [];
+    const modelTokenLimits = [];
     const localModel = http.createServer(async (req, res) => {
         if (req.method !== "POST" || req.url !== "/v1/chat/completions" || req.headers.authorization !== "Bearer " + modelKey) {
             res.writeHead(401).end();
@@ -30,9 +31,10 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         const pieces = [];
         for await (const piece of req) pieces.push(piece);
         try {
-            const { model, messages } = JSON.parse(Buffer.concat(pieces).toString("utf8"));
+            const { model, messages, max_tokens } = JSON.parse(Buffer.concat(pieces).toString("utf8"));
             if (model !== "test-local-model" || typeof messages?.[0]?.content !== "string") throw new Error("Invalid mock request");
             modelCalls.push(messages[0].content);
+            modelTokenLimits.push(max_tokens);
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
                 choices: [{ message: { content: "Response from the loopback model fixture." } }]
             }));
@@ -205,6 +207,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(localProbe.body.provider.status, "connected");
     assert.equal(JSON.stringify(localProbe.body).includes(modelKey), false);
     assert.match(modelCalls[0], /connectivity check/);
+    assert.equal(modelTokenLimits[0], 12);
     const localTask = await api("/tasks", owner.token, { ...task, provider: "local" });
     assert.equal(localTask.status, 202);
     const modelExecution = await completedTask(localTask.body.task.id, true);

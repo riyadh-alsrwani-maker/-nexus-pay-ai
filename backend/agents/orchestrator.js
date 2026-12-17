@@ -50,14 +50,18 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             requestsSinceStartup: usage.get(name) ?? 0 };
     }
 
-    async function generate(name, prompt) {
+    async function generate(name, prompt, options) {
         usage.set(name, (usage.get(name) ?? 0) + 1);
         try {
-            const text = await providers[name].generate(prompt);
+            const text = await providers[name].generate(prompt, options);
             if (typeof text !== "string" || !text.trim()) throw new Error("Empty model response");
             health.set(name, { status: providers[name].authenticated ? "connected" : "reachable_unauthenticated", checkedAt: new Date().toISOString() });
             return text.slice(0, 16000);
-        } catch {
+        } catch (error) {
+            if (name === "local" && options?.probe) {
+                const diagnostic = /^local provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))$/.exec(error?.message);
+                console.warn(diagnostic?.[0] ?? "Local model probe failed");
+            }
             health.set(name, { status: "failed", checkedAt: new Date().toISOString() });
             throw new Error("Provider request failed");
         }
@@ -163,7 +167,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (probes.has(name)) return { status: 409, message: "A probe is already running" };
             probes.add(name);
             try {
-                await generate(name, "Reply with OK. This is a connectivity check.");
+                await generate(name, "Reply with OK. This is a connectivity check.", { probe: true });
                 return { status: 200, provider: providerStatus(name) };
             } catch {
                 return { status: 502, provider: providerStatus(name) };

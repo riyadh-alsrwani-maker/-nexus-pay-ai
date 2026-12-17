@@ -4,17 +4,17 @@ const { createHash } = require("node:crypto");
 const { readJson } = require("../services/boundedJson");
 
 const openaiCompatible = {
-    request: (model, prompt, key) => ({
+    request: (model, prompt, key, maxTokens = 1024) => ({
         headers: key ? { Authorization: `Bearer ${key}` } : {},
-        body: { model, messages: [{ role: "user", content: prompt }], max_tokens: 1024 }
+        body: { model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens }
     }),
     text: result => result?.choices?.[0]?.message?.content
 };
 
 const ollama = {
-    request: (model, prompt, key) => ({
+    request: (model, prompt, key, maxTokens = 1024) => ({
         headers: key ? { Authorization: `Bearer ${key}` } : {},
-        body: { model, prompt, stream: false, options: { num_predict: 1024 } }
+        body: { model, prompt, stream: false, options: { num_predict: maxTokens } }
     }),
     text: result => result?.done === true ? result.response : null
 };
@@ -22,18 +22,18 @@ const ollama = {
 const adapters = {
     openai: openaiCompatible,
     anthropic: {
-        request: (model, prompt, key) => ({
+        request: (model, prompt, key, maxTokens = 1024) => ({
             headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
-            body: { model, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }
+            body: { model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }
         }),
         text: result => result?.content?.filter(part => part.type === "text").map(part => part.text).join("\n")
     },
     google: {
-        request: (model, prompt, key) => ({
+        request: (model, prompt, key, maxTokens = 1024) => ({
             headers: { "x-goog-api-key": key },
             body: {
                 contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { maxOutputTokens: 1024 }
+                generationConfig: { maxOutputTokens: maxTokens }
             }
         }),
         text: result => result?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("\n")
@@ -100,13 +100,13 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             model,
             authenticated: Boolean(key),
             destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
-            async generate(prompt) {
+            async generate(prompt, { probe = false } = {}) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
-                const request = adapter.request(model, prompt, key);
+                const request = adapter.request(model, prompt, key, probe ? 12 : undefined);
                 const signal = AbortSignal.timeout(timeoutMs);
                 let response;
                 try {
