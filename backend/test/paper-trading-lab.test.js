@@ -51,3 +51,28 @@ test("rejects broker URLs, unexpected fields, fractional increments and invalid 
         { ...fixture, limits: null }
     ]) assert.throws(() => reviewPaperOrder(input), RangeError);
 });
+
+test("accepts only the broker reference, lots and contract size", () => {
+    const result = reviewPaperOrder({
+        brokerReference: "003142",
+        instrument: { contractSize: "100" },
+        order: { lots: "0.25" }
+    });
+    assert.equal(result.brokerReference, "003142");
+    assert.equal(result.execution, "none");
+    assert.equal(result.eligible, null);
+    assert.deepEqual(result.metrics, { units: "25", notional: null, riskAtStop: null, estimatedPnlBeforeCosts: null });
+});
+
+test("calculates available metrics and checks supplied limits without inventing inputs", () => {
+    const result = reviewPaperOrder({
+        ...fixture,
+        instrument: { contractSize: "100" },
+        order: { lots: "0.25", entryPrice: "10" },
+        limits: { maxNotional: "200" }
+    });
+    assert.equal(result.metrics.notional, "250");
+    assert.equal(result.metrics.riskAtStop, null);
+    assert.equal(result.eligible, false);
+    assert.deepEqual(result.blockReasons, ["notional_limit"]);
+});

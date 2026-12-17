@@ -253,20 +253,25 @@
 <h3 id="paper-order-title">محاكاة الأمر</h3>
 <form id="paper-order-form">
 <div class="paper-fields">
-<label>مرجع الوسيط (اختباري) <input name="brokerReference" maxlength="40" required dir="ltr"></label>
-<label>رمز السوق <input name="symbol" maxlength="16" required dir="ltr"></label>
-<label>اللوت <input name="lots" inputmode="decimal" maxlength="17" required dir="ltr"></label>
+<label>رقم الوسيط (تجريبي) <input name="brokerReference" maxlength="40" required dir="ltr"></label>
+<label>حجم اللوت <input name="lots" inputmode="decimal" maxlength="17" required dir="ltr"></label>
 <label>حجم العقد <input name="contractSize" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>خطوة اللوت <input name="lotIncrement" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>خطوة السعر <input name="priceIncrement" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
-<label>سعر الدخول <input name="entryPrice" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>سعر الوقف <input name="stopPrice" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>سعر الخروج (اختياري) <input name="exitPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>رأس المال الافتراضي <input name="startingCapital" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>أقصى قيمة اسمية <input name="maxNotional" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>أقصى نسبة مخاطرة (%) <input name="riskPercent" type="number" min=".0001" max="2" step="any" required dir="ltr"></label>
 </div>
+<details class="paper-order-options">
+<summary>تفاصيل المحاكاة الاختيارية</summary>
+<div class="paper-fields">
+<label>رمز السوق <input name="symbol" maxlength="16" dir="ltr"></label>
+<label>خطوة اللوت <input name="lotIncrement" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>خطوة السعر <input name="priceIncrement" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>الاتجاه <select name="side"><option value="">غير محدد</option><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
+<label>سعر الدخول <input name="entryPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>سعر الوقف <input name="stopPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>سعر الخروج <input name="exitPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>رأس المال الافتراضي <input name="startingCapital" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>أقصى قيمة اسمية <input name="maxNotional" inputmode="decimal" maxlength="17" dir="ltr"></label>
+<label>أقصى نسبة مخاطرة (%) <input name="riskPercent" type="text" inputmode="decimal" maxlength="7" dir="ltr"></label>
+</div>
+</details>
 <div class="actions"><button type="button" id="paper-order-example">تحميل أمر اصطناعي</button><button>تحقق من المحاكاة</button></div>
 </form>
 <p id="paper-order-status" role="status"></p>
