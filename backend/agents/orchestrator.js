@@ -58,12 +58,12 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             health.set(name, { status: providers[name].authenticated ? "connected" : "reachable_unauthenticated", checkedAt: new Date().toISOString() });
             return text.slice(0, 16000);
         } catch (error) {
-            if (name === "local" && options?.probe) {
-                const diagnostic = /^local provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))$/.exec(error?.message);
-                console.warn(diagnostic?.[0] ?? "Local model probe failed");
-            }
+            const diagnostic = name === "local" && options?.probe
+                ? /^local provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))$/.exec(error?.message)?.[0]
+                : undefined;
+            if (name === "local" && options?.probe) console.warn(diagnostic ?? "Local model probe failed");
             health.set(name, { status: "failed", checkedAt: new Date().toISOString() });
-            throw new Error("Provider request failed");
+            throw new Error(diagnostic ?? "Provider request failed");
         }
     }
 
@@ -169,8 +169,8 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             try {
                 await generate(name, "Reply with OK. This is a connectivity check.", { probe: true });
                 return { status: 200, provider: providerStatus(name) };
-            } catch {
-                return { status: 502, provider: providerStatus(name) };
+            } catch (error) {
+                return { status: 502, message: error.message, provider: providerStatus(name) };
             } finally {
                 probes.delete(name);
             }

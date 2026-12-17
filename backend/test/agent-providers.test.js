@@ -116,3 +116,19 @@ test("runtime can isolate bad optional provider configuration while preserving l
     assert.deepEqual(Object.keys(providers), ["local"]);
     assert.deepEqual(failed, ["openai"]);
 });
+
+test("local probe reports safe failure details without exposing raw provider errors", async () => {
+    const { createOrchestrator } = require("../agents/orchestrator");
+    let message = "local provider returned HTTP 503";
+    const orchestrator = createOrchestrator({ providers: {
+        local: { authenticated: true, model: "fixture", async generate() { throw new Error(message); } }
+    } });
+    try {
+        const unavailable = await orchestrator.probe("local");
+        assert.equal(unavailable.status, 502);
+        assert.equal(unavailable.message, message);
+        assert.equal(unavailable.provider.status, "failed");
+        message = "Sensitive upstream detail";
+        assert.equal((await orchestrator.probe("local")).message, "Provider request failed");
+    } finally { orchestrator.close(); }
+});
