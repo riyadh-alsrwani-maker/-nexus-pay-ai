@@ -31,7 +31,7 @@ let stopping = false;
 
 function run(unit) {
     const started = Date.now();
-    const child = spawn(unit.file, unit.args, { cwd: unit.cwd, env: unit.env, stdio: "ignore", windowsHide: true });
+    const child = spawn(unit.file, unit.args, { cwd: unit.cwd, env: unit.env, stdio: unit.name === "portal" ? ["ignore", "inherit", "inherit"] : "ignore", windowsHide: true });
     unit.child = child;
     child.once("spawn", () => console.log(`${unit.name} started (${child.pid})`));
     child.once("error", () => console.error(`${unit.name} failed to start`));
