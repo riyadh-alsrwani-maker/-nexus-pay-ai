@@ -94,6 +94,11 @@ if (!reuseStores) {
         }
     }
 }
+try {
+    writeFileSync(settings.NEXUS_OWNER_WALLET_REGISTRY, "[]\n", { flag: "wx", mode: 0o600 });
+} catch (error) {
+    if (error.code !== "EEXIST") throw error;
+}
 Object.assign(process.env, settings);
 process.env.NEXUS_GROWTH_ENABLED = "true";
 process.env.NEXUS_UNIVERSITY_ENABLED = "true";
