@@ -255,9 +255,17 @@ action("email-verification", "submit", async form => {
     if (otpChallenge !== pending) return;
     otpChallenge = undefined;
     form.reset();
-    form.hidden = true;
     saveSession(session);
-    await showDashboard();
+    element("otp-message").textContent = "جارٍ تحميل لوحة المالك…";
+    try {
+        await showDashboard();
+        if (token === session.token) form.hidden = true;
+    } catch {
+        if (token === session.token) {
+            clearSession();
+            element("login-message").textContent = "تم التحقق من الرمز، لكن تعذّر تحميل لوحة المالك. سجّل الدخول مجددًا.";
+        }
+    }
 }, "otp-message");
 
 action("mfa", "submit", async form => {
