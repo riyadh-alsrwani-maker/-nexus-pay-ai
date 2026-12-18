@@ -71,7 +71,7 @@ function reportedUsage(name, native, result) {
         ? { input, output } : null;
 }
 
-function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 15000, reserveRequest, recordUsage, onInvalid } = {}) {
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs, reserveRequest, recordUsage, onInvalid } = {}) {
     const providers = {};
     for (const [name, defaultAdapter] of Object.entries(adapters)) {
         const prefix = `NEXUS_AI_${name.toUpperCase()}`;
@@ -107,7 +107,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
                 const request = adapter.request(model, prompt, key, probe ? 12 : undefined);
-                const signal = AbortSignal.timeout(timeoutMs);
+                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : 15_000));
                 let response;
                 try {
                     response = await fetchImpl(endpoint, {

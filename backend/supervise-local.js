@@ -21,7 +21,7 @@ if (![executable, weights].every(file => file && path.isAbsolute(file) && exists
 const modelEnv = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, LLAMA_API_KEY: secret };
 const units = [
     { name: "model", file: executable, args: ["-m", weights, "--host", endpoint.hostname,
-        "--port", endpoint.port, "--alias", model, "--offline", "-c", "4096"],
+        "--port", endpoint.port, "--alias", model, "--offline", "-c", "4096", "--parallel", "1", "--threads", "2", "--threads-batch", "2"],
         cwd: path.dirname(executable), env: modelEnv },
     { name: "portal", file: process.execPath, args: [path.join(__dirname, "server.js")],
         cwd: __dirname, env: { ...process.env, NEXUS_INIT_NEW_DATABASE: "false",
