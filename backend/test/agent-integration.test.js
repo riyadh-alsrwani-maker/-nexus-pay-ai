@@ -240,8 +240,17 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         const professor = "MARKETING";
         assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
         assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
-        const catalog = (await university("")).data.courses;
-        assert.equal(Object.keys(catalog).length, 15);
+        const { courses: catalog, trainingTracks } = (await university("")).data;
+        const { registry } = require("../agents/registry");
+        for (const agent of registry.filter(item => item.allowedProviders.includes("local"))) {
+            const track = trainingTracks["role_" + agent.id.toLowerCase()];
+            assert.equal(track.executor, agent.id);
+            assert.ok(track.courses.every(course => catalog[course]));
+        }
+        assert.ok(catalog.specialty_incubator.checkpoint);
+        for (const key of ["nexus_engineering", "nexus_finance", "nexus_agent_design"]) {
+            assert.ok(catalog[key]?.objective && catalog[key]?.checkpoint);
+        }
         assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
         assert.match(catalog.market_indicators.title, /الذهب/);
         assert.match(catalog.paper_progression.brief, /maximum drawdown/);
@@ -291,7 +300,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal(held.status, 201);
         assert.equal(held.data.promoted, false);
         const reviewed = (await university("/promotions")).data;
-        assert.equal(reviewed.agents[0].rank, "AI_ASSISTANT");
+        assert.equal(reviewed.agents.find(item => item.agent === student).rank, "AI_ASSISTANT");
         assert.equal(reviewed.history[1].fromRank, "AI_TRAINEE");
         assert.equal(reviewed.history[1].projectId, id);
         const marketProfessor = "MARKET_PAPER_RESEARCH";

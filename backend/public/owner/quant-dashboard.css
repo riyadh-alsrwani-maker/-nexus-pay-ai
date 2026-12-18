@@ -138,3 +138,62 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
     .agent-network-tower .quant-agents button { transition: transform .18s ease; }
     .agent-network-tower .quant-agents button:hover { transform: translateY(-4px); }
 }
+
+.command-header {
+    border-color: #b996534d;
+    background: radial-gradient(ellipse at 15% 15%, #214760 0%, transparent 54%),
+        linear-gradient(135deg, #14263e, #0c1220);
+    box-shadow: 0 20px 55px #03070d80, inset 0 1px #ffffff10;
+}
+.command-header h1 { color: #f6d995; font-weight: 800; letter-spacing: .07em }
+.command-header p { color: #c7dae9 }
+.command-orbit { border: 1px solid #dcb96b66; box-shadow: 0 0 2rem #59c9ed36, inset 0 0 1.4rem #081323 }
+.workspace-nav {
+    background: #0f1c2df2;
+    border-color: #344e67;
+    box-shadow: 0 9px 26px #050b169c;
+}
+.workspace-nav a[aria-current] { color: #ffe6ae; background: #24374d; box-shadow: inset 0 -2px #e9c375 }
+.quant-status { border-color: #31506c; color: #bdcede; background: #102237 }
+.owner-activity-rail, .quant-widget {
+    border-color: #334860;
+    box-shadow: inset 0 1px #ffffff0b, 0 10px 24px #050b153d;
+}
+.agent-world-header {
+    border-color: #587b9a;
+    background: linear-gradient(125deg, #173348, #111a2c 70%);
+}
+.agent-world-links a { border-color: #45637d; background: #16293e }
+.agent-world-links a:hover, .agent-world-links a:focus-visible { background: #25425d }
+#quant-agent-detail > strong { display: inline-block; margin-block-start: .65rem; color: #f3d89c }
+#quant-agent-detail button { margin: .2rem; font-size: .8rem }
+#master-command button[value="start-all"] { color: #172033; background: #e8c47d; font-weight: 750 }
+
+#owner-operations {
+    border-color: #57728f;
+    background: linear-gradient(145deg, #162b41, #101a2b 58%);
+}
+#owner-operations > summary { color: #f6d996; font-weight: 750 }
+.university-heading { padding: .4rem 0 .8rem; border-block-end: 1px solid #59779560 }
+.university-heading h3, .university-grid h4 { color: #f6d996; margin-block: .45rem }
+.university-heading p { color: #c8d7e8; margin-block: .4rem .85rem }
+.university-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: .85rem;
+    margin-block: .85rem;
+}
+#owner-operations .university-grid > * {
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: clamp(.8rem, 2vw, 1.2rem);
+    border: 1px solid #3a5672;
+    border-radius: .75rem;
+    background: #0e1b2d;
+    overflow-wrap: anywhere;
+}
+.university-grid select { width: 100%; padding: .55rem .65rem; border: 1px solid #58728c; border-radius: .4rem; font: inherit }
+.university-records ul { margin-block: .7rem 0; padding-inline-start: 1.25rem }
+.university-records li + li { margin-block-start: .65rem }
+#university-lesson-preview { color: #c5dcec }

@@ -3,7 +3,8 @@
 const { randomUUID } = require("node:crypto");
 const express = require("express");
 const ownerAuth = require("../security/ownerAuth");
-const { agentById } = require("../agents/registry");
+const { registry, agentById } = require("../agents/registry");
+const { engineProfiles } = require("../agents/engineProfiles");
 const { openGrowthStore } = require("../services/growthStore");
 
 const { lessons, lessonPrompt } = require("../services/agentUniversityLessons");
@@ -26,6 +27,39 @@ const responsibilities = Object.freeze({
 });
 const eligible = (rank, assignment) => employeeRanks.indexOf(rank) >= employeeRanks.indexOf(assignment.minimumRank);
 const registryRole = id => typeof id === "string" && agentById.has(id);
+const baseTracks = {
+    engineering: { label: "هندسة البرمجيات", executor: "SOFTWARE_DEVELOPMENT", department: "ENGINEERING", courses: ["nexus_engineering", "accessibility", "operations"] },
+    finance: { label: "الذكاء المالي", executor: "FINANCIAL_ANALYSIS", department: "FINANCE", courses: ["nexus_finance", "data_quality", "evidence"] },
+    research: { label: "أبحاث الأسواق والفرص", executor: "GLOBAL_RESEARCH", department: "RESEARCH", courses: ["research_methods", "product", "evidence"] },
+    cybersecurity: { label: "الأمن السيبراني", executor: "DEFENSIVE_CRYPTOGRAPHY", courses: ["security_policy", "operations"], department: "SECURITY" },
+    marketing: { label: "التسويق", executor: "CHALLENGE_MARKET_RESEARCH", courses: ["product", "research_methods"], department: "MARKETING" },
+    paper_markets: { label: "أبحاث التداول الورقي", executor: "MARKET_PAPER_RESEARCH", courses: ["market_bot", "market_indicators"], department: "PAPER_MARKETS" },
+    agent_design: { label: "هندسة الوكلاء", executor: "CENTRAL_ORCHESTRATOR", department: "AGENT_DESIGN", courses: ["nexus_agent_design", "security_policy", "operations"] }
+};
+const studyByEngine = {
+    markets: "research", opportunities: "research", financial_analysis: "finance", enterprise: "engineering",
+    university: "agent_design", ai_research_innovation: "agent_design", software: "engineering",
+    growth_marketing: "marketing", defensive_security: "cybersecurity", monitoring: "engineering"
+};
+const registryTracks = Object.fromEntries(registry.filter(agent => agent.allowedProviders.includes("local")).map(agent => {
+    const engine = engineProfiles.find(profile => profile.specialists.includes(agent.id));
+    const base = baseTracks[agent.id === "MARKET_PAPER_RESEARCH" ? "paper_markets" : studyByEngine[engine?.id] ?? "agent_design"];
+    return ["role_" + agent.id.toLowerCase(), {
+        ...base, label: agent.id + " · " + base.label, executor: agent.id
+    }];
+}));
+const trainingTracks = Object.freeze({ ...registryTracks, ...baseTracks });
+const firstAssignments = Object.freeze({
+    ENGINEERING: "Draft a testable improvement for the NEXUS opportunity dashboard.",
+    FINANCE: "Draft a reconciliation checklist using fictional transactions and flag discrepancies.",
+    RESEARCH: "Draft a source-backed validation plan for the NEXUS invoice readiness concept.",
+    SECURITY: "Draft a defensive privacy and access-control review for the NEXUS reporting workflow.",
+    MARKETING: "Draft a zero-cost pilot offer and a way to measure willingness to pay for the NEXUS invoice readiness checker.",
+    PAPER_MARKETS: "Draft a paper-only historical scenario with test metrics and explicit assumptions. No orders or financial advice.",
+    AGENT_DESIGN: "Draft a benchmark and least-privilege plan for one upcoming NEXUS training agent."
+});
+const professorId = id => typeof id === "string" && /^NEXUS_PROFESSOR_[A-Z_]+$/.test(id);
+const traineeId = id => typeof id === "string" && /^NEXUS_TRAINEE_[A-F0-9]{32}$/.test(id);
 
 function paperReviewEvidence(input) {
     const { indicatorVersion, trials } = input ?? {};
@@ -80,8 +114,30 @@ function createUniversityRouter({ path, runtime }) {
 
     router.get("/", (req, res) => {
         const owner = req.owner.id;
-        res.json({ environment: "analysis_sandbox", courses: lessons, agents: read(owner, "agent"),
-            projects: read(owner, "project").map(project => ({ ...project, execution: runtime.reviewTask(owner, project.taskId) })) });
+        res.json({ environment: "analysis_sandbox", courses: lessons, trainingTracks, agents: read(owner, "agent"),
+            projects: read(owner, "project").map(project => ({ ...project, execution: runtime.reviewTask(owner, project.taskId),
+                placementExecution: project.placement ? runtime.reviewTask(owner, project.placement.taskId) : null })) });
+    });
+    router.post("/trainees", (req, res) => {
+        const { track } = req.body ?? {};
+        if (!Object.hasOwn(trainingTracks, track ?? "")) {
+            return res.status(400).json({ message: "اختر تخصص الوكيل." });
+        }
+        const owner = req.owner.id;
+        const definition = trainingTracks[track];
+        const result = db.transaction(() => {
+            if (read(owner, "agent").length >= 99) return null;
+            const suffix = randomUUID().replace(/-/g, "").toUpperCase();
+            const agent = "NEXUS_TRAINEE_" + suffix;
+            const professor = "NEXUS_PROFESSOR_" + track.toUpperCase();
+            if (!byKey.get(owner, "university_agent", professor)) {
+                add(owner, "agent", { agent: professor, name: "أستاذ " + definition.label, track, role: "professor", rank: "reviewer" }, professor);
+            }
+            return add(owner, "agent", {
+                agent, name: "طالب " + definition.label + " " + suffix.slice(0, 8), track, professor, role: "student", rank: "trainee"
+            }, agent);
+        }).immediate();
+        return result ? res.status(201).json(result) : res.status(409).json({ message: "بلغ سجل الجامعة حد التسجيل." });
     });
     router.post("/agents", (req, res) => {
         const { agent, role } = req.body ?? {};
@@ -165,10 +221,14 @@ function createUniversityRouter({ path, runtime }) {
     });
     router.post("/projects", (req, res) => {
         const owner = req.owner.id;
-        const { student, professor, course } = req.body ?? {};
-        if (!registryRole(student) || !registryRole(professor) || student === professor || !Object.hasOwn(lessons, course ?? "")) {
+        const { student, course } = req.body ?? {};
+        const enrolment = entry(byKey.get(owner, "university_agent", typeof student === "string" ? student : ""));
+        const professor = enrolment?.professor ?? req.body?.professor;
+        if ((!registryRole(student) && !traineeId(student)) || (!registryRole(professor) && !professorId(professor)) || student === professor || !Object.hasOwn(lessons, course ?? "")) {
             return res.status(400).json({ message: "Distinct enrolled student and professor and a course are required" });
         }
+        const track = enrolment?.track && trainingTracks[enrolment.track];
+        if (track && !track.courses.includes(course)) return res.status(422).json({ message: "اختر مقرراً ضمن تخصص الوكيل." });
         const created = db.transaction(() => {
             if (entry(byKey.get(owner, "university_agent", student))?.role !== "student" ||
                 entry(byKey.get(owner, "university_agent", professor))?.role !== "professor") return { code: 422 };
@@ -185,7 +245,7 @@ function createUniversityRouter({ path, runtime }) {
         }).immediate();
         if (!created.data) return res.status(created.code).json({ message: "Project could not be assigned" });
         const { id, ...data } = created.data;
-        const taskId = runtime.enqueueTraining(owner, student, lessonPrompt(lessons[course]), id);
+        const taskId = runtime.enqueueTraining(owner, track?.executor ?? student, lessonPrompt(lessons[course], agentById.get(track?.executor ?? student)?.description), id);
         data.taskId = taskId;
         data.status = taskId ? "assigned" : "dispatch_unavailable";
         db.transaction(() => {
@@ -199,7 +259,7 @@ function createUniversityRouter({ path, runtime }) {
     router.post("/projects/:id/review", (req, res) => {
         const owner = req.owner.id;
         const { professor, approved, paperEvidence } = req.body ?? {};
-        if (typeof approved !== "boolean" || !registryRole(professor)) return res.sendStatus(400);
+        if (typeof approved !== "boolean" || (!registryRole(professor) && !professorId(professor))) return res.sendStatus(400);
         const result = db.transaction(() => {
             const project = entry(byId.get(owner, "university_project", req.params.id));
             if (!project) return { code: 404 };
@@ -216,8 +276,32 @@ function createUniversityRouter({ path, runtime }) {
             data.status = approved ? "approved" : "rejected";
             replace.run(JSON.stringify(data), id, owner);
             event.run(owner, approved ? "university_project_approved" : "university_project_rejected", id, stamp());
+            if (approved) {
+                const student = entry(byKey.get(owner, "university_agent", project.student));
+                const track = student?.track && trainingTracks[student.track];
+                if (student?.professor && student.rank === "trainee" && track?.department) {
+                    const { id: studentId, ...profile } = student;
+                    const placement = { department: track.department, projectId: id, assignedAt: stamp(), taskId: studentId };
+                    replace.run(JSON.stringify({ ...profile, rank: "graduate", placement }), studentId, owner);
+                    event.run(owner, "university_graduate_placed", studentId, placement.assignedAt);
+                    data.placement = placement;
+                    replace.run(JSON.stringify(data), id, owner);
+                }
+            }
             return { code: 200, data: { id, ...data } };
         }).immediate();
+        if (result.data?.placement) {
+            const placement = result.data.placement;
+            const student = entry(byKey.get(owner, "university_agent", result.data.student));
+            try {
+                const taskId = runtime.enqueueTraining(owner, trainingTracks[student.track].executor,
+                    "First NEXUS graduate assignment. " + firstAssignments[placement.department] +
+                    " Written draft only. Use no private data, external actions, production changes, spending, or transactions.", placement.taskId);
+                return res.json({ ...result.data, placementQueued: Boolean(taskId) });
+            } catch {
+                return res.json({ ...result.data, placementQueued: false });
+            }
+        }
         return res.status(result.code).json(result.data ?? { message: "Project review unavailable" });
     });
     router.post("/graduate", (req, res) => {

@@ -13,6 +13,7 @@
             if (target?.tagName === "DETAILS") target.open = true;
         }
         for (const [id, panel] of panels) panel.hidden = id !== hash;
+        if (hash === "#workspace-university") document.getElementById("owner-operations").open = true;
         for (const link of links) {
             if (link.hash === hash) link.setAttribute("aria-current", "location");
             else link.removeAttribute("aria-current");

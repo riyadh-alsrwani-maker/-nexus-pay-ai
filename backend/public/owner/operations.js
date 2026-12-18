@@ -13,7 +13,13 @@ const operations = (() => {
             if (body) await request("university/" + path, { body });
             const [result, promotions] = await Promise.all([request("university"), request("university/promotions")]);
             if (token !== session) return;
-            status.textContent = result.agents.map(agent => agent.agent + " · " + agent.rank).join(" | ");
+            const tracks = panel.querySelector('select[name="track"]');
+            const previousTrack = tracks.value;
+            tracks.replaceChildren(...Object.entries(result.trainingTracks ?? {}).map(([id, track]) => new Option(track.label, id)));
+            if (Object.hasOwn(result.trainingTracks ?? {}, previousTrack)) tracks.value = previousTrack;
+            element("university-students").replaceChildren(...result.agents.filter(item => item.role === "student")
+                .map(item => new Option(item.name ?? item.agent, item.agent)));
+            status.textContent = result.agents.map(item => (item.name ? item.name + " · " : "") + item.agent + " · " + item.rank + (item.placement ? " · " + item.placement.department : "")).join(" | ");
             const courses = panel.querySelector('select[name="course"]');
             const selected = courses.value;
             const preview = element("university-lesson-preview");
@@ -171,6 +177,8 @@ const operations = (() => {
     return { clear() {
         panel.open = false;
         for (const form of panel.querySelectorAll("form")) form.reset();
+        paper.reset();
+        element("university-students").replaceChildren();
         for (const node of [status, list, paperOutput, element("ai-promotion-history"), element("university-lesson-preview")]) node.replaceChildren();
     } };
 })();

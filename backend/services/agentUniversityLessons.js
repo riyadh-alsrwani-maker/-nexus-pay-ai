@@ -1,6 +1,33 @@
 "use strict";
 
 const lessons = Object.freeze({
+    nexus_engineering: {
+        references: [{ title: "Node.js release and LTS schedule", url: "https://nodejs.org/en/about/previous-releases" }, { title: "WCAG 2.2", url: "https://www.w3.org/TR/WCAG22/" }],
+        title: "هندسة البرمجيات · تطوير NEXUS",
+        objective: "اقتراح تحسين لوحدة داخل المشروع وتحديد كيفية اختباره.",
+        brief: "Draft a sandbox implementation plan for a bilingual, read-only opportunity dashboard. Specify the API contract, tests, and rollback criteria. Do not modify production.",
+        checkpoint: "مواصفة تطوير وحالات اختبار ومقاييس قبول."
+    },
+    nexus_finance: {
+        title: "الذكاء المالي · مراجعة البيانات",
+        objective: "تصميم ضوابط مقارنة السجلات المالية ببيانات اصطناعية.",
+        brief: "Design a reconciliation exercise with synthetic amounts and no external transactions. Explain discrepancies, rounding, and review gates.",
+        checkpoint: "جدول مطابقة ومقاييس دقة ومسار مراجعة."
+    },
+    specialty_incubator: {
+        title: "اكتشاف التخصصات الجديدة وتطوير مناهجها",
+        objective: "تحويل حاجة جديدة مثبتة إلى مقترح تخصص قابل للاختبار داخل NEXUS.",
+        references: [{ title: "NIST AI Risk Management Framework", url: "https://www.nist.gov/itl/ai-risk-management-framework" }],
+        brief: "Propose one emerging specialty. Identify the evidenced need, prerequisites, three sandbox lessons, an assessment, and a pilot project. Specify safe scope and what an independent reviewer must verify before catalog admission. Never invent evidence or activate the proposed role.",
+        checkpoint: "مقترح تخصص يتضمن مصادر قابلة للتحقق، ومنهجاً، وتمريناً، ومعايير قبول."
+    },
+    nexus_agent_design: {
+        references: [{ title: "NIST AI Risk Management Framework", url: "https://www.nist.gov/itl/ai-risk-management-framework" }],
+        title: "هندسة الوكلاء · تصميم وكيل جديد",
+        objective: "إعداد مواصفة لوكيل متخصص يمكن للمالك مراجعتها قبل إدراجه في سجل التشغيل.",
+        brief: "Draft a specialized NEXUS agent specification with role, least-privilege permissions, inputs, outputs, a synthetic benchmark, and criteria for owner approval. Do not activate any capability.",
+        checkpoint: "مواصفة دور وصلاحيات واختبار قابل للتكرار."
+    },
     evidence: {
         title: "التحقق من الأدلة",
         objective: "ربط الادعاءات في تقارير NEXUS بمصادر قابلة للتحقق.",
@@ -103,8 +130,11 @@ const lessons = Object.freeze({
     }
 });
 
-function lessonPrompt(lesson) {
+function lessonPrompt(lesson, specialty) {
+    const references = (lesson.references ?? []).map(reference => reference.title + " — " + reference.url).join("; ");
     return `Academic sandbox exercise for NEXUS PAY AI. ${lesson.brief}
+${specialty ? "Apply this to the following specialty: " + specialty : ""}
+${references ? "Reference pointers for reviewer verification: " + references + ". Do not claim to have read linked material unless supplied." : ""}
 Return a written submission with four sections: Project objective, Proposed work, Verification checks, and Limitations.
 Use hypothetical or supplied public evidence only. Clearly label unverified results. No changes, commands, external actions, or financial commitments.`;
 }
