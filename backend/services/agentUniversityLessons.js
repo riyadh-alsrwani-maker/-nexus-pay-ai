@@ -1,6 +1,37 @@
 "use strict";
 
 const lessons = Object.freeze({
+    foundations_programming: {
+        title: "البرمجة · التجريد والاختبارات",
+        references: [{ title: "Structure and Interpretation of Computer Programs · JavaScript", url: "https://sicp.sourceacademy.org/" },
+            { title: "Node.js Test Runner", url: "https://nodejs.org/docs/latest-v22.x/api/test.html" }],
+        objective: "فصل قواعد فحص الفواتير عن قراءة الملفات وعرض النتائج.",
+        brief: "Study abstraction and data representation. Draft a pure validation function for synthetic invoices, its input and output contract, and three node:test cases including malformed input. Do not claim the tests ran.",
+        checkpoint: "مواصفة دالة وثلاث حالات اختبار قابلة للتنفيذ."
+    },
+    foundations_ai: {
+        title: "تطوير الذكاء الاصطناعي · تقييم النماذج",
+        references: [{ title: "Deep Learning · Goodfellow, Bengio and Courville", url: "https://www.deeplearningbook.org/" },
+            { title: "Hugging Face LLM Course", url: "https://huggingface.co/learn/llm-course/chapter1/1" }],
+        objective: "قياس دقة وكلاء NEXUS وزمن الاستجابة قبل تغيير النموذج.",
+        brief: "Design a synthetic benchmark with a baseline, a held-out test set and a rubric for correctness, unsupported claims and latency. Propose one measurable prompt or model improvement.",
+        checkpoint: "خطة تقييم قابلة للتكرار، مع معيار قبول وحدّ للفشل."
+    },
+    foundations_science: {
+        title: "البحث العلمي · الإحصاء وإعادة التجربة",
+        references: [{ title: "An Introduction to Statistical Learning", url: "https://www.statlearning.com/" },
+            { title: "Center for Open Science · Preregistration", url: "https://www.cos.io/initiatives/prereg" }],
+        objective: "صياغة فرضية قابلة للدحض وتحديد طريقة قياسها قبل التجربة.",
+        brief: "Write a preregistered comparison of two synthetic NEXUS workflows. Specify the hypothesis, data split, metric, confounders, and replication steps. Separate observations from hypotheses.",
+        checkpoint: "بروتوكول تجربة ومقاييس وتحليل للانحياز وحدود الاستنتاج."
+    },
+    foundations_revenue: {
+        title: "ريادة الأعمال · اختيار أول خدمة مدفوعة",
+        references: [{ title: "OpenStax · Entrepreneurship", url: "https://openstax.org/details/books/entrepreneurship" }],
+        objective: "تحديد شريحة أول عميل واختبار الاستعداد للدفع دون إنفاق.",
+        brief: "Draft a pilot offer for the NEXUS invoice readiness checker. Define the buyer, scope, cost assumptions and a measurable willingness-to-pay test. Distinguish quotes and forecasts from collected revenue. Do not contact anyone.",
+        checkpoint: "عرض تجريبي ومعيار واضح للمتابعة أو التوقف."
+    },
     nexus_engineering: {
         references: [{ title: "Node.js release and LTS schedule", url: "https://nodejs.org/en/about/previous-releases" }, { title: "WCAG 2.2", url: "https://www.w3.org/TR/WCAG22/" }],
         title: "هندسة البرمجيات · تطوير NEXUS",
@@ -139,4 +170,5 @@ Return a written submission with four sections: Project objective, Proposed work
 Use hypothetical or supplied public evidence only. Clearly label unverified results. No changes, commands, external actions, or financial commitments.`;
 }
 
-module.exports = { lessons, lessonPrompt };
+const sharedCourses = Object.freeze(["foundations_programming", "foundations_ai", "foundations_science", "foundations_revenue"]);
+module.exports = { lessons, lessonPrompt, sharedCourses };

@@ -17,16 +17,40 @@ const operations = (() => {
             const previousTrack = tracks.value;
             tracks.replaceChildren(...Object.entries(result.trainingTracks ?? {}).map(([id, track]) => new Option(track.label, id)));
             if (Object.hasOwn(result.trainingTracks ?? {}, previousTrack)) tracks.value = previousTrack;
-            element("university-students").replaceChildren(...result.agents.filter(item => item.role === "student")
+            const students = element("university-students");
+            const previousStudent = students.value;
+            const professors = result.agents.filter(item => item.role === "professor");
+            const reviewer = panel.querySelector('select[name="professor"]');
+            const previousReviewer = reviewer.value;
+            students.replaceChildren(new Option("اختر طالباً", ""), ...result.agents.filter(item => item.role === "student")
                 .map(item => new Option(item.name ?? item.agent, item.agent)));
-            status.textContent = result.agents.map(item => (item.name ? item.name + " · " : "") + item.agent + " · " + item.rank + (item.placement ? " · " + item.placement.department : "")).join(" | ");
+            if ([...students.options].some(option => option.value === previousStudent)) students.value = previousStudent;
+            reviewer.replaceChildren(new Option("اختر مراجعاً", ""), ...professors.map(item => new Option(item.name ?? item.agent, item.agent)));
+            if (professors.some(item => item.agent === previousReviewer)) reviewer.value = previousReviewer;
+            const studentCount = students.options.length - 1;
+            status.textContent = studentCount ? "الطلاب المسجّلون: " + studentCount : "لا يوجد طلاب مسجّلون بعد.";
             const courses = panel.querySelector('select[name="course"]');
-            const selected = courses.value;
             const preview = element("university-lesson-preview");
-            courses.replaceChildren(...Object.entries(result.courses).map(([id, lesson]) => new Option(lesson.title, id)));
-            const preferred = panel.dataset.lesson || selected;
-            if (Object.hasOwn(result.courses, preferred)) courses.value = preferred;
+            let preferred = panel.dataset.lesson || courses.value;
             delete panel.dataset.lesson;
+            function selectCourses() {
+                const student = result.agents.find(item => item.agent === students.value);
+                const allowed = student?.track ? result.trainingTracks?.[student.track]?.courses ?? [] : Object.keys(result.courses);
+                const assigned = professors.find(item => item.agent === student?.professor);
+                const manual = Boolean(student && !student.professor);
+                element("university-reviewer-field").hidden = !manual;
+                reviewer.disabled = !manual;
+                reviewer.required = manual;
+                element("university-assigned-professor").textContent = assigned ? "الأستاذ المعيّن: " + (assigned.name ?? assigned.agent) : "";
+                courses.replaceChildren(new Option(student ? "اختر مقرراً" : "اختر طالباً لعرض مقرراته", ""), ...allowed
+                    .filter(id => student && Object.hasOwn(result.courses, id))
+                    .map(id => new Option(result.courses[id].title, id)));
+                if (student && [...courses.options].some(option => option.value === preferred)) {
+                    courses.value = preferred;
+                    preferred = "";
+                }
+                showLesson();
+            }
             function showLesson() {
                 const lesson = result.courses[courses.value];
                 preview.textContent = lesson ? lesson.objective + " " + lesson.checkpoint : "";
@@ -40,8 +64,9 @@ const operations = (() => {
                     preview.append(document.createElement("br"), link);
                 }
             }
+            students.onchange = selectCourses;
             courses.onchange = showLesson;
-            showLesson();
+            selectCourses();
             const ranks = promotions.agents.map(agent => {
                 const row = document.createElement("li");
                 row.textContent = agent.agent + " · " + agent.rank;
@@ -178,7 +203,9 @@ const operations = (() => {
         panel.open = false;
         for (const form of panel.querySelectorAll("form")) form.reset();
         paper.reset();
-        element("university-students").replaceChildren();
+        element("university-students").replaceChildren(new Option("اختر طالباً", ""));
+        element("university-assigned-professor").replaceChildren();
+        panel.querySelector('select[name="professor"]').replaceChildren();
         for (const node of [status, list, paperOutput, element("ai-promotion-history"), element("university-lesson-preview")]) node.replaceChildren();
     } };
 })();

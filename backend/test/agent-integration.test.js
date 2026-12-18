@@ -248,6 +248,10 @@ test("owner agent integration authenticates, probes locally, enforces policy and
             assert.ok(track.courses.every(course => catalog[course]));
         }
         assert.ok(catalog.specialty_incubator.checkpoint);
+        for (const id of ["foundations_programming", "foundations_ai", "foundations_science", "foundations_revenue"]) {
+            assert.ok(catalog[id].references.length);
+            assert.ok(Object.values(trainingTracks).every(track => track.courses.includes(id)));
+        }
         for (const key of ["nexus_engineering", "nexus_finance", "nexus_agent_design"]) {
             assert.ok(catalog[key]?.objective && catalog[key]?.checkpoint);
         }

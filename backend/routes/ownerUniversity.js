@@ -7,7 +7,7 @@ const { registry, agentById } = require("../agents/registry");
 const { engineProfiles } = require("../agents/engineProfiles");
 const { openGrowthStore } = require("../services/growthStore");
 
-const { lessons, lessonPrompt } = require("../services/agentUniversityLessons");
+const { lessons, lessonPrompt, sharedCourses } = require("../services/agentUniversityLessons");
 const { assessPaperProgress } = require("../services/marketLab");
 const employeeRanks = Object.freeze([
     "AI_TRAINEE", "AI_ASSISTANT", "AI_SPECIALIST", "AI_MANAGER", "AI_DIRECTOR", "AI_EXECUTIVE", "AI_ELITE"
@@ -48,7 +48,8 @@ const registryTracks = Object.fromEntries(registry.filter(agent => agent.allowed
         ...base, label: agent.id + " · " + base.label, executor: agent.id
     }];
 }));
-const trainingTracks = Object.freeze({ ...registryTracks, ...baseTracks });
+const trainingTracks = Object.freeze(Object.fromEntries(Object.entries({ ...registryTracks, ...baseTracks })
+    .map(([id, track]) => [id, { ...track, courses: [...track.courses, ...sharedCourses] }])));
 const firstAssignments = Object.freeze({
     ENGINEERING: "Draft a testable improvement for the NEXUS opportunity dashboard.",
     FINANCE: "Draft a reconciliation checklist using fictional transactions and flag discrepancies.",

@@ -319,8 +319,8 @@
 <details id="owner-operations" class="growth-center">
 <summary>التسجيل والتدريب ومشاريع التطوير</summary>
 <div class="university-heading">
-<h3>مسارات تدريب الوكلاء</h3>
-<p>استخدم معرّفات الوكلاء الظاهرة في سجل الوكلاء. المشاريع تنتج مقترحات مكتوبة في بيئة التحليل.</p>
+<h3>التدريب ومتابعة الإنجاز</h3>
+<p>تولّد الجامعة أسماء المتدرّبين وتعيّن أساتذة التخصص. تُراجع مخرجات المشاريع قبل التخرج.</p>
 <button type="button" id="university-refresh">تحديث الجامعة</button>
 </div>
 <p id="university-status" role="status"></p>
@@ -331,20 +331,22 @@
 <label>التخصص <select name="track" required></select></label>
 <button>إنشاء وتسجيل</button>
 </form>
-<form data-university="agents">
+
+<form data-university="projects">
+<h4>التدريب والمشاريع</h4>
+<label>الطالب <select name="student" id="university-students" required><option value="">اختر طالباً</option></select></label>
+<label id="university-reviewer-field" hidden>المراجع <select name="professor" disabled></select></label>
+<p id="university-assigned-professor"></p>
+<label>المقرر <select name="course" required><option value="">اختر طالباً لعرض مقرراته</option></select></label>
+<p id="university-lesson-preview" aria-live="polite"></p><button>ابدأ الدرس والتطبيق</button>
+</form>
+</div>
+<details class="university-legacy"><summary>تسجيل وكيل موجود يدوياً</summary><form data-university="agents">
 <h4>تسجيل الوكلاء</h4>
 <label>معرّف الوكيل <input name="agent" required maxlength="64"></label>
 <label>الدور <select name="role"><option value="student">طالب</option><option value="professor">مراجع</option></select></label>
 <button>تسجيل الوكيل</button>
-</form>
-<form data-university="projects">
-<h4>التدريب والمشاريع</h4>
-<label>معرّف الطالب <input name="student" list="university-students" required maxlength="64"><datalist id="university-students"></datalist></label>
-<label>معرّف المراجع للوكلاء المسجّلين يدوياً <input name="professor" maxlength="64"></label>
-<label>المقرر <select name="course"><option value="evidence">تقييم الأدلة</option><option value="product">اختبار فكرة منتج</option><option value="accessibility">إتاحة الاستخدام</option></select></label>
-<p id="university-lesson-preview" aria-live="polite"></p><button>ابدأ الدرس والتطبيق</button>
-</form>
-</div>
+</form></details>
 <div class="university-grid university-records">
 <section aria-labelledby="university-projects-title"><h4 id="university-projects-title">سجل المشاريع</h4><ul id="university-project-list"></ul></section>
 <section aria-labelledby="university-promotions-title"><h4 id="university-promotions-title">ترقيات وكلاء الذكاء الاصطناعي</h4><ul id="ai-promotion-history"></ul></section>
