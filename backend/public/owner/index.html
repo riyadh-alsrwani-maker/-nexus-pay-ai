@@ -108,18 +108,25 @@
 <section class="agent-panel" aria-labelledby="investments-title"><h2 id="investments-title">الاستثمارات المسجّلة</h2><div id="investment-cards" class="summary-grid"></div></section>
 </div>
 <details class="growth-center bank-panel" id="owner-bank">
-<summary>الإيداع والتحويل والاستلام</summary>
+<summary>القناة البنكية</summary>
 <p id="bank-account-status" role="status"></p>
 <div id="bank-account" hidden>
 <p><span>حساب الاستلام · الريال السعودي</span> <output id="bank-iban" dir="ltr"></output></p>
 <button type="button" id="bank-iban-reveal" aria-expanded="false">عرض الآيبان</button>
-<form id="bank-request">
+</div>
+<div id="bank-actions" role="group" aria-label="العمليات البنكية">
+<button type="button" data-bank-action="deposit" aria-controls="bank-request" aria-pressed="false">إيداع</button>
+<button type="button" data-bank-action="transfer" aria-controls="bank-request" aria-pressed="false">تحويل</button>
+<button type="button" data-bank-action="receive" aria-controls="bank-request" aria-pressed="false">استلام</button>
+</div>
+<form id="bank-request" hidden aria-labelledby="bank-request-title">
+<h3 id="bank-request-title"></h3>
 <p>تُحفظ الطلبات للمراجعة. تأكيد وصول الأموال يتم عبر البنك.</p>
-<label>نوع الطلب <select name="action"><option value="deposit">إيداع</option><option value="transfer">تحويل</option><option value="receive">استلام</option></select></label>
+<input name="action" type="hidden">
 <label>المبلغ بالريال السعودي <input name="amount" type="text" dir="ltr" inputmode="decimal" maxlength="15" required></label>
-<button>حفظ الطلب للمراجعة</button>
+<button id="bank-submit" disabled>حفظ الطلب للمراجعة</button>
 </form>
-</div><p id="bank-request-status" role="status"></p>
+<p id="bank-request-status" role="status"></p>
 </details>
 <details class="growth-center"><summary>سجل القيود والموافقات</summary>
 <iframe title="لوحة المالك المالية" id="dashboard" sandbox=""></iframe>

@@ -73,7 +73,9 @@ main { max-inline-size:90rem; margin-block:0; padding:clamp(.8rem,3vw,2.3rem) }
 .workspace-section summary { min-height:2rem; font-weight:700 }
 .workspace-section button,.actions button { min-height:2.65rem }
 .bank-panel form { max-inline-size:41rem }
-.bank-panel select { width:100%; padding:.55rem; border:1px solid #7290a7; border-radius:.4rem; font:inherit }
+#bank-actions { display:flex; flex-wrap:wrap; gap:.55rem; margin-block:.8rem }
+#bank-actions button { flex:1 1 6rem; min-height:2.75rem }
+#bank-actions button[aria-pressed="true"] { border-color:var(--gold); background:#29374c }
 #bank-iban { direction:ltr; display:inline-block; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 #access { max-inline-size:40rem; margin:1rem auto }
 #access > form,#access > details { max-width:none; border:1px solid #cbd9e6; box-shadow:0 8px 25px #0d294012 }
