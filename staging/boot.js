@@ -43,6 +43,7 @@ function verifyDurableDirectory(directory) {
 const reuseStores = Boolean(durableDirectory && existsSync(durableDirectory));
 if (reuseStores) verifyDurableDirectory(durableDirectory);
 const directory = reuseStores ? durableDirectory : mkdtempSync(join(volume || tmpdir(), "nexus-cloud-staging-"));
+const bankReviewEnabled = process.env.NEXUS_STAGING_BANK_REVIEW === "true";
 const settings = {
     NODE_ENV: "production", HOST: process.env.NEXUS_STAGING_LOOPBACK === "true" ? "127.0.0.1" : "0.0.0.0", PORT: process.env.PORT ?? "8080",
     DATABASE_PATH: join(directory, "owner.sqlite"), NEXUS_CUSTOMER_DB_PATH: join(directory, "customers.sqlite"), NEXUS_INIT_NEW_DATABASE: "false",
@@ -50,7 +51,9 @@ const settings = {
     NEXUS_AI_EXTERNAL_AUTHORIZED: "false", NEXUS_AI_LOCAL_URL: "", NEXUS_AI_LOCAL_MODEL: "",
     NEXUS_AI_LOCAL_API_KEY: "", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: "", NEXUS_REVENUE_INPUT_DIR: "",
     NEXUS_REVENUE_TRACKING_PATH: "", NEXUS_WORLD_BANK_STATE_PATH: "", NEXUS_OWNER_OTP_CHANNEL: "email",
-    NEXUS_OWNER_BANK_IBAN: "", NEXUS_OWNER_BANK_EMAIL: "", NEXUS_AI_RESEARCH_RADAR: "false",
+    NEXUS_OWNER_BANK_IBAN: bankReviewEnabled ? process.env.NEXUS_OWNER_BANK_IBAN ?? "" : "",
+    NEXUS_OWNER_BANK_EMAIL: bankReviewEnabled ? process.env.NEXUS_OWNER_BANK_EMAIL ?? "" : "",
+    NEXUS_AI_RESEARCH_RADAR: "false",
     NEXUS_OWNER_SMS_AUTH: "false", NEXUS_WALLET_BALANCE_SNAPSHOT: "", NEXUS_OWNER_INVESTMENT_LINKS_PATH: "",
     NEXUS_OWNER_WALLET_REGISTRY: join(directory, "no-owner-wallets.json"), NEXUS_AI_AUDIT_CHECKPOINT_PATH: ""
 };
