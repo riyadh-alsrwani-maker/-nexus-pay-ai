@@ -110,9 +110,16 @@ const quantDashboard = (() => {
             context.stroke();
             context.fillRect(x - 1, y - 1, 2, 2);
         }
+        const marketStatus = marketData?.publicMarket?.status;
+        const emptyMarketMessage = {
+            unconfigured: t("مصدر بيانات الأسواق غير مهيّأ", "Market data source is unconfigured"),
+            misconfigured: t("إعداد مصدر بيانات الأسواق غير صالح", "Market data source configuration is invalid"),
+            loading: t("جارٍ التحقق من بيانات الأسواق", "Verifying market observations"),
+            unavailable: t("تعذّر تحديث بيانات الأسواق", "Market data update failed")
+        };
         byId("market-globe-status").textContent = verified.length ?
             t("أسواق ببيانات عامة متحققة", "Markets with verified public observations") + " · " + verified.join(" · ") :
-            t("بانتظار بيانات الأسواق الموثقة", "Awaiting verified market observations");
+            emptyMarketMessage[marketStatus] ?? t("لا توجد بيانات أسواق موثّقة للعرض", "No verified market observations to display");
     }
     function finance() {
         observatory();
