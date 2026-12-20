@@ -198,3 +198,8 @@
     .galaxy-head .cc3d-sub { display: none }
     .galaxy-empty { height: 420px; bottom: auto }
 }
+
+/* No WebGL: hide 3D labels and explain, panels keep working */
+.cc3d-nogl .cc3d-labels, .cc3d-nogl .galaxy-labels { display: none }
+.cc3d-nogl::after { content: "المتصفح لا يدعم WebGL، لذلك يظهر المشهد ثلاثي الأبعاد فارغاً. اللوحات والأرقام تعمل كاملة."; position: absolute;
+    inset-inline: 1rem; bottom: 45%; text-align: center; color: #8fa8d0; font-size: .9rem; pointer-events: none }

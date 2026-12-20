@@ -43,7 +43,7 @@ test("trade P&L adds up to the account result", () => {
     assert.ok(team.trades > 0);
     const exits = Object.values(team.exits).reduce((s, n) => s + n, 0);
     assert.equal(exits, team.trades);
-    assert.ok(report.recentTrades.every(t => ["stop", "target", "time", "signal_change", "end_of_test"].includes(t.reason)));
+    assert.ok(report.recentTrades.every(t => ["stop", "trail", "target", "time", "signal_change", "end_of_test"].includes(t.reason)));
 });
 
 test("no trades are opened when every bar is vetoed", () => {

@@ -22,7 +22,14 @@ const MIN_TRADES = 30;
 const DEFAULTS = Object.freeze({
     startingBalance: 10_000, riskPerTrade: 0.01, feeRate: 0.001, slippage: 0.0005,
     atrStopMultiple: 2, rewardRisk: 2, maxHoldBars: 48, allowShort: true, maxVolatility: 0.05,
-    confidenceThreshold: 0.8, maxKellyRisk: 0.02
+    confidenceThreshold: 0.8, maxKellyRisk: 0.02,
+    // Professional execution guards
+    costFloorMultiple: 4,   // stop at least 4x the round-trip cost, so costs stay under 25% of 1R
+    trendFilter: true,      // analysts and team trade only with the EMA200 trend
+    teamAgreement: 0.6,     // chief strategist needs 60% of analyst votes aligned
+    breakevenAtR: 1,        // after +1R the stop moves to breakeven plus costs
+    trailAtrMultiple: 2.5,  // then a chandelier stop trails 2.5 x ATR from the best price
+    cooldownBars: 3         // no new entry for 3 candles after a losing stop-out
 });
 
 function readOptions(input = {}) {
@@ -38,6 +45,12 @@ function readOptions(input = {}) {
     check(typeof o.allowShort === "boolean", "allowShort must be true or false");
     check(Number.isFinite(o.confidenceThreshold) && o.confidenceThreshold >= 0.5 && o.confidenceThreshold <= 0.99, "Confidence threshold must be 0.5–0.99");
     check(Number.isFinite(o.maxKellyRisk) && o.maxKellyRisk > 0 && o.maxKellyRisk <= 0.05, "Kelly risk cap must be above 0 and at most 5%");
+    check(Number.isFinite(o.costFloorMultiple) && o.costFloorMultiple >= 0 && o.costFloorMultiple <= 20, "Cost floor multiple must be 0–20");
+    check(typeof o.trendFilter === "boolean", "trendFilter must be true or false");
+    check(Number.isFinite(o.teamAgreement) && o.teamAgreement >= 0.3 && o.teamAgreement <= 1, "Team agreement must be 0.3–1");
+    check(Number.isFinite(o.breakevenAtR) && o.breakevenAtR >= 0 && o.breakevenAtR <= 5, "Breakeven trigger must be 0–5R (0 = off)");
+    check(Number.isFinite(o.trailAtrMultiple) && o.trailAtrMultiple >= 0 && o.trailAtrMultiple <= 10, "Trailing ATR multiple must be 0–10 (0 = off)");
+    check(Number.isInteger(o.cooldownBars) && o.cooldownBars >= 0 && o.cooldownBars <= 100, "Cooldown must be 0–100 candles");
     return o;
 }
 
@@ -63,7 +76,12 @@ function signalsAt(candles, i, options, regimes) {
         signals[agent] = Math.sign(names.reduce((sum, name) => sum + (votes.get(name) ?? 0), 0));
     }
     const { bias, agreement } = a.confluence;
-    signals[TEAM] = agreement >= 0.5 ? (bias === "bullish" ? 1 : bias === "bearish" ? -1 : 0) : 0;
+    signals[TEAM] = agreement >= options.teamAgreement ? (bias === "bullish" ? 1 : bias === "bearish" ? -1 : 0) : 0;
+    const ema200 = a.indicators.ema200;
+    if (options.trendFilter && ema200 !== null) {
+        const trend = candles[i].close > ema200 ? 1 : -1;
+        for (const agent of [...Object.keys(ANALYSTS), TEAM]) if (signals[agent] !== 0 && signals[agent] !== trend) signals[agent] = 0;
+    }
     const regime = regimeSignal(regimes[i], a, candles[i], options);
     signals[REGIME] = regime.side;
     const veto = a.regime === "high_volatility" || a.indicators.atrPercent > options.maxVolatility;
@@ -83,7 +101,7 @@ function runAccount(name, candles, timeline, o) {
     let pending = null; // signal decided at a close, executed at the next open
     const trades = [];
     const equity = [];
-    let fees = 0, vetoes = 0, barsInMarket = 0, skipped = 0;
+    let fees = 0, vetoes = 0, barsInMarket = 0, skipped = 0, cooldownUntil = -1;
     // Capped half-Kelly from this account's own recent trades (in R multiples); fixed risk until 20 trades exist.
     const riskFraction = () => {
         if (name !== REGIME) return o.riskPerTrade;
@@ -105,6 +123,7 @@ function runAccount(name, candles, timeline, o) {
         const pnl = position.side * position.qty * (fill - position.entry) - fee - position.entryFee;
         cash += position.side * position.qty * (fill - position.entry) - fee;
         fees += fee;
+        if (reason === "stop" && pnl < 0) cooldownUntil = bar + o.cooldownBars;
         trades.push({ side: position.side > 0 ? "long" : "short", entryTime: candles[position.bar].time ?? position.bar,
             exitTime: candles[bar].time ?? bar, entry: position.entry, exit: fill, qty: position.qty, pnl,
             returnOnRisk: pnl / position.risk, bars: bar - position.bar, reason });
@@ -121,7 +140,8 @@ function runAccount(name, candles, timeline, o) {
             if (position && (pending.side !== position.side)) close(open, bar, "signal_change");
             if (!position && pending.side !== 0) {
                 const entry = open * (1 + pending.side * o.slippage);
-                const stopDistance = o.atrStopMultiple * pending.atr;
+                const roundTripCost = entry * 2 * (o.feeRate + o.slippage);
+                const stopDistance = Math.max(o.atrStopMultiple * pending.atr, o.costFloorMultiple * roundTripCost);
                 const equityNow = cash;
                 let qty = (equityNow * riskFraction()) / stopDistance;
                 qty = Math.min(qty, equityNow / entry); // no leverage
@@ -129,8 +149,8 @@ function runAccount(name, candles, timeline, o) {
                     const entryFee = entry * qty * o.feeRate;
                     cash -= entryFee;
                     fees += entryFee;
-                    position = { side: pending.side, qty, entry, entryFee, bar, risk: stopDistance * qty,
-                        stop: entry - pending.side * stopDistance, target: entry + pending.side * stopDistance * o.rewardRisk };
+                    position = { side: pending.side, qty, entry, entryFee, bar, risk: stopDistance * qty, stopDistance, roundTripCost,
+                        best: entry, stop: entry - pending.side * stopDistance, target: entry + pending.side * stopDistance * o.rewardRisk };
                 }
             }
             pending = null;
@@ -140,9 +160,24 @@ function runAccount(name, candles, timeline, o) {
             barsInMarket++;
             const hitStop = position.side > 0 ? c.low <= position.stop : c.high >= position.stop;
             const hitTarget = position.side > 0 ? c.high >= position.target : c.low <= position.target;
-            if (hitStop) close(position.stop, bar, "stop");
+            if (hitStop) close(position.stop, bar, position.side * (position.stop - position.entry) > 0 ? "trail" : "stop");
             else if (hitTarget) close(position.target, bar, "target");
             else if (bar - position.bar >= o.maxHoldBars) close(c.close, bar, "time");
+        }
+        // 2b) after the close: breakeven and chandelier trail, effective from the next candle
+        if (position) {
+            const p = position;
+            p.best = p.side > 0 ? Math.max(p.best, c.high) : Math.min(p.best, c.low);
+            const gainR = p.side * (p.best - p.entry) / p.stopDistance;
+            if (o.breakevenAtR > 0 && gainR >= o.breakevenAtR) {
+                const breakeven = p.entry + p.side * p.roundTripCost;
+                p.stop = p.side > 0 ? Math.max(p.stop, breakeven) : Math.min(p.stop, breakeven);
+                const atrNow = byIndex.get(bar)?.atr;
+                if (o.trailAtrMultiple > 0 && atrNow) {
+                    const trail = p.best - p.side * o.trailAtrMultiple * atrNow;
+                    p.stop = p.side > 0 ? Math.max(p.stop, trail) : Math.min(p.stop, trail);
+                }
+            }
         }
         equity.push({ time: c.time ?? bar, equity: markToMarket(c.close) });
         // 3) decide at this close for the next open
@@ -152,6 +187,7 @@ function runAccount(name, candles, timeline, o) {
             if (side < 0 && !o.allowShort) side = 0;
             if (name === REGIME && row.skipped) skipped++;
             if (name !== BASELINE && row.veto && side !== 0) { vetoes++; side = 0; }
+            if (name !== BASELINE && !position && side !== 0 && bar < cooldownUntil) side = 0;
             const wantsChange = position ? side !== position.side && side !== 0 : side !== 0;
             if (wantsChange) pending = { side, atr: row.atr };
         }
