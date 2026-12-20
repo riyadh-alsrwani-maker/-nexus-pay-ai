@@ -376,9 +376,9 @@ const reviewTaskIds = new Set();
 
 const reviewTasks = [
     ["GLOBAL_RESEARCH", "قارن الأسواق حسب الطلب والمؤشرات المتاحة، واذكر الأدلة الناقصة."],
-    ["MARKET_INTELLIGENCE", "حلّل فرص الاستثمار في تطوير منتجات أو خدمات رقمية، وحدد ما يلزم للتحقق من الجدوى والمخاطر."],
-    ["BUSINESS_DISCOVERY", "استخرج فرصًا تجارية وحدد العميل المحتمل وكيفية اختبار الطلب دون إنفاق."],
-    ["PROBLEM_SOLVER", "حدد مشكلات عملية قابلة للحل، واقترح لكل مشكلة نموذجًا أوليًا قابلًا للاختبار."],
+    ["MARKET_INTELLIGENCE", "رتّب الأدوات المالية المتاحة حسب توافق المؤشرات وحالة السوق والسيولة، واذكر البيانات الناقصة."],
+    ["TRADING_CHIEF_STRATEGIST", "اجمع تقارير المحللين في قراءة واحدة: الاتجاه المرجّح ودرجة الثقة ومستوى الإلغاء والأدلة."],
+    ["QUANT_BACKTEST_VALIDATOR", "صمّم اختبارًا تاريخيًا (Walk-forward) للإشارة يشمل الرسوم والانزلاق ويقارن بالشراء والاحتفاظ."],
     ["REVENUE_GENERATION", "اقترح طرق دخل مشروعة من الحلول الرقمية دون تكلفة مقدمة، وميّز تقديرات الدخل عن الإيراد الفعلي."]
 ];
 
@@ -441,10 +441,11 @@ function appendListItem(list, text) {
 }
 
 const missionTracks = [
-    { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "MARKETING"] },
-    { title: "الحلول والخدمات المدرة للدخل", agents: ["PROBLEM_SOLVER", "DIGITAL_PRODUCTS", "REVENUE_GENERATION"] },
-    { title: "التحليل المالي والأصول", agents: ["FINANCIAL_ANALYSIS", "OWNER_ASSET_MANAGEMENT"] },
-    { title: "تطوير المشروع والجودة", agents: ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "FRONTEND_DEVELOPMENT", "DATABASE_ENGINEERING", "QUALITY_ASSURANCE", "SECURITY", "SYSTEM_MONITORING", "CENTRAL_ORCHESTRATOR"] }
+    { title: "مكتب التداول الاحترافي", agents: ["TRADING_CHIEF_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"] },
+    { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "MARKET_PAPER_RESEARCH", "MARKETING"] },
+    { title: "الحلول والخدمات المدرة للدخل", agents: ["DIGITAL_PRODUCTS", "REVENUE_GENERATION"] },
+    { title: "الأصول والمحفظة", agents: ["OWNER_ASSET_MANAGEMENT", "PORTFOLIO_MANAGER"] },
+    { title: "تطوير المشروع والجودة", agents: ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "FRONTEND_DEVELOPMENT", "DATABASE_ENGINEERING", "QUALITY_ASSURANCE", "DEFENSIVE_CRYPTOGRAPHY", "SYSTEM_MONITORING", "CENTRAL_ORCHESTRATOR"] }
 ];
 
 function showMissionTracks(tasks) {

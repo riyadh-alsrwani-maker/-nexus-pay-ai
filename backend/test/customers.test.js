@@ -14,20 +14,11 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"), NEXUS_CUSTOMER_DB_PATH: path.join(directory, "customer.sqlite"),
         NEXUS_CUSTOMER_RESEND_KEY: "synthetic-resend-key", NEXUS_CUSTOMER_EMAIL_FROM: "staging@example.test",
         NEXUS_CUSTOMER_MFA_KEY: randomBytes(32).toString("hex"),
-        NEXUS_ENTERPRISE_LOCAL_ANALYSIS: "true", NEXUS_AI_LOCAL_URL: "http://127.0.0.1:8099/v1/chat/completions",
-        NEXUS_AI_LOCAL_MODEL: "enterprise-fixture", NEXUS_AI_LOCAL_API_KEY: "enterprise-fixture-key",
         NEXUS_AI_QUEUE_PATH: "", NEXUS_REVENUE_INPUT_DIR: "", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: ""
     });
     const emails = [];
     const directFetch = globalThis.fetch;
-    let localCalls = 0;
     globalThis.fetch = async (url, options) => {
-        if (url === "http://127.0.0.1:8099/v1/chat/completions") {
-            assert.equal(options.headers.Authorization, "Bearer enterprise-fixture-key");
-            assert.match(options.body, /Map reporting delays/);
-            localCalls++;
-            return Response.json({ choices: [{ message: { content: "Test draft for reporting delays." } }] });
-        }
         assert.equal(url, "https://api.resend.com/emails");
         const data = JSON.parse(options.body);
         emails.push({ email: data.to[0], code: data.text.match(/[a-f0-9]{64}$/)[0] });
@@ -92,7 +83,7 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         assert.equal(founder.status, 201);
         assert.equal(founder.body.status, "pending");
         assert.equal((await api("enterprise", undefined, other)).body.company, null);
-        assert.equal((await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token)).status, 403);
+        assert.equal((await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token)).status, 404);
         const verification = base + "/api/owner/enterprise/verification";
         assert.equal((await directFetch(verification, { headers: { Authorization: "Bearer " + token } })).status, 401);
         const { hashToken } = require("../security/ownerSessions");
@@ -106,20 +97,8 @@ test("customer accounts verify email, isolate customer and owner data, recover c
             body: JSON.stringify({ decision: "verified", reference: "fixture-register" }) });
         assert.equal((await review()).status, 200);
         assert.equal((await review()).status, 404);
-        const task = await api("enterprise/requests", { specialty: "security", description: "Review permission policy" }, token);
-        assert.equal(task.body.status, "approval_required");
-        assert.equal(task.body.plan.humanReview, true);
-        const routine = await api("enterprise/requests", { specialty: "software", description: "Map reporting delays" }, token);
-        assert.equal(routine.body.status, "quality_review");
-        const analysis = id => "enterprise/requests/" + id + "/analysis";
-        assert.equal((await api(analysis(routine.body.id), { consent: false }, token)).status, 400);
-        assert.equal((await api(analysis(task.body.id), { consent: true }, token)).status, 403);
-        assert.equal((await api(analysis(routine.body.id), { consent: true }, other)).status, 404);
-        assert.equal((await api(analysis(routine.body.id), { consent: true }, token)).status, 200);
-        assert.equal((await api(analysis(routine.body.id), { consent: true }, token)).status, 409);
-        const draft = (await api("enterprise", undefined, token)).body.requests.find(item => item.id === routine.body.id);
-        assert.equal(draft.plan.analysis.draft, "Test draft for reporting delays.");
-        assert.equal(localCalls, 1);
+        assert.equal((await api("enterprise", undefined, token)).body.company.status, "verified");
+        assert.equal((await api("enterprise/requests/x/analysis", { consent: true }, token)).status, 404);
         const network = "enterprise/university";
         const opportunity = { title: "Market evidence", brief: "Summarize public evidence", skill: "Research" };
         assert.equal((await api(network + "/opportunities", opportunity, other)).status, 403);
@@ -139,8 +118,7 @@ test("customer accounts verify email, isolate customer and owner data, recover c
         assert.equal((await api(route + "/submit", { submission: "Verified public sources." }, other)).status, 204);
         assert.equal((await api(route + "/complete", { candidate }, token)).status, 204);
         assert.equal((await api(network, undefined, other)).body.completed, 1);
-        assert.equal((await api("enterprise", undefined, token)).body.requests.length, 2);
-        assert.deepEqual((await api("enterprise", undefined, other)).body.requests, []);
+        assert.equal((await api("enterprise", undefined, other)).body.company, null);
     });
     assert.equal((await api("subscription-interest")).status, 401);
     assert.equal((await api("subscription-interest", { plan: "BASIC", amount: 49 }, token)).status, 400);

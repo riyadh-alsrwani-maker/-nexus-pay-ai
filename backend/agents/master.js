@@ -4,7 +4,7 @@ const { registry, agentById } = require("./registry");
 
 const isActive = task => task.status === "queued" || task.status === "running";
 const verified = new Set(["connected"]);
-const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "BUSINESS_DISCOVERY", "REVENUE_GENERATION", "COUNTRY_NEEDS_RESEARCH"]);
+const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "REVENUE_GENERATION", "COUNTRY_NEEDS_RESEARCH"]);
 const researchTopicByRole = Object.freeze({
     AI_RESEARCH_RADAR: "ai", SPECIALTY_DISCOVERY: "ai", AI_BENCHMARK_REVIEW: "ai",
     VENTURE_INNOVATION: "opportunities", INDUSTRY_PARTNERSHIP_RESEARCH: "opportunities",

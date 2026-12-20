@@ -15,16 +15,17 @@ const REGIMES = {
     ranging: ["تذبذب عرضي", COLORS.info], compression: ["انضغاط (تمهيد لحركة)", 0xb38cff],
     high_volatility: ["تقلب عالٍ", COLORS.warn]
 };
+// Mirrors the trading desk in agents/registry.js; the core sphere is TRADING_CHIEF_STRATEGIST.
 const AGENTS = [
-    { id: "trend", name: "محلل الاتجاه", role: "EMA 20 / 50 / 200", votes: ["ema_trend"] },
-    { id: "momentum", name: "محلل الزخم", role: "MACD · RSI (Wilder)", votes: ["macd", "rsi"] },
-    { id: "supertrend", name: "متتبع الترند", role: "Supertrend 10·3", votes: ["supertrend"] },
-    { id: "strength", name: "قوة الاتجاه", role: "ADX · +DI / −DI", votes: ["adx_direction"] },
-    { id: "volatility", name: "محلل التقلب", role: "Bollinger · ATR", votes: ["bollinger"] },
-    { id: "volume", name: "السيولة والحجم", role: "OBV · VWAP", votes: ["obv", "vwap"] },
-    { id: "risk", name: "مدير المخاطر", role: "له حق الرفض (فيتو)", risk: true },
-    { id: "news", name: "وكيل الأخبار", role: "قيد البناء", pending: true },
-    { id: "backtest", name: "مدقق الاختبار التاريخي", role: "قيد البناء", pending: true }
+    { id: "TECHNICAL_ANALYST", name: "المحلل الفني", role: "EMA · Supertrend", votes: ["ema_trend", "supertrend"] },
+    { id: "MOMENTUM_ANALYST", name: "محلل الزخم", role: "MACD · RSI (Wilder)", votes: ["macd", "rsi"] },
+    { id: "VOLATILITY_REGIME_ANALYST", name: "محلل التقلب وحالة السوق", role: "ADX · Bollinger", votes: ["adx_direction", "bollinger"] },
+    { id: "VOLUME_LIQUIDITY_ANALYST", name: "محلل السيولة والحجم", role: "OBV · VWAP", votes: ["obv", "vwap"] },
+    { id: "RISK_MANAGER", name: "مدير المخاطر", role: "له حق الرفض (فيتو)", risk: true },
+    { id: "NEWS_SENTIMENT_ANALYST", name: "محلل الأخبار والمشاعر", role: "قيد البناء", pending: true },
+    { id: "MACRO_ANALYST", name: "المحلل الاقتصادي الكلي", role: "قيد البناء", pending: true },
+    { id: "QUANT_BACKTEST_VALIDATOR", name: "مدقق الاختبار التاريخي", role: "قيد البناء", pending: true },
+    { id: "PORTFOLIO_MANAGER", name: "مدير المحفظة", role: "قيد البناء", pending: true }
 ];
 
 const stage = $("cc3d-stage");
