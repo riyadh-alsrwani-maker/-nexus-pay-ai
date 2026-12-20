@@ -187,16 +187,17 @@
 
 <section id="broker-bridge" class="cc3d demo" aria-labelledby="bridge-title">
 <div class="demo-shell">
-<header class="demo-head"><h2 id="bridge-title">جسر الوسيط (Tickmill · MT5)</h2>
-<p class="cc3d-sub">الوكيل يقترح صفقة ذهب من آخر شمعة يومية مغلقة، وأنت توافق، وبرنامج NexusBridge داخل MT5 ينفّذها بوقف خسارة وهدف. لا تُنفَّذ أي صفقة دون موافقتك.</p></header>
-<p id="bridge-state" class="demo-badge"></p>
+<header class="demo-head"><h2 id="bridge-title">التداول الحقيقي (Binance · MT5)</h2>
+<p class="cc3d-sub">الوكيل يقترح صفقة ذهب من آخر شمعة يومية مغلقة، وأنت توافق، ثم تُنفَّذ على Binance مباشرة من السيرفر (شراء PAXG مع وقف خسارة وهدف) أو عبر NexusBridge داخل MT5. لا تُنفَّذ أي صفقة دون موافقتك.</p></header>
+<p id="bridge-state" class="demo-badge"></p> <p id="bridge-binance" class="demo-badge"></p>
 <form id="bridge-form" class="cc3d-controls demo-controls">
+<label>المنصة<select id="bridge-venue"><option value="binance" selected>Binance (PAXG/USDT)</option><option value="mt5">MT5 (Tickmill)</option></select></label>
 <label>الوكيل<select id="bridge-agent"></select></label>
 <button type="submit">اقترح صفقة الآن</button>
 <button type="button" id="bridge-refresh" class="secondary">تحديث</button>
 <p id="bridge-status" class="cc3d-status" role="status"></p>
 </form>
-<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الوقت</th><th>الوكيل</th><th>الاتجاه</th><th>سعر المرجع</th><th>مسافة الوقف</th><th>مسافة الهدف</th><th>الحالة</th><th>اللوت</th><th>سعر التنفيذ</th><th>الإجراء</th></tr></thead><tbody id="bridge-tickets"></tbody></table></div>
+<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الوقت</th><th>المنصة</th><th>الوكيل</th><th>الاتجاه</th><th>سعر المرجع</th><th>مسافة الوقف</th><th>مسافة الهدف</th><th>الحالة</th><th>الكمية</th><th>سعر التنفيذ</th><th>الإجراء</th></tr></thead><tbody id="bridge-tickets"></tbody></table></div>
 <p id="bridge-empty" class="cc3d-muted">لا توجد تذاكر بعد.</p>
 <p class="cc3d-note demo-note">صفقات بمال حقيقي. حجم اللوت يُحسب داخل MT5 من رصيدك بحد أقصى للمخاطرة واللوت، مع حد خسارة يومي. النتائج الورقية السابقة لا تضمن نتائج حقيقية.</p>
 </div>

@@ -9,16 +9,19 @@ window.brokerBridgeUI = (() => {
         VOLATILITY_REGIME_ANALYST: "محلل التقلب", VOLUME_LIQUIDITY_ANALYST: "محلل السيولة والحجم"
     };
     const STATUS = { proposed: "بانتظار موافقتك", approved: "موافَق — بانتظار MT5", rejected: "مرفوضة", expired: "انتهت صلاحيتها",
-        sent: "أُرسلت إلى MT5", filled: "نُفّذت", failed: "لم تُنفّذ" };
+        sent: "قيد التنفيذ", filled: "نُفّذت — المركز مفتوح ومحمي", failed: "لم تُنفّذ", tested: "تجربة ناجحة (لم يُنفَّذ شيء)", closed: "أُغلقت (وقف أو هدف)" };
     const num = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
     let loaded = false;
 
     function cell(text, className) { const td = document.createElement("td"); td.textContent = text; if (className) td.className = className; return td; }
 
     function render(state) {
-        $("bridge-state").textContent = state.enabled ? "الجسر مفعّل · الرمز " + state.symbol + " · مخاطرة " + num.format(state.maxRisk * 100) + "% لكل صفقة"
-            : "الجسر مطفأ (NEXUS_LIVE_TRADING_ENABLED). يمكنك اقتراح التذاكر ومراجعتها، لكن MT5 لن يستلمها.";
-        $("bridge-state").dataset.tone = state.enabled ? "good" : "warn";
+        $("bridge-state").textContent = "MT5: " + (state.enabled ? "مفعّل · " + state.symbol : "مطفأ");
+        $("bridge-state").dataset.tone = state.enabled ? "good" : "muted";
+        const b = state.binance;
+        $("bridge-binance").textContent = "Binance: " + (!b.enabled ? "غير مفعّل (المفاتيح أو NEXUS_LIVE_TRADING_ENABLED)"
+            : (b.dryRun ? "وضع التجربة — لن يُنفَّذ أي أمر" : "تداول حقيقي") + " · " + b.symbol + " · حد أقصى " + num.format(b.maxNotional) + "$ للصفقة" + (b.testnet ? " · Testnet" : ""));
+        $("bridge-binance").dataset.tone = !b.enabled ? "muted" : b.dryRun ? "warn" : "good";
         const select = $("bridge-agent");
         if (!select.options.length) {
             for (const agent of state.agents) {
@@ -45,7 +48,7 @@ window.brokerBridgeUI = (() => {
                 actions.append(input, approve, reject);
             } else actions.textContent = t.message ?? "";
             tr.append(cell(new Date(t.createdAt).toLocaleString("ar", { dateStyle: "short", timeStyle: "short" })),
-                cell(NAMES[t.agent] ?? t.agent), cell(t.side === "buy" ? "شراء" : "بيع", t.side === "buy" ? "pos" : "neg"),
+                cell(t.venue === "binance" ? "Binance" : "MT5"), cell(NAMES[t.agent] ?? t.agent), cell(t.side === "buy" ? "شراء" : "بيع", t.side === "buy" ? "pos" : "neg"),
                 cell(num.format(t.referencePrice)), cell(num.format(t.stopDistance)), cell(num.format(t.targetDistance)),
                 cell(STATUS[t.status] ?? t.status), cell(t.lots === null ? "—" : num.format(t.lots)),
                 cell(t.fillPrice === null ? "—" : num.format(t.fillPrice)), actions);
@@ -64,7 +67,7 @@ window.brokerBridgeUI = (() => {
         const status = $("bridge-status");
         status.textContent = "الوكيل يقرأ آخر شمعة يومية مغلقة للذهب…";
         try {
-            const result = await request("agents/control/broker/propose", { body: { agent: $("bridge-agent").value } });
+            const result = await request("agents/control/broker/propose", { body: { agent: $("bridge-agent").value, venue: $("bridge-venue").value } });
             status.textContent = result.created ? "تذكرة جديدة بانتظار موافقتك." : "لا صفقة الآن: " + (result.proposal.reason ?? "");
             await refresh();
         } catch (error) { status.textContent = error.message; }
@@ -74,8 +77,8 @@ window.brokerBridgeUI = (() => {
         const status = $("bridge-status");
         if (decision === "approve" && confirm !== "APPROVE") { status.textContent = "اكتب APPROVE بالأحرف الكبيرة لتأكيد صفقة بمال حقيقي."; return; }
         try {
-            await request("agents/control/broker/tickets/" + encodeURIComponent(id) + "/" + decision, { body: { confirm } });
-            status.textContent = decision === "approve" ? "تمت الموافقة. أمام MT5 ثلاثون دقيقة لاستلامها." : "رُفضت التذكرة.";
+            const { ticket } = await request("agents/control/broker/tickets/" + encodeURIComponent(id) + "/" + decision, { body: { confirm } });
+            status.textContent = decision === "reject" ? "رُفضت التذكرة." : ticket.venue === "binance" ? (STATUS[ticket.status] ?? ticket.status) + (ticket.message ? " — " + ticket.message : "") : "تمت الموافقة. أمام MT5 ثلاثون دقيقة لاستلامها.";
             await refresh();
         } catch (error) { status.textContent = error.message; }
     }

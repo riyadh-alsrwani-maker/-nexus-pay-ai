@@ -157,13 +157,13 @@ router.get("/control/market-data", async (req, res, next) => {
     }
 });
 // Broker bridge (approval-only): propose from the latest closed daily gold candle, owner approves, MT5 EA executes.
-router.get("/control/broker", (req, res) => res.json(brokerBridge.status(req.owner.id)));
+router.get("/control/broker", async (req, res) => res.json(await brokerBridge.sync(req.owner.id)));
 router.post("/control/broker/propose", express.json({ limit: "2kb" }), async (req, res, next) => {
     if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
     try {
         const { candles } = await fetchKlines({ symbol: "PAXGUSDT", interval: "1d", limit: 400 });
         const proposal = proposeFromCandles(candles, req.body?.agent);
-        const result = brokerBridge.propose(req.owner.id, proposal);
+        const result = brokerBridge.propose(req.owner.id, proposal, req.body?.venue === "mt5" ? "mt5" : "binance");
         auditControl.run(req.owner.id, result.created ? "broker_ticket_proposed" : "broker_no_trade", "broker_bridge",
             JSON.stringify({ agent: proposal.agent, side: proposal.side ?? null, reason: proposal.reason ?? null }));
         return res.json(result);
@@ -173,11 +173,11 @@ router.post("/control/broker/propose", express.json({ limit: "2kb" }), async (re
         return next(error);
     }
 });
-router.post("/control/broker/tickets/:id/:decision", express.json({ limit: "1kb" }), (req, res) => {
+router.post("/control/broker/tickets/:id/:decision", express.json({ limit: "1kb" }), async (req, res) => {
     const decision = req.params.decision;
     if (!["approve", "reject"].includes(decision)) return res.status(404).json({ message: "Unknown decision" });
     try {
-        const ticket = brokerBridge.decide(req.owner.id, req.params.id, decision, req.body?.confirm);
+        const ticket = await brokerBridge.decide(req.owner.id, req.params.id, decision, req.body?.confirm);
         if (!ticket) return res.status(404).json({ message: "Ticket not found" });
         auditControl.run(req.owner.id, "broker_ticket_" + decision, "broker_bridge", JSON.stringify({ id: ticket.id, side: ticket.side }));
         return res.json({ ticket });

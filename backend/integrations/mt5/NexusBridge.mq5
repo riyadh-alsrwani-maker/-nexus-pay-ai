@@ -12,6 +12,7 @@
 //+------------------------------------------------------------------+
 #property copyright "NEXUS PAY AI"
 #property version   "1.00"
+#property description "NEXUS Gold Bridge: executes NEXUS PAY AI gold tickets only after owner approval (APPROVE). Every trade has a stop loss and take profit, with caps on risk, lots, spread and daily loss."
 
 #include <Trade/Trade.mqh>
 

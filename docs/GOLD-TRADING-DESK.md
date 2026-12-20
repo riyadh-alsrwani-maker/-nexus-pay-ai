@@ -47,3 +47,17 @@ Approval-only. `POST /api/owner/agents/control/broker/propose {agent}` reads the
 
 ### More professional skills
 `.claude/skills` adds 15 skills from tradermonty/claude-trading-skills (MIT) and `nexus-mt5-trading`, a modified copy of the MetaTrader MCP Server skill (MIT) that never executes without an explicit yes. Condensed gold versions for the agents: `pro-pre-trade-gate`, `pro-drawdown-breaker` (RISK_MANAGER), `pro-exit-manager`, `pro-cot-positioning`, `pro-event-calendar`, `pro-strategy-audit`, `pro-signal-postmortem`, `pro-lot-sizing`.
+
+
+## Binance execution (approval-only)
+
+The owner picks **Binance** in the real-trading panel, an agent proposes a ticket from the last closed daily PAXG candle, and only after the owner types `APPROVE` does the server:
+
+1. Check the account: trading allowed, no PAXG already held (free or locked), enough USDT.
+2. Size the order: risk `NEXUS_LIVE_MAX_RISK` of the USDT balance over the stop distance, capped by `NEXUS_BINANCE_MAX_NOTIONAL` and the free balance; reject below the exchange minimum.
+3. Buy at market, then place an OCO sell at once (take-profit limit + stop-loss limit). If the OCO fails, the bought quantity is sold at market immediately.
+4. Mark the ticket `closed` when the OCO finishes.
+
+Spot only: sell signals are not traded. Dry run (`NEXUS_BINANCE_DRY_RUN=true`, the default) validates the order with `/api/v3/order/test` and places nothing.
+
+Owner setup (never paste keys in chat): create a Binance API key with **Spot trading only, withdrawals disabled, IP allow-list**, then set `NEXUS_BINANCE_API_KEY`, `NEXUS_BINANCE_API_SECRET` and `NEXUS_LIVE_TRADING_ENABLED=true` in Railway. Binance blocks US IP addresses, so the Railway service region must be outside the US, and the IP allow-list needs a static outbound IP.
