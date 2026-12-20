@@ -31,7 +31,12 @@ const { openExecutionBridge, loadLimits } = require("./services/executionBridge"
 const execution = process.env.NEXUS_EXECUTION_LEDGER_PATH
     ? openExecutionBridge(process.env.NEXUS_EXECUTION_LEDGER_PATH, { limits: loadLimits(), eaSecret: process.env.NEXUS_EXECUTION_EA_SECRET })
     : undefined;
-app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution));
+const { openMarketStore } = require("./services/marketStore");
+const marketPath = process.env.NEXUS_MARKET_DATA_PATH
+    || (process.env.NEXUS_EXECUTION_LEDGER_PATH ? require("node:path").join(require("node:path").dirname(process.env.NEXUS_EXECUTION_LEDGER_PATH), "market.sqlite") : undefined);
+const market = marketPath ? openMarketStore(marketPath) : undefined;
+app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution, market));
+app.locals.closeMarket = () => market?.close();
 app.locals.closeExecution = () => execution?.close();
 app.use("/api/owner/execution", express.json({ limit: "192kb" }));
 app.use("/api/owner/agents/control/market-lab", express.json({ limit: "192kb" }));
@@ -126,6 +131,7 @@ const trading = createTradingRouter({ path: process.env.NEXUS_TRADING_LEDGER_PAT
 app.use("/api/owner/trading", trading);
 app.locals.closeTrading = trading.closeTrading;
 app.use("/api/owner/execution", require("./routes/ownerExecution").createOwnerExecutionRouter(execution));
+app.use("/api/owner/market", require("./routes/ownerMarket").createOwnerMarketRouter(market));
 const { evaluatePaperCopy } = require("./services/paperCopy");
 app.post("/api/owner/paper-copy", require("./security/ownerAuth"), (req, res) => {
     try { return res.json(evaluatePaperCopy(req.body)); }

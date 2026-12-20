@@ -19,6 +19,9 @@ input int    MaxSlippagePoints = 20;                     // Maximum deviation al
 input long   MagicNumber       = 20260101;               // Marks trades opened by this EA
 input double MaxLotsGuard      = 0.05;                   // Local volume cap, independent of the server
 input bool   AllowLiveAccount  = false;                  // Must be true to run on a real-money account
+input string FeedSymbols       = "EURUSD,GBPUSD,USDJPY"; // Symbols whose closed candles are sent to the server
+input string FeedTimeframes    = "1h";                   // Any of 1m,5m,15m,1h,4h,1d,1w (comma separated)
+input int    FeedBars          = 250;                    // Closed bars per push, 50 to 250
 
 CTrade trade;
 const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -347,6 +350,108 @@ void ReportClosedPositions()
      }
   }
 
+//--- live candles for the trading desk --------------------------------------------
+string          g_feedSymbol[];
+string          g_feedFrame[];
+ENUM_TIMEFRAMES g_feedPeriod[];
+datetime        g_feedLast[]; // open time of the newest bar already sent, per series
+
+bool PeriodOf(const string name, ENUM_TIMEFRAMES &period)
+  {
+   if(name == "1m")  { period = PERIOD_M1;  return true; }
+   if(name == "5m")  { period = PERIOD_M5;  return true; }
+   if(name == "15m") { period = PERIOD_M15; return true; }
+   if(name == "1h")  { period = PERIOD_H1;  return true; }
+   if(name == "4h")  { period = PERIOD_H4;  return true; }
+   if(name == "1d")  { period = PERIOD_D1;  return true; }
+   if(name == "1w")  { period = PERIOD_W1;  return true; }
+   return false;
+  }
+
+void SplitList(const string text, string &items[])
+  {
+   string parts[];
+   const int count = StringSplit(text, ',', parts);
+   ArrayResize(items, 0);
+   for(int i = 0; i < count; i++)
+     {
+      StringTrimLeft(parts[i]);
+      StringTrimRight(parts[i]);
+      if(parts[i] == "")
+         continue;
+      ArrayResize(items, ArraySize(items) + 1);
+      items[ArraySize(items) - 1] = parts[i];
+     }
+  }
+
+void SetUpFeed()
+  {
+   string symbols[], frames[];
+   SplitList(FeedSymbols, symbols);
+   SplitList(FeedTimeframes, frames);
+   for(int s = 0; s < ArraySize(symbols); s++)
+      for(int f = 0; f < ArraySize(frames); f++)
+        {
+         ENUM_TIMEFRAMES period;
+         if(!PeriodOf(frames[f], period) || ArraySize(g_feedSymbol) >= 60)
+           {
+            PrintFormat("NexusBridge: feed series %s %s skipped", symbols[s], frames[f]);
+            continue;
+           }
+         const int n = ArraySize(g_feedSymbol) + 1;
+         ArrayResize(g_feedSymbol, n);
+         ArrayResize(g_feedFrame, n);
+         ArrayResize(g_feedPeriod, n);
+         ArrayResize(g_feedLast, n);
+         g_feedSymbol[n - 1] = symbols[s];
+         StringToUpper(g_feedSymbol[n - 1]);
+         g_feedFrame[n - 1] = frames[f];
+         g_feedPeriod[n - 1] = period;
+         g_feedLast[n - 1] = 0;
+        }
+   PrintFormat("NexusBridge: sending closed candles for %d series.", ArraySize(g_feedSymbol));
+  }
+
+// MT5 bar times are in the broker's server time. The server wants UTC, so subtract the offset.
+// Real offsets are whole multiples of 15 minutes, which absorbs the small error of the estimate.
+long ServerToUtcOffsetSeconds()
+  {
+   const long raw = (long)TimeTradeServer() - (long)TimeGMT();
+   return (long)MathRound((double)raw / 900.0) * 900;
+  }
+
+void PushSeries(const int index)
+  {
+   const string symbol = g_feedSymbol[index];
+   if(!SymbolSelect(symbol, true))
+      return;
+   MqlRates rates[];
+   ArraySetAsSeries(rates, false); // oldest first
+   const int bars = (int)MathMax(50, MathMin(250, FeedBars));
+   const int copied = CopyRates(symbol, g_feedPeriod[index], 1, bars, rates); // start 1 skips the forming bar
+   if(copied < 1 || rates[copied - 1].time == g_feedLast[index])
+      return;
+   const long offset = ServerToUtcOffsetSeconds();
+   const int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+   string body = "symbol=" + symbol + "\ntimeframe=" + g_feedFrame[index] + "\n";
+   for(int i = 0; i < copied; i++)
+      body += StringFormat("%I64d,%s,%s,%s,%s,%I64d\n", (long)rates[i].time - offset,
+                           DoubleToString(rates[i].open, digits), DoubleToString(rates[i].high, digits),
+                           DoubleToString(rates[i].low, digits), DoubleToString(rates[i].close, digits), rates[i].tick_volume);
+   string response;
+   const int status = Call("POST", "/candles", body, response);
+   if(status == 200)
+      g_feedLast[index] = rates[copied - 1].time;
+   else
+      PrintFormat("NexusBridge: candle push for %s %s failed (%d): %s", symbol, g_feedFrame[index], status, OneLine(response));
+  }
+
+void PushFeed()
+  {
+   for(int i = 0; i < ArraySize(g_feedSymbol); i++)
+      PushSeries(i);
+  }
+
 //--- lifecycle ---------------------------------------------------------------
 int OnInit()
   {
@@ -373,6 +478,7 @@ int OnInit()
    if(PollSeconds < 5 || MaxLotsGuard <= 0.0)
       return INIT_PARAMETERS_INCORRECT;
    MathSrand((int)(TimeLocal() ^ GetTickCount()));
+   SetUpFeed();
    EventSetTimer(PollSeconds);
    PrintFormat("NexusBridge started on a %s account. Allow %s under Tools > Options > Expert Advisors > Allow WebRequest.",
                AccountMode(), ServerUrl);
@@ -388,4 +494,5 @@ void OnTimer()
   {
    ReportClosedPositions();
    PollOnce();
+   PushFeed();
   }

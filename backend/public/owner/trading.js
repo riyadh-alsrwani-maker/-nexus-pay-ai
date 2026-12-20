@@ -269,6 +269,70 @@ window.tradingDeskUI = (() => {
     ledger.addEventListener("toggle", () => { if (ledger.open) loadScorecard(); });
     element("trading-scorecard-refresh").onclick = () => { ledgerStatus.replaceChildren(); loadScorecard(); };
 
+    // Candles pushed by the MT5 Expert Advisor.
+    const feedSelect = element("trading-feed-series");
+    const feedStatus = element("trading-feed-status");
+    let loadedFeed = null;
+
+    async function refreshFeed() {
+        const session = token;
+        try {
+            const { enabled, series } = await request("market/symbols");
+            if (session !== token) return;
+            if (!enabled) {
+                feedSelect.replaceChildren(new Option("غير مفعّل على الخادم", ""));
+                feedStatus.textContent = "مخزن الشموع غير مفعّل. حدّد NEXUS_EXECUTION_LEDGER_PATH أو NEXUS_MARKET_DATA_PATH.";
+                return;
+            }
+            feedSelect.replaceChildren(...(series.length ? series.map(item => new Option(
+                item.symbol + " · " + item.timeframe + " · " + item.count + " شمعة" + (item.stale ? " · متقادمة" : ""), item.symbol + "|" + item.timeframe))
+                : [new Option("لا توجد سلاسل بعد: شغّل برنامج EA", "")]));
+            feedStatus.textContent = series.length ? "" : "لم يصل أي شمعة من MT5 بعد.";
+        } catch (error) {
+            if (session === token) feedStatus.textContent = error.message;
+        }
+    }
+
+    async function fetchFeed() {
+        const [symbol, timeframe] = feedSelect.value.split("|");
+        if (!symbol) throw Error("اختر سلسلة شموع أولاً.");
+        const session = token;
+        const feed = await request("market/candles?symbol=" + encodeURIComponent(symbol) + "&timeframe=" + encodeURIComponent(timeframe) + "&limit=250");
+        if (session !== token) throw Error("انتهت الجلسة.");
+        element("trading-symbol").value = symbol;
+        element("trading-timeframe").value = timeframe;
+        const state = feed.stale
+            ? "تنبيه: الأسعار متقادمة (آخر شمعة مغلقة قبل " + feed.ageMinutes + " دقيقة). قد يكون السوق مغلقًا أو برنامج EA متوقفًا، فلا تعتمد أمرًا بناءً عليها."
+            : "الأسعار حديثة (آخر شمعة مغلقة قبل " + feed.ageMinutes + " دقيقة).";
+        feedStatus.textContent = "حُمّلت " + feed.count + " شمعة لـ" + symbol + ". " + state;
+        return feed;
+    }
+
+    element("trading-feed-load").onclick = async () => {
+        try {
+            const feed = await fetchFeed();
+            const target = element("trading-candles");
+            target.value = JSON.stringify(feed.candles);
+            loadedFeed = { stale: feed.stale, text: target.value };
+            results.replaceChildren();
+        } catch (error) {
+            feedStatus.textContent = error.message;
+        }
+    };
+    element("trading-feed-settle").onclick = async () => {
+        try {
+            const feed = await fetchFeed();
+            element("trading-settle-candles").value = JSON.stringify(feed.candles);
+        } catch (error) {
+            ledgerStatus.textContent = error.message;
+        }
+    };
+    element("trading-feed-refresh").onclick = refreshFeed;
+    document.querySelector('.workspace-nav a[href="#workspace-trading"]').addEventListener("click", refreshFeed);
+
+    // True while the form still holds MT5 candles that were stale when loaded.
+    const feedIsStale = () => Boolean(loadedFeed?.stale) && element("trading-candles").value === loadedFeed.text;
+
     // The analysis request exactly as the form describes it, shared with the execution panel.
     function readAnalysisInput() {
         const body = { symbol: element("trading-symbol").value, timeframe: element("trading-timeframe").value,
@@ -278,7 +342,7 @@ window.tradingDeskUI = (() => {
         return body;
     }
 
-    return { readAnalysisInput, clear() {
+    return { readAnalysisInput, feedIsStale, clear() {
         form.reset();
         element("trading-settle-form").reset();
         status.replaceChildren();
@@ -287,5 +351,8 @@ window.tradingDeskUI = (() => {
         scorecard.replaceChildren();
         ledger.open = false;
         directory = undefined;
+        loadedFeed = null;
+        feedStatus.replaceChildren();
+        feedSelect.replaceChildren(new Option("لا توجد سلاسل بعد", ""));
     } };
 })();

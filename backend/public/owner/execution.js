@@ -121,6 +121,7 @@ window.executionUI = (() => {
 
     action("execution-propose-form", "submit", async () => {
         const session = token;
+        if (window.tradingDeskUI.feedIsStale()) throw Error("بيانات MT5 المحمّلة متقادمة. حدّث الشموع قبل اقتراح أمر.");
         const body = { ...window.tradingDeskUI.readAnalysisInput(), volume: Number(element("execution-volume").value) };
         const result = await request("execution/propose", { body });
         if (session !== token) return;

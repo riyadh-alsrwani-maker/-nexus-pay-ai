@@ -62,3 +62,6 @@
     .trading-table.stacked td { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 0 }
     .trading-table.stacked td::before { content: attr(data-label); font-weight: 700 }
 }
+
+.trading-feed { display: grid; gap: .5rem; padding: .8rem; border: 1px dashed #728292; border-radius: .6rem }
+.trading-feed p { margin: 0 }
