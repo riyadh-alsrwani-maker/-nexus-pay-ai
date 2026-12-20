@@ -1,0 +1,51 @@
+.trading-form { display: grid; gap: .75rem; margin-block: 1rem }
+.trading-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem }
+.trading-form label { display: grid; gap: .3rem; font-weight: 600 }
+.trading-form input:not([type="checkbox"]), .trading-form select, .trading-form textarea {
+    width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .75rem; border: 1px solid #728292; border-radius: .4rem }
+.trading-form .trading-record { display: flex; align-items: center; gap: .5rem; font-weight: 400 }
+.trading-record input { width: auto }
+
+.trading-board { display: grid; gap: 1rem; margin-block: 1rem }
+.trading-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1rem }
+@media (max-width: 52rem) { .trading-top { grid-template-columns: minmax(0, 1fr) } }
+.trading-board .summary-grid { margin-block: 0 }
+
+.trading-verdict { display: inline-block; margin: .1rem 0 .6rem; padding: .2rem .8rem; border-radius: .5rem; font-size: 1.6rem; font-weight: 800 }
+.trading-badge { display: inline-block; padding: .1rem .55rem; border-radius: .4rem; font-size: .85rem; font-weight: 700; vertical-align: middle }
+.trading-verdict[data-stance="bullish"], .trading-badge[data-stance="bullish"] { background: #e3f5ea; color: #14663a }
+.trading-verdict[data-stance="bearish"], .trading-badge[data-stance="bearish"] { background: #fbe6e6; color: #8a1f1f }
+.trading-verdict[data-stance="neutral"], .trading-badge[data-stance="neutral"] { background: #eef1f4; color: #44505c }
+.trading-signal { border-inline-start: .35rem solid #728292 }
+.trading-signal[data-stance="bullish"] { border-inline-start-color: #14663a }
+.trading-signal[data-stance="bearish"] { border-inline-start-color: #8a1f1f }
+.trading-signal h3 { margin-block-end: .2rem }
+.trading-specialty { margin: 0 0 .6rem; opacity: .75; font-size: .9rem }
+.trading-confidence { margin: 0 0 .2rem; font-weight: 600 }
+.trading-signal progress { width: 100%; height: .6rem }
+.trading-signal ul { margin: .7rem 0; padding-inline-start: 1.2rem }
+
+.trading-gauge { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; margin-block: .5rem 1rem; font-size: .85rem }
+.trading-track { position: relative; height: .6rem; border-radius: 1rem; background: linear-gradient(90deg, #d9534f 0, #e5e9ee 45%, #e5e9ee 55%, #2e9d5f 100%) }
+.trading-marker { position: absolute; top: 50%; inset-inline-start: var(--position, 50%); width: 1rem; height: 1rem; box-sizing: border-box;
+    transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; background: #142e4c; box-shadow: 0 0 0 1px #142e4c }
+
+.trading-svg { display: block; width: 100%; height: auto; background: #fff; border: 1px solid #c2d0d9; border-radius: .5rem }
+.trading-svg polyline { fill: none }
+.trading-svg .close { stroke: #142e4c; stroke-width: 2 }
+.trading-svg .fast { stroke: #b36200; stroke-width: 1.5 }
+.trading-svg .slow { stroke: #6b3fa0; stroke-width: 1.5 }
+.trading-svg .band { stroke: #728292; stroke-width: 1; stroke-dasharray: 4 3 }
+.trading-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .6rem 0 0; padding: 0; list-style: none; font-size: .85rem }
+.trading-legend li::before { content: ""; display: inline-block; width: 1.2rem; margin-inline-end: .35rem; vertical-align: middle; border-top: 3px solid currentColor }
+.trading-legend [data-line="close"]::before { border-color: #142e4c }
+.trading-legend [data-line="fast"]::before { border-color: #b36200 }
+.trading-legend [data-line="slow"]::before { border-color: #6b3fa0 }
+.trading-legend [data-line="band"]::before { border-top-style: dashed; border-color: #728292 }
+
+.trading-skipped { margin: 0; opacity: .8 }
+.trading-notice { margin: 0; padding: .7rem 1rem; border-inline-start: .3rem solid #b36200; background: #fff8ec }
+.trading-table-wrap { overflow-x: auto }
+.trading-table { width: 100%; border-collapse: collapse }
+.trading-table caption { padding-block-end: .5rem; font-weight: 700; text-align: start }
+.trading-table th, .trading-table td { padding: .5rem; border-bottom: 1px solid #c2d0d9; text-align: start }

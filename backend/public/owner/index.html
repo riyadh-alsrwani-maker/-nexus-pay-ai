@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
 <link rel="stylesheet" href="/owner/growth.css">
+<link rel="stylesheet" href="/owner/trading.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
 <script src="/owner/operations.js" defer></script>
@@ -14,6 +15,7 @@
 <script src="/owner/bank.js" defer></script>
 <script src="/owner/workspace.js" defer></script>
 <script src="/owner/market-lab.js" defer></script>
+<script src="/owner/trading.js" defer></script>
 <script src="/owner/paper-research.js" defer></script>
 </head>
 <body>
@@ -62,6 +64,7 @@
 <section id="private" hidden>
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
 <a href="#quant-console">نظرة عامة</a>
+<a href="#workspace-trading">غرفة التداول</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-markets">غرفة الأسواق</a>
 <a href="#workspace-ai">عالم الوكلاء</a>
@@ -92,6 +95,38 @@
 
 </div></section>
 <div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
+<section id="workspace-trading" class="workspace-section trading-desk" aria-labelledby="workspace-trading-title">
+<h2 id="workspace-trading-title" class="workspace-title">غرفة التداول بالذكاء الاصطناعي</h2>
+<p>يقرأ بروفيسورات الذكاء الاصطناعي الشموع التي تدخلها، ويصدر كلٌّ منهم إشارته بتخصصه، ثم يُحسب الإجماع ويُقاس أداء كل بروفيسور لاحقًا. التحليل بحثي والتنفيذ ورقي فقط، ولا يضمن أي مؤشر نتيجة.</p>
+<form id="trading-form" class="trading-form">
+<div class="trading-fields">
+<label>الرمز<input id="trading-symbol" dir="ltr" maxlength="16" pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]{0,15}" value="DEMO" required></label>
+<label>الإطار الزمني<select id="trading-timeframe">
+<option value="1m">دقيقة</option><option value="5m">5 دقائق</option><option value="15m">15 دقيقة</option>
+<option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d" selected>يوم</option><option value="1w">أسبوع</option>
+</select></label>
+<label>درجة الاقتصاد الكلي من -1 إلى 1 (اختياري)<input id="trading-macro" type="number" min="-1" max="1" step="0.1" dir="ltr"></label>
+<label>درجة المعنويات والأخبار من -1 إلى 1 (اختياري)<input id="trading-sentiment" type="number" min="-1" max="1" step="0.1" dir="ltr"></label>
+</div>
+<label>الشموع: من 50 إلى 250 شمعة بصيغة JSON، أو سطر لكل شمعة بالترتيب high,low,close أو time,high,low,close
+<textarea id="trading-candles" dir="ltr" rows="6" maxlength="150000" required></textarea></label>
+<label class="trading-record"><input id="trading-record" type="checkbox"> سجّل الإشارات في سجل الأداء (يتطلب وقت UTC لكل شمعة)</label>
+<div class="actions"><button type="button" id="trading-example">تحميل مثال اصطناعي</button><button type="submit">حلّل السوق</button></div>
+</form>
+<p id="trading-status" role="status"></p>
+<div id="trading-results" aria-live="polite"></div>
+<details id="trading-ledger" class="growth-center">
+<summary>سجل أداء البروفيسورات</summary>
+<p>تُقيَّم كل إشارة مسجّلة بالشموع التي تأتي بعدها: إصابة إن اتجه السعر مع الإشارة قبل لمس مستوى الإلغاء. وبعد 10 إشارات مقيَّمة يتغير وزن البروفيسور في الإجماع بحسب نسبة إصابته.</p>
+<form id="trading-settle-form" class="trading-form">
+<label>شموع لاحقة بوقت UTC لكل شمعة، للرمز والإطار المختارين أعلاه
+<textarea id="trading-settle-candles" dir="ltr" rows="4" maxlength="150000" required></textarea></label>
+<div class="actions"><button type="submit">قيّم الإشارات المعلّقة</button><button type="button" id="trading-scorecard-refresh">تحديث السجل</button></div>
+</form>
+<p id="trading-ledger-status" role="status"></p>
+<div id="trading-scorecard"></div>
+</details>
+</section>
 <section id="workspace-finance" class="workspace-section" aria-labelledby="workspace-finance-title"><h2 id="workspace-finance-title" class="workspace-title">المالية والأصول</h2>
 <div id="owner-summary" class="summary-grid"></div>
 <div class="finance-sections">
