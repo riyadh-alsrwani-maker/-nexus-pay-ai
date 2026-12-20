@@ -130,3 +130,13 @@
     .demo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
     .demo .demo-shell { padding: .8rem }
 }
+
+.cc3d-hmm { margin: .4rem 0 0; font-size: .8rem; color: #dccbff }
+.cc3d-hmm:empty { display: none }
+.demo-hmm { margin-top: 1.2rem; background: #07102a; border: 1px solid #1d3364; border-radius: .9rem; padding: .3rem 1rem .8rem }
+.demo-hmm-bars { display: grid; gap: .45rem }
+.demo-hmm-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 4rem; align-items: center; gap: .7rem; font-size: .85rem; color: #9fb6dc }
+.demo-hmm-row i { height: .55rem; border-radius: 999px; background: linear-gradient(to left, #4cc9ff var(--w), #1b2d57 var(--w)) }
+.demo-hmm-row.is-top { color: #fff; font-weight: 700 }
+.demo-hmm-row.is-top i { background: linear-gradient(to left, #ffd166 var(--w), #1b2d57 var(--w)) }
+.demo-hmm-row b { text-align: end; font-variant-numeric: tabular-nums }

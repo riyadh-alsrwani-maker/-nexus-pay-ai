@@ -79,7 +79,7 @@
 <div id="cc3d-labels" class="cc3d-labels" aria-hidden="true"></div>
 <div id="cc3d-tooltip" class="cc3d-tooltip" hidden></div>
 <header class="cc3d-hud cc3d-top">
-<div><h2 id="cc3d-title">مركز القيادة</h2><p class="cc3d-sub">شبكة وكلاء التداول بالذكاء الاصطناعي</p></div>
+<div><h2 id="cc3d-title">مركز القيادة</h2><p class="cc3d-sub">شبكة وكلاء تداول الذهب بالذكاء الاصطناعي</p></div>
 <div class="cc3d-ticker"><span id="cc3d-symbol">—</span><strong id="cc3d-price">—</strong><span id="cc3d-regime" class="cc3d-badge">بانتظار التحليل</span></div>
 </header>
 <aside class="cc3d-hud cc3d-side" aria-live="polite">
@@ -88,14 +88,15 @@
 <div class="cc3d-gauge" aria-hidden="true"><span class="cc3d-gauge-bar"></span><span id="cc3d-gauge-marker" class="cc3d-gauge-marker"></span></div>
 <div class="cc3d-gauge-scale"><span>إيجابي +100</span><strong id="cc3d-score">0</strong><span>−100 سلبي</span></div>
 <p id="cc3d-agreement" class="cc3d-muted"></p>
+<p id="cc3d-hmm" class="cc3d-hmm"></p>
 <dl id="cc3d-facts" class="cc3d-facts"></dl>
 <p id="cc3d-source" class="cc3d-muted"></p>
 </aside>
 <form id="cc3d-form" class="cc3d-hud cc3d-controls">
 <label>المصدر
 <select id="cc3d-source-select">
-<optgroup label="عملات رقمية (مباشر)"><option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option><option value="BNBUSDT">BNB / USDT</option><option value="XRPUSDT">XRP / USDT</option></optgroup>
-<optgroup label="بيانات تجريبية"><option value="demo:up" selected>سيناريو صاعد</option><option value="demo:down">سيناريو هابط</option><option value="demo:range">سيناريو عرضي</option></optgroup>
+<optgroup label="الذهب (مباشر)"><option value="PAXGUSDT">ذهب PAXG / USDT</option></optgroup>
+<optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
 </select></label>
 <label>الإطار الزمني
 <select id="cc3d-interval" disabled><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option></select></label>
@@ -109,13 +110,13 @@
 
 <section id="demo-account" class="cc3d demo" aria-labelledby="demo-title">
 <div class="demo-shell">
-<header class="demo-head"><div><h2 id="demo-title">الحساب التجريبي للوكلاء</h2>
+<header class="demo-head"><div><h2 id="demo-title">الحساب التجريبي لوكلاء الذهب</h2>
 <p class="cc3d-sub">كل وكيل يتداول بأموال ورقية على نفس البيانات التاريخية، مع الرسوم والانزلاق ووقف الخسارة، ثم تقرير الأرباح والخسائر.</p></div></header>
 <form id="demo-form" class="cc3d-controls demo-controls">
 <label>المصدر
 <select id="demo-source">
-<optgroup label="عملات رقمية (تاريخ حقيقي)"><option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option><option value="BNBUSDT">BNB / USDT</option><option value="XRPUSDT">XRP / USDT</option></optgroup>
-<optgroup label="بيانات تجريبية"><option value="demo:up" selected>سيناريو صاعد</option><option value="demo:down">سيناريو هابط</option><option value="demo:range">سيناريو عرضي</option></optgroup>
+<optgroup label="الذهب (تاريخ حقيقي)"><option value="PAXGUSDT">ذهب PAXG / USDT</option></optgroup>
+<optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
 </select></label>
 <label>الإطار الزمني<select id="demo-interval" disabled><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option></select></label>
 <label>رصيد البداية ($)<input id="demo-balance" type="number" min="100" max="1000000000" step="100" value="10000" inputmode="numeric"></label>
@@ -132,6 +133,8 @@
 <dl id="demo-stats" class="demo-stats"></dl>
 </div>
 <figure class="demo-figure"><figcaption>منحنى رصيد كل حساب</figcaption><svg id="demo-chart" role="img" aria-label="منحنى الرصيد لكل وكيل مقارنة بالشراء والاحتفاظ"></svg><div id="demo-legend" class="demo-legend"></div></figure>
+<section class="demo-hmm" aria-labelledby="demo-hmm-title"><h3 id="demo-hmm-title">استراتيجي الحالات (HMM): حالة الذهب الآن</h3>
+<div id="demo-hmm-bars" class="demo-hmm-bars"></div><p id="demo-hmm-summary" class="cc3d-muted"></p></section>
 <h3>ترتيب الوكلاء حسب صافي الربح</h3>
 <div class="demo-scroll"><table class="demo-table"><thead><tr><th>#</th><th>الوكيل</th><th>التقييم</th><th>صافي الربح/الخسارة</th><th>العائد</th><th>الصفقات</th><th>نسبة الربح</th><th>معامل الربح</th><th>أقصى تراجع</th><th>تفوّق على المرجع</th></tr></thead><tbody id="demo-ranking"></tbody></table></div>
 <h3>آخر صفقات حساب الفريق</h3>

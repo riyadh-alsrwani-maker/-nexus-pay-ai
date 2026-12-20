@@ -4,14 +4,14 @@
 window.demoAccountUI = (() => {
     const $ = id => document.getElementById(id);
     const NAMES = {
-        TRADING_CHIEF_STRATEGIST: "كبير الاستراتيجيين (الفريق)", TECHNICAL_ANALYST: "المحلل الفني",
+        TRADING_CHIEF_STRATEGIST: "كبير الاستراتيجيين (الفريق)", REGIME_SWITCHING_STRATEGIST: "استراتيجي الحالات (HMM)", TECHNICAL_ANALYST: "المحلل الفني",
         MOMENTUM_ANALYST: "محلل الزخم", VOLATILITY_REGIME_ANALYST: "محلل التقلب وحالة السوق",
         VOLUME_LIQUIDITY_ANALYST: "محلل السيولة والحجم", BUY_AND_HOLD: "الشراء والاحتفاظ (مرجع)"
     };
     const VERDICTS = { promising: ["واعد", "good"], marginal: ["هامشي", "warn"], losing: ["خاسر", "bad"],
         insufficient_sample: ["عينة غير كافية", "muted"], baseline: ["مرجع", "muted"] };
     const EXITS = { stop: "وقف خسارة", target: "هدف", time: "انتهاء المدة", signal_change: "تغيّر الإشارة", end_of_test: "نهاية الاختبار" };
-    const COLORS = { TRADING_CHIEF_STRATEGIST: "#4cc9ff", TECHNICAL_ANALYST: "#22e39b", MOMENTUM_ANALYST: "#ffd166",
+    const COLORS = { TRADING_CHIEF_STRATEGIST: "#4cc9ff", REGIME_SWITCHING_STRATEGIST: "#ffffff", TECHNICAL_ANALYST: "#22e39b", MOMENTUM_ANALYST: "#ffd166",
         VOLATILITY_REGIME_ANALYST: "#b38cff", VOLUME_LIQUIDITY_ANALYST: "#ff8fab", BUY_AND_HOLD: "#8aa4c8" };
     const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
     const pct = new Intl.NumberFormat("ar", { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
@@ -20,17 +20,23 @@ window.demoAccountUI = (() => {
     const signed = v => (v > 0 ? "+" : "") + money.format(v);
     let lastReport = null;
 
-    function demoCandles(kind) {
-        let seed = { up: 7, down: 11, range: 23 }[kind];
+    // Gold-like synthetic path (~$2,650) that switches between trend, chop and squeeze regimes.
+    function demoCandles(kind, length = 300) {
+        let seed = { regimes: 5, up: 7, down: 11, range: 23 }[kind] ?? 3;
         const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-        const drift = { up: 0.0012, down: -0.0012, range: 0 }[kind];
-        let p = 100;
-        return Array.from({ length: 999 }, (_, i) => {
-            const open = p;
-            p = Math.max(1, p * (1 + drift + (rand() - 0.5) * 0.022));
+        const gauss = () => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
+        const regimes = { up: [0.0012, 0.004], down: [-0.0012, 0.004], chop: [0, 0.008], squeeze: [0, 0.0015] };
+        const order = Object.keys(regimes);
+        let price = 2650, left = 0, current = kind === "down" ? "down" : kind === "range" ? "chop" : "up";
+        return Array.from({ length }, (_, i) => {
+            if (kind === "regimes" && left-- <= 0) { current = order[Math.floor(rand() * order.length)]; left = 40 + Math.floor(rand() * 60); }
+            const [mu, sd] = regimes[current];
+            const open = price;
+            price = price * Math.exp(mu + sd * gauss());
+            const wick = sd * (0.5 + rand());
             return { time: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), open,
-                high: Math.max(open, p) * (1 + rand() * 0.006), low: Math.min(open, p) * (1 - rand() * 0.006),
-                close: p, volume: Math.round(500 + rand() * 1500) };
+                high: Math.max(open, price) * (1 + wick / 2), low: Math.min(open, price) * (1 - wick / 2),
+                close: price, volume: Math.round(500 + rand() * 1500) };
         });
     }
 
@@ -131,6 +137,20 @@ window.demoAccountUI = (() => {
             return tr;
         }));
         $("demo-trades-empty").hidden = report.recentTrades.length > 0;
+        const desk = report.ranking.find(r => r.agent === "REGIME_SWITCHING_STRATEGIST");
+        const current = report.regimeDesk?.current;
+        $("demo-hmm-summary").textContent = desk ? "صافي " + signed(desk.netPnl) + " · " + plain.format(desk.trades) + " صفقة · تخطّى " +
+            plain.format(desk.lowConfidenceSkips) + " شمعة لأن الثقة أقل من " + pct.format(report.regimeDesk.confidenceThreshold).replace("+", "") : "";
+        const HMM = { TREND_UP: "اتجاه صاعد", TREND_DOWN: "اتجاه هابط", CHOP: "تذبذب", SQUEEZE: "انضغاط" };
+        $("demo-hmm-bars").replaceChildren(...(current ? Object.entries(current.probabilities) : []).map(([k, v]) => {
+            const row = document.createElement("div");
+            row.className = "demo-hmm-row" + (k === current.regime ? " is-top" : "");
+            const name = document.createElement("span"); name.textContent = HMM[k];
+            const bar = document.createElement("i"); bar.style.setProperty("--w", (v * 100).toFixed(1) + "%");
+            const val = document.createElement("b"); val.textContent = pct.format(v).replace("+", "");
+            row.append(name, bar, val);
+            return row;
+        }));
     }
 
     function toCsv() {
@@ -165,8 +185,8 @@ window.demoAccountUI = (() => {
         const options = { startingBalance: Number($("demo-balance").value), riskPerTrade: Number($("demo-risk").value), allowShort: !$("demo-long-only").checked };
         try {
             if (source.startsWith("demo:")) {
-                const report = await request("agents/control/agent-backtest", { body: { candles: demoCandles(source.slice(5)), options } });
-                render(report, "بيانات تجريبية مولّدة (ليست سوقاً حقيقياً)");
+                const report = await request("agents/control/agent-backtest", { body: { candles: demoCandles(source.slice(5), 999), options } });
+                render(report, "بيانات ذهب تجريبية مولّدة (ليست سوقاً حقيقياً)");
             } else {
                 const query = new URLSearchParams({ symbol: source, interval: $("demo-interval").value,
                     startingBalance: String(options.startingBalance), riskPerTrade: String(options.riskPerTrade), allowShort: String(options.allowShort) });

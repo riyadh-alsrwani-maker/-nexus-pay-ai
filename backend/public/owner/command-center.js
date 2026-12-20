@@ -10,6 +10,7 @@ const priceFormat = p => new Intl.NumberFormat("ar", { maximumFractionDigits: p 
 const pct = new Intl.NumberFormat("ar", { style: "percent", maximumFractionDigits: 2 });
 
 const COLORS = { bull: 0x22e39b, bear: 0xff4d6d, neutral: 0x8aa4c8, pending: 0x33415c, info: 0x4cc9ff, warn: 0xffb020 };
+const HMM_NAMES = { TREND_UP: "اتجاه صاعد", TREND_DOWN: "اتجاه هابط", CHOP: "تذبذب", SQUEEZE: "انضغاط" };
 const REGIMES = {
     trending_up: ["اتجاه صاعد", COLORS.bull], trending_down: ["اتجاه هابط", COLORS.bear],
     ranging: ["تذبذب عرضي", COLORS.info], compression: ["انضغاط (تمهيد لحركة)", 0xb38cff],
@@ -21,6 +22,7 @@ const AGENTS = [
     { id: "MOMENTUM_ANALYST", name: "محلل الزخم", role: "MACD · RSI (Wilder)", votes: ["macd", "rsi"] },
     { id: "VOLATILITY_REGIME_ANALYST", name: "محلل التقلب وحالة السوق", role: "ADX · Bollinger", votes: ["adx_direction", "bollinger"] },
     { id: "VOLUME_LIQUIDITY_ANALYST", name: "محلل السيولة والحجم", role: "OBV · VWAP", votes: ["obv", "vwap"] },
+    { id: "REGIME_SWITCHING_STRATEGIST", name: "استراتيجي الحالات (HMM)", role: "ثقة ≥ 80% · نصف كيلي", hmm: true },
     { id: "RISK_MANAGER", name: "مدير المخاطر", role: "له حق الرفض (فيتو)", risk: true },
     { id: "NEWS_SENTIMENT_ANALYST", name: "محلل الأخبار والمشاعر", role: "قيد البناء", pending: true },
     { id: "MACRO_ANALYST", name: "المحلل الاقتصادي الكلي", role: "قيد البناء", pending: true },
@@ -227,6 +229,14 @@ function applyAnalysis(result, meta) {
             node.state = veto ? -1 : 1;
             node.reasons = [veto ? "رفض: تقلب مرتفع (ATR " + pct.format(indicators.atrPercent) + ")" : "موافقة: التقلب ضمن الحدود (ATR " + pct.format(indicators.atrPercent) + ")"];
             color = veto ? COLORS.bear : COLORS.info;
+        } else if (node.agent.hmm) {
+            const h = result.hmm;
+            const sure = h && h.confidence >= 0.8;
+            node.state = !sure ? 0 : h.regime === "TREND_UP" ? 1 : h.regime === "TREND_DOWN" ? -1 : 0;
+            node.reasons = h ? [HMM_NAMES[h.regime] + " بثقة " + pct.format(h.confidence),
+                sure ? (h.regime === "CHOP" ? "سوق متذبذب: يقف جانباً" : h.regime === "SQUEEZE" ? "انضغاط: ينتظر كسر القناة" : "الثقة كافية للتداول")
+                    : "الثقة أقل من 80%: لا تداول"] : ["يحتاج 200 شمعة على الأقل"];
+            color = node.state > 0 ? COLORS.bull : node.state < 0 ? COLORS.bear : h?.regime === "SQUEEZE" && sure ? 0xb38cff : COLORS.neutral;
         } else if (!node.agent.pending) {
             const own = node.agent.votes.map(name => votes.get(name)).filter(Boolean);
             node.state = Math.sign(own.reduce((s, v) => s + v.value, 0));
@@ -281,21 +291,29 @@ function renderHud(result, meta, { veto, regimeName }) {
         return row;
     }));
     $("cc3d-source").textContent = meta.sourceLabel;
+    const h = result.hmm;
+    $("cc3d-hmm").textContent = h ? "نموذج HMM: " + HMM_NAMES[h.regime] + " بثقة " + pct.format(h.confidence) +
+        (h.confidence >= 0.8 ? "" : " (أقل من حد 80%)") : "";
 }
 
 // ---------- data ----------
-function demoCandles(kind) {
-    let seed = { up: 7, down: 11, range: 23 }[kind] ?? 3;
+// Gold-like synthetic path (~$2,650) that switches between trend, chop and squeeze regimes.
+function demoCandles(kind, length = 300) {
+    let seed = { regimes: 5, up: 7, down: 11, range: 23 }[kind] ?? 3;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const drift = { up: 0.0035, down: -0.0035, range: 0 }[kind] ?? 0;
-    let price = 100;
-    return Array.from({ length: 300 }, (_, i) => {
+    const gauss = () => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
+    const regimes = { up: [0.0012, 0.004], down: [-0.0012, 0.004], chop: [0, 0.008], squeeze: [0, 0.0015] };
+    const order = Object.keys(regimes);
+    let price = 2650, left = 0, current = kind === "down" ? "down" : kind === "range" ? "chop" : "up";
+    return Array.from({ length }, (_, i) => {
+        if (kind === "regimes" && left-- <= 0) { current = order[Math.floor(rand() * order.length)]; left = 40 + Math.floor(rand() * 60); }
+        const [mu, sd] = regimes[current];
         const open = price;
-        const wave = kind === "range" ? Math.sin(i / 9) * 0.012 : 0;
-        price = Math.max(1, price * (1 + drift + wave * 0.3 + (rand() - 0.5) * 0.02));
-        const high = Math.max(open, price) * (1 + rand() * 0.006);
-        const low = Math.min(open, price) * (1 - rand() * 0.006);
-        return { open, high, low, close: price, volume: Math.round(500 + rand() * 1500) };
+        price = price * Math.exp(mu + sd * gauss());
+        const wick = sd * (0.5 + rand());
+        return { time: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), open,
+            high: Math.max(open, price) * (1 + wick / 2), low: Math.min(open, price) * (1 - wick / 2),
+            close: price, volume: Math.round(500 + rand() * 1500) };
     });
 }
 
@@ -310,9 +328,9 @@ async function analyze() {
     try {
         if (source.startsWith("demo:")) {
             const kind = source.slice(5);
-            const candles = demoCandles(kind);
+            const candles = demoCandles(kind, 300);
             const result = await api("agents/control/technicals", { body: { candles } });
-            applyAnalysis(result, { candles, symbol: "تجريبي", sourceLabel: "بيانات تجريبية مولّدة — ليست سوقاً حقيقياً" });
+            applyAnalysis(result, { candles, symbol: "ذهب تجريبي", sourceLabel: "بيانات ذهب تجريبية مولّدة — ليست سوقاً حقيقياً" });
         } else {
             const data = await api("agents/control/market-data?symbol=" + encodeURIComponent(source) + "&interval=" + encodeURIComponent(interval));
             applyAnalysis(data.analysis, { candles: data.candles, symbol: data.symbol + " · " + data.interval,

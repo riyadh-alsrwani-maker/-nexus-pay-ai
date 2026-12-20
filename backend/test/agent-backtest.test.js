@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { runAgentBacktest, ANALYSTS, TEAM, BASELINE } = require("../services/agentBacktest");
+const { runAgentBacktest, ANALYSTS, TEAM, REGIME, BASELINE } = require("../services/agentBacktest");
 
 function market(n, drift, seed = 7) {
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -19,7 +19,7 @@ function market(n, drift, seed = 7) {
 test("every agent gets its own paper account plus a buy-and-hold baseline", () => {
     const report = runAgentBacktest(market(600, 0.001));
     assert.equal(report.mode, "paper_demo_account");
-    assert.deepEqual(new Set(report.ranking.map(r => r.agent)), new Set([TEAM, ...Object.keys(ANALYSTS)]));
+    assert.deepEqual(new Set(report.ranking.map(r => r.agent)), new Set([TEAM, REGIME, ...Object.keys(ANALYSTS)]));
     assert.equal(report.baseline.agent, BASELINE);
     for (const r of report.ranking) {
         assert.equal(r.startingBalance, 10_000);

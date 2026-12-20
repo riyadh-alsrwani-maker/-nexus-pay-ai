@@ -3,7 +3,7 @@
 const { registry: defaultRegistry } = require("./registry");
 
 const definitions = [
-    ["trading_desk", "مكتب التداول الاحترافي", "Professional trading desk", ["TRADING_CHIEF_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"]],
+    ["trading_desk", "مكتب التداول الاحترافي", "Professional trading desk", ["TRADING_CHIEF_STRATEGIST", "REGIME_SWITCHING_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"]],
     ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH", "MARKET_PAPER_RESEARCH"]],
     ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
     ["financial_analysis", "التحليل المالي", "Financial analysis", ["OWNER_ASSET_MANAGEMENT", "PORTFOLIO_MANAGER"]],

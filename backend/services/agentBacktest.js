@@ -5,6 +5,7 @@
 // Fees, slippage, ATR stops and the risk manager's veto apply to every account.
 
 const { analyzeTechnicals } = require("./indicators");
+const { detectRegimes } = require("./regimeHmm");
 
 const ANALYSTS = Object.freeze({
     TECHNICAL_ANALYST: ["ema_trend", "supertrend"],
@@ -13,13 +14,15 @@ const ANALYSTS = Object.freeze({
     VOLUME_LIQUIDITY_ANALYST: ["obv", "vwap"]
 });
 const TEAM = "TRADING_CHIEF_STRATEGIST";
+const REGIME = "REGIME_SWITCHING_STRATEGIST";
 const BASELINE = "BUY_AND_HOLD";
 const WINDOW = 250;
 const MIN_TRADES = 30;
 
 const DEFAULTS = Object.freeze({
     startingBalance: 10_000, riskPerTrade: 0.01, feeRate: 0.001, slippage: 0.0005,
-    atrStopMultiple: 2, rewardRisk: 2, maxHoldBars: 48, allowShort: true, maxVolatility: 0.05
+    atrStopMultiple: 2, rewardRisk: 2, maxHoldBars: 48, allowShort: true, maxVolatility: 0.05,
+    confidenceThreshold: 0.8, maxKellyRisk: 0.02
 });
 
 function readOptions(input = {}) {
@@ -33,11 +36,26 @@ function readOptions(input = {}) {
     check(Number.isFinite(o.rewardRisk) && o.rewardRisk >= 0.5 && o.rewardRisk <= 10, "Reward-to-risk must be 0.5–10");
     check(Number.isInteger(o.maxHoldBars) && o.maxHoldBars >= 1 && o.maxHoldBars <= 1000, "Max hold must be 1–1000 candles");
     check(typeof o.allowShort === "boolean", "allowShort must be true or false");
+    check(Number.isFinite(o.confidenceThreshold) && o.confidenceThreshold >= 0.5 && o.confidenceThreshold <= 0.99, "Confidence threshold must be 0.5–0.99");
+    check(Number.isFinite(o.maxKellyRisk) && o.maxKellyRisk > 0 && o.maxKellyRisk <= 0.05, "Kelly risk cap must be above 0 and at most 5%");
     return o;
 }
 
 // Signals per bar for every agent, computed once and shared by all accounts.
+// Regime desk: trade only when the HMM is at least `confidenceThreshold` sure of the regime.
+function regimeSignal(hmm, a, candle, o) {
+    if (!hmm || hmm.confidence < o.confidenceThreshold) return { side: 0, skipped: true };
+    const { ema50, donchian20 } = a.indicators;
+    if (hmm.regime === "TREND_UP") return { side: candle.close > ema50 ? 1 : 0 };
+    if (hmm.regime === "TREND_DOWN") return { side: candle.close < ema50 ? -1 : 0 };
+    if (hmm.regime === "SQUEEZE" && donchian20) {
+        return { side: candle.close >= donchian20.upper ? 1 : candle.close <= donchian20.lower ? -1 : 0 };
+    }
+    return { side: 0 }; // CHOP: stand aside
+}
+
 function signalTimeline(candles, options) {
+    const regimes = detectRegimes(candles);
     const rows = [];
     for (let i = WINDOW - 1; i < candles.length - 1; i++) {
         const a = analyzeTechnicals(candles.slice(i + 1 - WINDOW, i + 1));
@@ -48,8 +66,10 @@ function signalTimeline(candles, options) {
         }
         const { bias, agreement } = a.confluence;
         signals[TEAM] = agreement >= 0.5 ? (bias === "bullish" ? 1 : bias === "bearish" ? -1 : 0) : 0;
+        const regime = regimeSignal(regimes[i], a, candles[i], options);
+        signals[REGIME] = regime.side;
         const veto = a.regime === "high_volatility" || a.indicators.atrPercent > options.maxVolatility;
-        rows.push({ index: i, signals, veto, atr: a.indicators.atr14, regime: a.regime });
+        rows.push({ index: i, signals, veto, atr: a.indicators.atr14, regime: a.regime, hmm: regimes[i], skipped: Boolean(regime.skipped) });
     }
     return rows;
 }
@@ -60,7 +80,20 @@ function runAccount(name, candles, timeline, o) {
     let pending = null; // signal decided at a close, executed at the next open
     const trades = [];
     const equity = [];
-    let fees = 0, vetoes = 0, barsInMarket = 0;
+    let fees = 0, vetoes = 0, barsInMarket = 0, skipped = 0;
+    // Capped half-Kelly from this account's own recent trades (in R multiples); fixed risk until 20 trades exist.
+    const riskFraction = () => {
+        if (name !== REGIME) return o.riskPerTrade;
+        const recent = trades.slice(-50);
+        if (recent.length < 20) return Math.min(o.riskPerTrade, o.maxKellyRisk) / 2;
+        const wins = recent.filter(t => t.returnOnRisk > 0), losses = recent.filter(t => t.returnOnRisk <= 0);
+        if (!wins.length) return 0.0025;
+        if (!losses.length) return o.maxKellyRisk;
+        const w = wins.length / recent.length;
+        const b = (wins.reduce((s, t) => s + t.returnOnRisk, 0) / wins.length) / Math.abs(losses.reduce((s, t) => s + t.returnOnRisk, 0) / losses.length);
+        const kelly = w - (1 - w) / b;
+        return Math.min(o.maxKellyRisk, Math.max(0.0025, kelly / 2));
+    };
     const markToMarket = price => cash + (position ? position.side * position.qty * (price - position.entry) : 0);
 
     const close = (price, bar, reason) => {
@@ -87,7 +120,7 @@ function runAccount(name, candles, timeline, o) {
                 const entry = open * (1 + pending.side * o.slippage);
                 const stopDistance = o.atrStopMultiple * pending.atr;
                 const equityNow = cash;
-                let qty = (equityNow * o.riskPerTrade) / stopDistance;
+                let qty = (equityNow * riskFraction()) / stopDistance;
                 qty = Math.min(qty, equityNow / entry); // no leverage
                 if (qty > 0 && stopDistance > 0) {
                     const entryFee = entry * qty * o.feeRate;
@@ -114,6 +147,7 @@ function runAccount(name, candles, timeline, o) {
         if (row) {
             let side = name === BASELINE ? 1 : row.signals[name];
             if (side < 0 && !o.allowShort) side = 0;
+            if (name === REGIME && row.skipped) skipped++;
             if (name !== BASELINE && row.veto && side !== 0) { vetoes++; side = 0; }
             const wantsChange = position ? side !== position.side && side !== 0 : side !== 0;
             if (wantsChange) pending = { side, atr: row.atr };
@@ -121,7 +155,7 @@ function runAccount(name, candles, timeline, o) {
     }
     if (position) close(candles.at(-1).close, candles.length - 1, "end_of_test");
     equity[equity.length - 1].equity = cash;
-    return { trades, equity, fees, vetoes, barsInMarket, bars: candles.length - first - 1 };
+    return { trades, equity, fees, vetoes, skipped, barsInMarket, bars: candles.length - first - 1 };
 }
 
 function buyAndHold(candles, first, o) {
@@ -174,7 +208,7 @@ function summarize(agent, run, o) {
         profitFactor, expectancyPerTrade: trades.length ? netPnl / trades.length : null,
         averageR: trades.length && agent !== BASELINE ? trades.reduce((s, t) => s + t.returnOnRisk, 0) / trades.length : null,
         maxDrawdown: maxDrawdown(run.equity), sharpePerBar: sd > 0 ? mean / sd : null,
-        feesPaid: run.fees, riskVetoes: run.vetoes, exposure: run.bars ? run.barsInMarket / run.bars : 0,
+        feesPaid: run.fees, riskVetoes: run.vetoes, lowConfidenceSkips: run.skipped ?? 0, exposure: run.bars ? run.barsInMarket / run.bars : 0,
         exits: trades.reduce((m, t) => ({ ...m, [t.reason]: (m[t.reason] ?? 0) + 1 }), {})
     };
 }
@@ -194,7 +228,7 @@ function runAgentBacktest(candles, input) {
     analyzeTechnicals(candles.slice(-WINDOW));
     const timeline = signalTimeline(candles, o);
     const first = timeline[0].index;
-    const accounts = [TEAM, ...Object.keys(ANALYSTS)].map(agent => {
+    const accounts = [TEAM, REGIME, ...Object.keys(ANALYSTS)].map(agent => {
         const run = runAccount(agent, candles, timeline, o);
         return { summary: summarize(agent, run, o), run };
     });
@@ -217,6 +251,11 @@ function runAgentBacktest(candles, input) {
         ranking,
         equityCurves: Object.fromEntries([...accounts.map(a => [a.summary.agent, downsample(a.run.equity)]), [BASELINE, downsample(hold.equity)]]),
         recentTrades: team.run.trades.slice(-25).reverse(),
+        regimeDesk: {
+            current: timeline.at(-1).hmm,
+            recentTrades: accounts[1].run.trades.slice(-25).reverse(),
+            confidenceThreshold: o.confidenceThreshold
+        },
         notes: [
             "Paper money on historical candles. Past results do not predict future results.",
             "Signals use closed candles only; orders fill at the next open with slippage and fees.",
@@ -225,4 +264,4 @@ function runAgentBacktest(candles, input) {
     };
 }
 
-module.exports = { runAgentBacktest, ANALYSTS, TEAM, BASELINE, DEFAULTS };
+module.exports = { runAgentBacktest, ANALYSTS, TEAM, REGIME, BASELINE, DEFAULTS };
