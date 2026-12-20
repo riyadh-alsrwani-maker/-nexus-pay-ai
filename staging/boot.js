@@ -12,7 +12,7 @@ const directory = mkdtempSync(join(tmpdir(), "nexus-cloud-staging-"));
 const settings = {
     NODE_ENV: "production", HOST: process.env.NEXUS_STAGING_LOOPBACK === "true" ? "127.0.0.1" : "0.0.0.0", PORT: process.env.PORT ?? "8080",
     DATABASE_PATH: join(directory, "owner.sqlite"), NEXUS_CUSTOMER_DB_PATH: join(directory, "customers.sqlite"), NEXUS_INIT_NEW_DATABASE: "false",
-    NEXUS_AI_QUEUE_PATH: join(directory, "queue.sqlite"), NEXUS_AI_REMOTE_ENABLED: "false",
+    NEXUS_AI_QUEUE_PATH: join(directory, "queue.sqlite"), NEXUS_TRADING_LEDGER_PATH: join(directory, "trading.sqlite"), NEXUS_AI_REMOTE_ENABLED: "false",
     NEXUS_AI_EXTERNAL_AUTHORIZED: "false", NEXUS_AI_LOCAL_URL: "", NEXUS_AI_LOCAL_MODEL: "",
     NEXUS_AI_LOCAL_API_KEY: "", NEXUS_REVENUE_WORLD_BANK_COUNTRIES: "", NEXUS_REVENUE_INPUT_DIR: "",
     NEXUS_REVENUE_TRACKING_PATH: "", NEXUS_WORLD_BANK_STATE_PATH: "", NEXUS_OWNER_OTP_CHANNEL: "email",
@@ -58,6 +58,7 @@ process.once("SIGTERM", () => server.close(() => {
     app.locals.closeRevenue();
     app.locals.closeGrowth();
     app.locals.closeUniversity();
+    app.locals.closeTrading();
     app.locals.closeCustomers();
     app.locals.closeAgentQueue();
     db.close();

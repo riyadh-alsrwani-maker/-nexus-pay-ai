@@ -72,4 +72,4 @@ function runMarketLab(input) {
         markets, risk, paper: paper === undefined ? null : evaluatePaperCopy(paper) };
 }
 
-module.exports = { runMarketLab };
+module.exports = { runMarketLab, validateTimeline };

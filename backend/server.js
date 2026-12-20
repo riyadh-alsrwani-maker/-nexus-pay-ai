@@ -26,6 +26,7 @@ app.use(cors({
 }));
 
 app.use("/api/owner/agents/control/market-lab", express.json({ limit: "192kb" }));
+app.use("/api/owner/trading", express.json({ limit: "192kb" }));
 app.use(express.json({
     limit: "20kb"
 }));
@@ -111,6 +112,10 @@ const university = createUniversityRouter({ path: !queueMaintenance && process.e
     runtime: ownerAgents.universityRuntime });
 app.use("/api/owner/university", university);
 app.locals.closeUniversity = university.closeUniversity;
+const { createTradingRouter } = require("./routes/ownerTrading");
+const trading = createTradingRouter({ path: process.env.NEXUS_TRADING_LEDGER_PATH });
+app.use("/api/owner/trading", trading);
+app.locals.closeTrading = trading.closeTrading;
 const { evaluatePaperCopy } = require("./services/paperCopy");
 app.post("/api/owner/paper-copy", require("./security/ownerAuth"), (req, res) => {
     try { return res.json(evaluatePaperCopy(req.body)); }
