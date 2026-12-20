@@ -19,6 +19,7 @@ const { analyzeCandles } = require("../services/quantAnalysis");
 const { analyzeTechnicals } = require("../services/indicators");
 const { runAgentBacktest } = require("../services/agentBacktest");
 const { currentRegime } = require("../services/regimeHmm");
+const tradingSkills = require("../services/tradingSkills");
 const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
 const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
@@ -153,6 +154,7 @@ router.get("/control/market-data", async (req, res, next) => {
         return next(error);
     }
 });
+router.get("/control/trading-skills", (req, res) => res.json({ skills: tradingSkills.catalog() }));
 // Demo account: each trading agent trades paper money on the same history.
 router.post("/control/agent-backtest", (req, res) => {
     try {

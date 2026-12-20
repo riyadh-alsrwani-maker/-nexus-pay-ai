@@ -202,6 +202,35 @@ window.demoAccountUI = (() => {
         }
     }
 
+    const SKILL_NAMES = {
+        "desk-standards": "معايير تقارير المكتب", "gold-market-structure": "هيكل سوق الذهب والمستويات",
+        "gold-momentum": "قراءة الزخم", "gold-regime-analysis": "تصنيف حالة السوق والاستراتيجية المناسبة",
+        "gold-volume-liquidity": "الحجم والسيولة والتنفيذ", "gold-macro-drivers": "محركات الذهب الاقتصادية",
+        "gold-news-event-risk": "الأخبار ومخاطر الأحداث", "backtest-audit": "تدقيق الإعداد والاختبار التاريخي",
+        "risk-and-sizing": "إدارة المخاطر وحجم الصفقة", "trade-plan-exits": "خطة الصفقة وقواعد الخروج",
+        "journal-review": "مراجعة سجل التداول"
+    };
+    let skillsLoaded = false;
+    $("demo-skills").addEventListener("toggle", async event => {
+        if (!event.target.open || skillsLoaded) return;
+        try {
+            const { skills } = await request("agents/control/trading-skills");
+            skillsLoaded = true;
+            $("demo-skills-list").replaceChildren(...skills.map(skill => {
+                const li = document.createElement("li");
+                const title = document.createElement("strong");
+                title.textContent = SKILL_NAMES[skill.id] ?? skill.title;
+                const who = document.createElement("span");
+                who.textContent = " — " + skill.agents.length + " وكلاء";
+                li.title = skill.agents.join(", ");
+                li.append(title, who);
+                return li;
+            }));
+        } catch (error) {
+            $("demo-skills-list").textContent = error.message;
+        }
+    });
+
     $("demo-form").addEventListener("submit", run);
     $("demo-source").addEventListener("change", e => { $("demo-interval").disabled = e.target.value.startsWith("demo:"); });
     $("demo-csv").addEventListener("click", toCsv);
@@ -209,6 +238,6 @@ window.demoAccountUI = (() => {
 
     return {
         run,
-        clear() { lastReport = null; $("demo-report").hidden = true; $("demo-status").textContent = ""; }
+        clear() { lastReport = null; skillsLoaded = false; $("demo-skills").open = false; $("demo-skills-list").replaceChildren(); $("demo-report").hidden = true; $("demo-status").textContent = ""; }
     };
 })();

@@ -140,3 +140,8 @@
 .demo-hmm-row.is-top { color: #fff; font-weight: 700 }
 .demo-hmm-row.is-top i { background: linear-gradient(to left, #ffd166 var(--w), #1b2d57 var(--w)) }
 .demo-hmm-row b { text-align: end; font-variant-numeric: tabular-nums }
+
+.demo-skills { margin: 0 0 .9rem; background: #0a1430; border: 1px solid #24407a; border-radius: .9rem; padding: .6rem 1rem }
+.demo-skills summary { cursor: pointer; font-weight: 700; color: #fff }
+.demo-skills ul { margin: .4rem 0 0; padding-inline-start: 1.2rem; display: grid; gap: .25rem; font-size: .88rem }
+.demo-skills li span { color: #8fa8d0 }

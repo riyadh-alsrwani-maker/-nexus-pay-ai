@@ -30,3 +30,7 @@ Removed: BUSINESS_DISCOVERY, PROBLEM_SOLVER, FINANCIAL_ANALYSIS, SECURITY and th
 Added: TRADING_CHIEF_STRATEGIST, REGIME_SWITCHING_STRATEGIST, TECHNICAL_ANALYST, MOMENTUM_ANALYST, VOLATILITY_REGIME_ANALYST, VOLUME_LIQUIDITY_ANALYST, NEWS_SENTIMENT_ANALYST, MACRO_ANALYST, QUANT_BACKTEST_VALIDATOR, RISK_MANAGER (private providers), PORTFOLIO_MANAGER (private providers).
 
 Results are paper results on history and do not predict future returns.
+
+## Trading skills
+
+`backend/agents/skills/*.md` are professional playbooks (front matter: `id`, `title`, `agents`). `services/tradingSkills.js` validates them at startup and the orchestrator appends the matching playbooks to each trading agent's prompt (at most 5,000 characters per agent, so prompts stay under the 15,000-character provider limit). Every desk agent gets `desk-standards`, which fixes the report format (BIAS, CONFIDENCE, HORIZON, INVALIDATION, EVIDENCE, RISKS), plus its specialist skills: market structure, momentum, regime analysis, volume and liquidity, macro drivers, news and event risk, backtest audit, risk and sizing, trade plan and exits, journal review. `GET /api/owner/agents/control/trading-skills` lists them; the owner portal shows them in the demo-account section. To add a skill, add a Markdown file with the same front matter and run `npm test`.
