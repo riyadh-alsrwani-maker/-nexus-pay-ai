@@ -34,3 +34,9 @@ Results are paper results on history and do not predict future returns.
 ## Trading skills
 
 `backend/agents/skills/*.md` are professional playbooks (front matter: `id`, `title`, `agents`). `services/tradingSkills.js` validates them at startup and the orchestrator appends the matching playbooks to each trading agent's prompt (at most 5,000 characters per agent, so prompts stay under the 15,000-character provider limit). Every desk agent gets `desk-standards`, which fixes the report format (BIAS, CONFIDENCE, HORIZON, INVALIDATION, EVIDENCE, RISKS), plus its specialist skills: market structure, momentum, regime analysis, volume and liquidity, macro drivers, news and event risk, backtest audit, risk and sizing, trade plan and exits, journal review. `GET /api/owner/agents/control/trading-skills` lists them; the owner portal shows them in the demo-account section. To add a skill, add a Markdown file with the same front matter and run `npm test`.
+
+### Trader skill pack
+
+The 11 skills from the Trader pack (Jake Schincariol, MIT) are in two forms:
+- `.claude/skills/trader-*`: unchanged originals with their Python tools, for Claude Code sessions on this repository.
+- `backend/agents/skills/trader-*.md`: condensed, gold-adapted versions of each method, distributed to the NEXUS agents (risk gate → RISK_MANAGER, MARKET_PAPER_RESEARCH; budget sizing → PORTFOLIO_MANAGER, RISK_MANAGER, REGIME_SWITCHING_STRATEGIST; approval-only tickets → TRADING_CHIEF_STRATEGIST, PORTFOLIO_MANAGER; alerts → technical, momentum, volatility and volume analysts; news and disclosures → NEWS_SENTIMENT_ANALYST, MARKET_INTELLIGENCE; earnings and 13F → MACRO_ANALYST, MARKET_INTELLIGENCE; screener → MARKET_INTELLIGENCE, QUANT_BACKTEST_VALIDATOR, MARKET_PAPER_RESEARCH; rebalance and tax lots → PORTFOLIO_MANAGER, OWNER_ASSET_MANAGEMENT).

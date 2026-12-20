@@ -20,9 +20,16 @@ test("every trading desk agent gets the shared standards plus a specialist playb
 });
 
 test("non-trading agents get no trading playbook", () => {
-    for (const agent of registry.filter(a => !desk.includes(a.id) && a.id !== "MARKET_INTELLIGENCE")) {
+    const extra = ["MARKET_INTELLIGENCE", "OWNER_ASSET_MANAGEMENT", "MARKET_PAPER_RESEARCH"];
+    for (const agent of registry.filter(a => !desk.includes(a.id) && !extra.includes(a.id))) {
         assert.equal(skillContext(agent.id), "", agent.id);
     }
+});
+
+test("every desk agent also carries at least one Trader skill", () => {
+    for (const id of desk) assert.ok(skillsFor(id).some(skill => skill.id.startsWith("trader-")), id);
+    const traders = catalog().filter(skill => skill.id.startsWith("trader-"));
+    assert.equal(traders.length, 11);
 });
 
 test("catalog lists unique skills", () => {

@@ -208,7 +208,13 @@ window.demoAccountUI = (() => {
         "gold-volume-liquidity": "الحجم والسيولة والتنفيذ", "gold-macro-drivers": "محركات الذهب الاقتصادية",
         "gold-news-event-risk": "الأخبار ومخاطر الأحداث", "backtest-audit": "تدقيق الإعداد والاختبار التاريخي",
         "risk-and-sizing": "إدارة المخاطر وحجم الصفقة", "trade-plan-exits": "خطة الصفقة وقواعد الخروج",
-        "journal-review": "مراجعة سجل التداول"
+        "journal-review": "مراجعة سجل التداول",
+        "trader-risk-gate": "Trader · بوابة فحص المخاطر قبل الصفقة", "trader-budget-sizing": "Trader · الميزانية وحجم المراكز",
+        "trader-broker-approval": "Trader · تذاكر أوامر بالموافقة فقط", "trader-alerts-levels": "Trader · تنبيهات الأسعار والجلسات",
+        "trader-news-monitor": "Trader · مراقبة الأخبار", "trader-disclosure-tracker": "Trader · تتبع الإفصاحات العامة",
+        "trader-earnings-analyst": "Trader · تحليل النتائج المالية", "trader-screener-rules": "Trader · الفرز بالقواعد",
+        "trader-rebalance-bands": "Trader · إعادة التوازن", "trader-tax-lots": "Trader · تكلفة الشراء والأرباح المحققة",
+        "trader-copycat-13f": "Trader · ملكيات المؤسسات (13F)"
     };
     let skillsLoaded = false;
     $("demo-skills").addEventListener("toggle", async event => {
