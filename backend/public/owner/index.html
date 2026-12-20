@@ -18,6 +18,7 @@
 <script src="/owner/paper-research.js" defer></script>
 <script type="module" src="/owner/command-center.js"></script>
 <script src="/owner/demo-account.js" defer></script>
+<script type="module" src="/owner/agent-galaxy.js"></script>
 </head>
 <body>
 <main>
@@ -66,6 +67,7 @@
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
 <a href="#command-3d">مركز القيادة 3D</a>
 <a href="#demo-account">الحساب التجريبي</a>
+<a href="#agent-galaxy">مجرة الوكلاء</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-markets">غرفة الأسواق</a>
@@ -147,6 +149,38 @@
 <p class="cc3d-note demo-note">نتائج ورقية على بيانات تاريخية، والأداء السابق لا يضمن نتائج مستقبلية. الإشارات تُحسب على الشموع المغلقة فقط وتُنفّذ عند افتتاح الشمعة التالية مع رسوم 0.1% وانزلاق 0.05%. التقييم يحتاج 30 صفقة على الأقل.</p>
 </div>
 </div>
+</section>
+
+<section id="agent-galaxy" class="cc3d galaxy" aria-labelledby="galaxy-title">
+<div class="galaxy-stage" id="galaxy-stage">
+<canvas id="galaxy-canvas" aria-label="مجرة ثلاثية الأبعاد: كل ذراع حساب وكيل وكل نجمة صفقة مغلقة"></canvas>
+<div id="galaxy-labels" class="galaxy-labels"></div>
+<header class="cc3d-hud galaxy-head">
+<div><h2 id="galaxy-title">مجرة الوكلاء</h2><p class="cc3d-sub">كل ذراع حساب وكيل، وكل نجمة صفقة تطير إلى المركز عند إغلاقها. أخضر ربح، أحمر خسارة.</p></div>
+<p class="galaxy-date"><span id="galaxy-date">—</span></p>
+</header>
+<aside class="cc3d-hud galaxy-account" aria-live="polite">
+<p class="cc3d-muted">رصيد حساب <strong id="galaxy-selected">—</strong></p>
+<strong id="galaxy-balance" class="galaxy-balance">—</strong>
+<p id="galaxy-profit"></p>
+<dl class="galaxy-stats">
+<div><dt>الصفقات</dt><dd id="galaxy-trades">0</dd></div>
+<div><dt>نسبة الربح</dt><dd id="galaxy-wins">—</dd></div>
+<div><dt>أكبر تراجع</dt><dd id="galaxy-drop">0</dd></div>
+<div><dt>الوكلاء</dt><dd id="galaxy-agents">0</dd></div>
+</dl>
+<svg id="galaxy-curve" class="galaxy-curve" role="img" aria-label="منحنى رصيد الوكيل المختار حتى لحظة العرض"></svg>
+</aside>
+<aside class="cc3d-hud galaxy-rank"><h3>الترتيب الآن</h3><ol id="galaxy-top" class="galaxy-top"></ol></aside>
+<div class="cc3d-hud galaxy-controls">
+<button type="button" id="galaxy-play">تشغيل</button>
+<label>السرعة<select id="galaxy-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<label class="galaxy-scrub">الزمن<input type="range" id="galaxy-scrub" min="0" max="1000" value="0"></label>
+</div>
+<div id="galaxy-empty" class="galaxy-empty"><p>شغّل اختبار الحساب التجريبي لتظهر صفقات الوكلاء في المجرة.</p><button type="button" id="galaxy-run">شغّل الاختبار الآن</button></div>
+</div>
+<div class="galaxy-grid-wrap"><h3>أرباح وخسائر كل وكيل شهرياً</h3><div id="galaxy-grid" class="galaxy-grid"></div></div>
+<p class="cc3d-note"><span id="galaxy-source"></span> · اختبار على بيانات تاريخية مع الرسوم والانزلاق، وليس حساباً حقيقياً. الأداء السابق لا يضمن نتائج مستقبلية.</p>
 </section>
 
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">

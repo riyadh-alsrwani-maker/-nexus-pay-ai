@@ -86,6 +86,7 @@ window.demoAccountUI = (() => {
 
     function render(report, label) {
         lastReport = report;
+        document.dispatchEvent(new CustomEvent("nexus:demo-report", { detail: { report, label } }));
         const team = report.team, base = report.baseline;
         $("demo-report").hidden = false;
         $("demo-period").textContent = label + " · " + plain.format(report.period.bars) + " شمعة · من " +

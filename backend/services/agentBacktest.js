@@ -251,6 +251,10 @@ function runAgentBacktest(candles, input) {
         ranking,
         equityCurves: Object.fromEntries([...accounts.map(a => [a.summary.agent, downsample(a.run.equity)]), [BASELINE, downsample(hold.equity)]]),
         recentTrades: team.run.trades.slice(-25).reverse(),
+        // Compact per-agent trade log for replay views (galaxy): exit time, P&L, R multiple, side.
+        tradeLog: Object.fromEntries(accounts.map(a => [a.summary.agent, a.run.trades.slice(-400).map(t => ({
+            time: t.exitTime, pnl: Math.round(t.pnl * 100) / 100, r: Math.round(t.returnOnRisk * 100) / 100, side: t.side === "long" ? 1 : -1
+        }))])),
         regimeDesk: {
             current: timeline.at(-1).hmm,
             recentTrades: accounts[1].run.trades.slice(-25).reverse(),

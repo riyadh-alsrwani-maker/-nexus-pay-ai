@@ -30,6 +30,11 @@ test("every agent gets its own paper account plus a buy-and-hold baseline", () =
         assert.ok(report.equityCurves[r.agent].length <= 240);
     }
     assert.ok(report.ranking.every((r, i, all) => i === 0 || all[i - 1].netPnl >= r.netPnl));
+    for (const r of report.ranking) {
+        const log = report.tradeLog[r.agent];
+        assert.equal(log.length, Math.min(r.trades, 400));
+        if (r.trades <= 400) assert.ok(Math.abs(log.reduce((s, t) => s + t.pnl, 0) - r.netPnl) < 1);
+    }
 });
 
 test("trade P&L adds up to the account result", () => {

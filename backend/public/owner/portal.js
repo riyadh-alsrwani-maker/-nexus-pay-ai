@@ -35,6 +35,7 @@ function clearSession() {
     window.marketLabUI?.clear();
     window.commandCenter3D?.clear();
     window.demoAccountUI?.clear();
+    window.agentGalaxyUI?.clear();
     window.paperResearchUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
