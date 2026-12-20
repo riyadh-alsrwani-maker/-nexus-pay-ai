@@ -32,7 +32,7 @@ test("proposals come from the latest closed candle with cost-aware distances", (
     assert.throws(() => proposeFromCandles(trend(100, 0), "TECHNICAL_ANALYST"), RangeError);
 });
 
-test("ticket lifecycle: propose, approve with APPROVE, collect once, report", () => {
+test("ticket lifecycle: propose, approve with APPROVE, collect once, report", async () => {
     let now = Date.UTC(2026, 11, 20, 10);
     const bridge = createBrokerBridge(new Database(":memory:"), { clock: () => now, env: ENV });
     const { ticket } = bridge.propose(1, buyProposal);
@@ -40,9 +40,9 @@ test("ticket lifecycle: propose, approve with APPROVE, collect once, report", ()
     assert.equal(ticket.riskFraction, 0.005);
     assert.throws(() => bridge.propose(1, buyProposal), /open ticket/);
     assert.equal(bridge.nextForBridge().length, 0, "unapproved tickets are never served");
-    assert.throws(() => bridge.decide(1, ticket.id, "approve", "yes"), /APPROVE/);
-    assert.equal(bridge.decide(2, ticket.id, "approve", "APPROVE"), null, "other owners cannot decide");
-    assert.equal(bridge.decide(1, ticket.id, "approve", "APPROVE").status, "approved");
+    await assert.rejects(bridge.decide(1, ticket.id, "approve", "yes"), /APPROVE/);
+    assert.equal(await bridge.decide(2, ticket.id, "approve", "APPROVE"), null, "other owners cannot decide");
+    assert.equal((await bridge.decide(1, ticket.id, "approve", "APPROVE")).status, "approved");
     const lines = bridge.nextForBridge();
     assert.deepEqual(lines[0].split("|").slice(0, 5), [ticket.id, "buy", "45.00", "90.00", "0.0050"]);
     assert.equal(bridge.nextForBridge().length, 0, "a ticket is served only once");
@@ -53,12 +53,12 @@ test("ticket lifecycle: propose, approve with APPROVE, collect once, report", ()
     assert.throws(() => bridge.reportFromBridge({ id: ticket.id, status: "filled" }), /not awaiting/);
 });
 
-test("approved tickets expire after 30 minutes and daily limit holds", () => {
+test("approved tickets expire after 30 minutes and daily limit holds", async () => {
     let now = Date.UTC(2026, 11, 20, 10);
     const bridge = createBrokerBridge(new Database(":memory:"), { clock: () => now, env: ENV });
     for (let i = 0; i < 3; i++) {
         const { ticket } = bridge.propose(1, buyProposal);
-        bridge.decide(1, ticket.id, i === 0 ? "approve" : "reject", "APPROVE");
+        await bridge.decide(1, ticket.id, i === 0 ? "approve" : "reject", "APPROVE");
         if (i === 0) { now += 31 * 60_000; assert.equal(bridge.nextForBridge().length, 0); assert.equal(bridge.status(1).tickets[0].status, "expired"); }
     }
     assert.throws(() => bridge.propose(1, buyProposal), /Daily ticket limit/);
