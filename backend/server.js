@@ -25,6 +25,15 @@ app.use(cors({
     credentials: true
 }));
 
+// Order queue for the MT5 Expert Advisor. The EA router is signed (HMAC) and has its own
+// rate limit, so it is mounted before the shared limiter that would block regular polling.
+const { openExecutionBridge, loadLimits } = require("./services/executionBridge");
+const execution = process.env.NEXUS_EXECUTION_LEDGER_PATH
+    ? openExecutionBridge(process.env.NEXUS_EXECUTION_LEDGER_PATH, { limits: loadLimits(), eaSecret: process.env.NEXUS_EXECUTION_EA_SECRET })
+    : undefined;
+app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution));
+app.locals.closeExecution = () => execution?.close();
+app.use("/api/owner/execution", express.json({ limit: "192kb" }));
 app.use("/api/owner/agents/control/market-lab", express.json({ limit: "192kb" }));
 app.use("/api/owner/trading", express.json({ limit: "192kb" }));
 app.use(express.json({
@@ -116,6 +125,7 @@ const { createTradingRouter } = require("./routes/ownerTrading");
 const trading = createTradingRouter({ path: process.env.NEXUS_TRADING_LEDGER_PATH });
 app.use("/api/owner/trading", trading);
 app.locals.closeTrading = trading.closeTrading;
+app.use("/api/owner/execution", require("./routes/ownerExecution").createOwnerExecutionRouter(execution));
 const { evaluatePaperCopy } = require("./services/paperCopy");
 app.post("/api/owner/paper-copy", require("./security/ownerAuth"), (req, res) => {
     try { return res.json(evaluatePaperCopy(req.body)); }

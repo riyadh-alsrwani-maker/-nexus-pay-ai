@@ -34,6 +34,7 @@ function clearSession() {
     window.ownerBankUI?.clear();
     window.marketLabUI?.clear();
     window.tradingDeskUI?.clear();
+    window.executionUI?.clear();
     window.paperResearchUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
