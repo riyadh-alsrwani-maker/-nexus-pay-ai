@@ -49,3 +49,16 @@
 .trading-table { width: 100%; border-collapse: collapse }
 .trading-table caption { padding-block-end: .5rem; font-weight: 700; text-align: start }
 .trading-table th, .trading-table td { padding: .5rem; border-bottom: 1px solid #c2d0d9; text-align: start }
+
+.execution-actions { display: flex; flex-wrap: wrap; gap: .4rem }
+.execution-state { font-weight: 700 }
+.execution-state[data-halted="true"] { color: #8a1f1f }
+.execution-state[data-halted="false"] { color: #14663a }
+.execution-warning { margin: 0; padding: .7rem 1rem; border-inline-start: .3rem solid #8a1f1f; background: #fbe6e6; color: #5c1414 }
+
+@media (max-width: 40rem) {
+    .trading-table.stacked thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%) }
+    .trading-table.stacked tr { display: block; margin-block-end: .8rem; border: 1px solid #c2d0d9; border-radius: .6rem }
+    .trading-table.stacked td { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 0 }
+    .trading-table.stacked td::before { content: attr(data-label); font-weight: 700 }
+}

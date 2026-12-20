@@ -16,6 +16,7 @@
 <script src="/owner/workspace.js" defer></script>
 <script src="/owner/market-lab.js" defer></script>
 <script src="/owner/trading.js" defer></script>
+<script src="/owner/execution.js" defer></script>
 <script src="/owner/paper-research.js" defer></script>
 </head>
 <body>
@@ -125,6 +126,17 @@
 </form>
 <p id="trading-ledger-status" role="status"></p>
 <div id="trading-scorecard"></div>
+</details>
+<details id="execution-panel" class="growth-center">
+<summary>التنفيذ عبر MetaTrader 5 (موافقة يدوية)</summary>
+<p>لا يتصل هذا الخادم بالوسيط ولا يحمل كلمة سر حسابك. يقترح البروفيسورات أمراً بوقف خسارة إلزامي، وتوافق عليه أنت، ثم ينفذه برنامج EA داخل منصتك على حساب Demo أولاً. التنفيذ <strong>متوقف افتراضياً</strong> حتى تستأنفه. التداول بالرافعة قد يخسّرك أكثر مما تتوقع، ولا يضمن أي مؤشر نتيجة.</p>
+<div id="execution-status" class="summary-grid"></div>
+<form id="execution-propose-form" class="trading-form">
+<label>حجم الصفقة بالـ lot<input id="execution-volume" type="number" min="0.01" step="0.01" value="0.01" dir="ltr" required></label>
+<div class="actions"><button type="submit">اقترح أمراً من التحليل أعلاه</button><button type="button" id="execution-halt"></button><button type="button" id="execution-refresh">تحديث</button></div>
+</form>
+<p id="execution-message" role="status"></p>
+<div id="execution-orders"></div>
 </details>
 </section>
 <section id="workspace-finance" class="workspace-section" aria-labelledby="workspace-finance-title"><h2 id="workspace-finance-title" class="workspace-title">المالية والأصول</h2>

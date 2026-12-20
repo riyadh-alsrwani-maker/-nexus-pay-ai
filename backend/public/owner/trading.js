@@ -269,7 +269,16 @@ window.tradingDeskUI = (() => {
     ledger.addEventListener("toggle", () => { if (ledger.open) loadScorecard(); });
     element("trading-scorecard-refresh").onclick = () => { ledgerStatus.replaceChildren(); loadScorecard(); };
 
-    return { clear() {
+    // The analysis request exactly as the form describes it, shared with the execution panel.
+    function readAnalysisInput() {
+        const body = { symbol: element("trading-symbol").value, timeframe: element("trading-timeframe").value,
+            candles: parseCandles(element("trading-candles").value) };
+        const context = suppliedContext();
+        if (context) body.context = context;
+        return body;
+    }
+
+    return { readAnalysisInput, clear() {
         form.reset();
         element("trading-settle-form").reset();
         status.replaceChildren();
