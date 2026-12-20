@@ -143,7 +143,8 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.deepEqual(risk.body.simulatedRisk, { hypotheticalRiskAmount: 5, dailyLossFraction: 0.02, lossLimitReached: true });
 
     const dashboard = await api("", owner.token);
-    assert.equal(dashboard.body.engines.length, 10);
+    assert.equal(dashboard.body.engines.length, 11);
+    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.from === "TRADING_CHIEF_STRATEGIST" && edge.to === "RISK_MANAGER"));
     assert.equal(dashboard.body.collaboration.nodes.length, dashboard.body.registry.length);
     assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "AI_RESEARCH_RADAR"));
     assert.equal((await api("/research", nonOwner.token)).status, 403);
@@ -160,12 +161,12 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(probe.status, 200);
     assert.equal(probe.body.provider.name, "simulation");
     assert.equal((await api("/providers/unknown-provider/test", owner.token, {})).status, 400);
-    const { allowedProviders } = dashboard.body.registry.find(agent => agent.id === "FINANCIAL_ANALYSIS");
+    const { allowedProviders } = dashboard.body.registry.find(agent => agent.id === "OWNER_ASSET_MANAGEMENT");
     const forbiddenProvider = dashboard.body.providers.find(provider =>
         provider.name !== "simulation" && !allowedProviders.includes(provider.name));
     assert.ok(forbiddenProvider);
     assert.equal((await api("/tasks", owner.token, {
-        agent: "FINANCIAL_ANALYSIS", provider: forbiddenProvider.name, input: "Restricted financial analysis"
+        agent: "OWNER_ASSET_MANAGEMENT", provider: forbiddenProvider.name, input: "Restricted financial analysis"
     })).status, 403);
 
     const task = { agent: "GLOBAL_RESEARCH", provider: "simulation", input: "Prioritize zero-capital, local opportunities." };

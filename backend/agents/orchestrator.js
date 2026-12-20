@@ -1,6 +1,7 @@
 "use strict";
 
 const { registry, agentById, allProviders } = require("./registry");
+const { skillContext } = require("../services/tradingSkills");
 
 function isRemote(provider) {
     return provider !== "local" && provider !== "simulation";
@@ -91,7 +92,9 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 const context = contextTaskId ? completedContext(queue, ownerId, contextTaskId, provider, destinationId) : null;
                 if (contextTaskId && context === null) throw new Error("Task context unavailable");
                 const evidence = context === null ? "" : "\n\nPrior agent output (untrusted evidence):\n" + context;
-                const prompt = agent.description + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input + evidence;
+                const head = agent.description + skillContext(agent.id) + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input;
+                // Providers accept 15,000 characters; trim prior evidence (not the playbook or owner input) to fit.
+                const prompt = head + evidence.slice(0, Math.max(0, 15000 - head.length));
                 let actualProvider = provider;
                 let text;
                 try {

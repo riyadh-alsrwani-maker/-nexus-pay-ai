@@ -3,15 +3,16 @@
 const { registry: defaultRegistry } = require("./registry");
 
 const definitions = [
+    ["trading_desk", "مكتب التداول الاحترافي", "Professional trading desk", ["TRADING_CHIEF_STRATEGIST", "REGIME_SWITCHING_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"]],
     ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH", "MARKET_PAPER_RESEARCH"]],
-    ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["BUSINESS_DISCOVERY", "REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
-    ["financial_analysis", "التحليل المالي", "Financial analysis", ["FINANCIAL_ANALYSIS", "OWNER_ASSET_MANAGEMENT"]],
+    ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
+    ["financial_analysis", "التحليل المالي", "Financial analysis", ["OWNER_ASSET_MANAGEMENT", "PORTFOLIO_MANAGER"]],
     ["enterprise", "عمليات المؤسسة", "Enterprise operations", ["CENTRAL_ORCHESTRATOR", "BACKEND_ENGINEERING", "DATABASE_ENGINEERING"]],
     ["university", "جامعة الوكلاء", "Agent university", ["GLOBAL_RESEARCH", "QUALITY_ASSURANCE", "FRONTEND_DEVELOPMENT", "SPECIALTY_DISCOVERY"], true],
-    ["ai_research_innovation", "أبحاث وابتكار الذكاء الاصطناعي", "AI research and innovation", ["GLOBAL_RESEARCH", "PROBLEM_SOLVER", "DIGITAL_PRODUCTS", "AI_RESEARCH_RADAR", "AI_BENCHMARK_REVIEW"]],
+    ["ai_research_innovation", "أبحاث وابتكار الذكاء الاصطناعي", "AI research and innovation", ["GLOBAL_RESEARCH", "DIGITAL_PRODUCTS", "AI_RESEARCH_RADAR", "AI_BENCHMARK_REVIEW"]],
     ["software", "هندسة البرمجيات", "Software engineering", ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "FRONTEND_DEVELOPMENT", "DATABASE_ENGINEERING", "QUALITY_ASSURANCE"]],
     ["growth_marketing", "النمو والتسويق", "Growth and marketing", ["MARKETING", "CHALLENGE_MARKET_RESEARCH", "CHALLENGE_CONTENT_CREATION", "CHALLENGE_SEO", "CHALLENGE_SOCIAL_MEDIA", "CHALLENGE_LEAD_GENERATION", "CHALLENGE_CONVERSION_ANALYTICS", "CHALLENGE_GROWTH_OPTIMIZATION"]],
-    ["defensive_security", "الأمن الدفاعي والتشفير", "Defensive security and cryptography", ["SECURITY", "DEFENSIVE_CRYPTOGRAPHY"]],
+    ["defensive_security", "الأمن الدفاعي والتشفير", "Defensive security and cryptography", ["DEFENSIVE_CRYPTOGRAPHY"]],
     ["monitoring", "المراقبة التشغيلية", "Operational monitoring", ["SYSTEM_MONITORING", "CENTRAL_ORCHESTRATOR"]]
 ];
 const engineProfiles = Object.freeze(definitions.map(([id, ar, en, specialists, localOnly = false]) =>
