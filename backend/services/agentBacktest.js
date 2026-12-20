@@ -54,23 +54,26 @@ function regimeSignal(hmm, a, candle, o) {
     return { side: 0 }; // CHOP: stand aside
 }
 
+// Signals for every agent at the close of candle i (uses candles up to i only).
+function signalsAt(candles, i, options, regimes) {
+    const a = analyzeTechnicals(candles.slice(i + 1 - WINDOW, i + 1));
+    const votes = new Map(a.confluence.votes.map(v => [v.name, v.value]));
+    const signals = {};
+    for (const [agent, names] of Object.entries(ANALYSTS)) {
+        signals[agent] = Math.sign(names.reduce((sum, name) => sum + (votes.get(name) ?? 0), 0));
+    }
+    const { bias, agreement } = a.confluence;
+    signals[TEAM] = agreement >= 0.5 ? (bias === "bullish" ? 1 : bias === "bearish" ? -1 : 0) : 0;
+    const regime = regimeSignal(regimes[i], a, candles[i], options);
+    signals[REGIME] = regime.side;
+    const veto = a.regime === "high_volatility" || a.indicators.atrPercent > options.maxVolatility;
+    return { index: i, signals, veto, atr: a.indicators.atr14, regime: a.regime, hmm: regimes[i], skipped: Boolean(regime.skipped) };
+}
+
 function signalTimeline(candles, options) {
     const regimes = detectRegimes(candles);
     const rows = [];
-    for (let i = WINDOW - 1; i < candles.length - 1; i++) {
-        const a = analyzeTechnicals(candles.slice(i + 1 - WINDOW, i + 1));
-        const votes = new Map(a.confluence.votes.map(v => [v.name, v.value]));
-        const signals = {};
-        for (const [agent, names] of Object.entries(ANALYSTS)) {
-            signals[agent] = Math.sign(names.reduce((sum, name) => sum + (votes.get(name) ?? 0), 0));
-        }
-        const { bias, agreement } = a.confluence;
-        signals[TEAM] = agreement >= 0.5 ? (bias === "bullish" ? 1 : bias === "bearish" ? -1 : 0) : 0;
-        const regime = regimeSignal(regimes[i], a, candles[i], options);
-        signals[REGIME] = regime.side;
-        const veto = a.regime === "high_volatility" || a.indicators.atrPercent > options.maxVolatility;
-        rows.push({ index: i, signals, veto, atr: a.indicators.atr14, regime: a.regime, hmm: regimes[i], skipped: Boolean(regime.skipped) });
-    }
+    for (let i = WINDOW - 1; i < candles.length - 1; i++) rows.push(signalsAt(candles, i, options, regimes));
     return rows;
 }
 
@@ -268,4 +271,4 @@ function runAgentBacktest(candles, input) {
     };
 }
 
-module.exports = { runAgentBacktest, ANALYSTS, TEAM, REGIME, BASELINE, DEFAULTS };
+module.exports = { runAgentBacktest, signalsAt, readOptions, ANALYSTS, TEAM, REGIME, BASELINE, DEFAULTS, WINDOW };
