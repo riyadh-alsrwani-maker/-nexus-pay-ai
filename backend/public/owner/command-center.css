@@ -203,3 +203,8 @@
 .cc3d-nogl .cc3d-labels, .cc3d-nogl .galaxy-labels { display: none }
 .cc3d-nogl::after { content: "المتصفح لا يدعم WebGL، لذلك يظهر المشهد ثلاثي الأبعاد فارغاً. اللوحات والأرقام تعمل كاملة."; position: absolute;
     inset-inline: 1rem; bottom: 45%; text-align: center; color: #8fa8d0; font-size: .9rem; pointer-events: none }
+
+.demo-controls button.secondary, #bridge-tickets button.secondary { background: #0f1d40; color: #e6f0ff; border: 1px solid #3a5ea6; box-shadow: none }
+#bridge-tickets td:last-child { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap }
+#bridge-tickets input { width: 8rem; padding: .35rem .5rem; border-radius: .4rem; border: 1px solid #2f4f8f; background: #0a1430; color: #e6f0ff; font: inherit; direction: ltr }
+#bridge-tickets button { padding: .35rem .8rem; border: 0; border-radius: .4rem; cursor: pointer; font: inherit; font-weight: 700; color: #03111f; background: linear-gradient(135deg, #4cc9ff, #22e39b) }

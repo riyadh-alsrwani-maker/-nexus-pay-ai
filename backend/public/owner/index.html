@@ -19,6 +19,7 @@
 <script type="module" src="/owner/command-center.js"></script>
 <script src="/owner/demo-account.js" defer></script>
 <script type="module" src="/owner/agent-galaxy.js"></script>
+<script src="/owner/broker-bridge.js" defer></script>
 </head>
 <body>
 <main>
@@ -68,6 +69,7 @@
 <a href="#command-3d">مركز القيادة 3D</a>
 <a href="#demo-account">الحساب التجريبي</a>
 <a href="#agent-galaxy">مجرة الوكلاء</a>
+<a href="#broker-bridge">جسر الوسيط</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-markets">غرفة الأسواق</a>
@@ -181,6 +183,23 @@
 </div>
 <div class="galaxy-grid-wrap"><h3>أرباح وخسائر كل وكيل شهرياً</h3><div id="galaxy-grid" class="galaxy-grid"></div></div>
 <p class="cc3d-note"><span id="galaxy-source"></span> · اختبار على بيانات تاريخية مع الرسوم والانزلاق، وليس حساباً حقيقياً. الأداء السابق لا يضمن نتائج مستقبلية.</p>
+</section>
+
+<section id="broker-bridge" class="cc3d demo" aria-labelledby="bridge-title">
+<div class="demo-shell">
+<header class="demo-head"><h2 id="bridge-title">جسر الوسيط (Tickmill · MT5)</h2>
+<p class="cc3d-sub">الوكيل يقترح صفقة ذهب من آخر شمعة يومية مغلقة، وأنت توافق، وبرنامج NexusBridge داخل MT5 ينفّذها بوقف خسارة وهدف. لا تُنفَّذ أي صفقة دون موافقتك.</p></header>
+<p id="bridge-state" class="demo-badge"></p>
+<form id="bridge-form" class="cc3d-controls demo-controls">
+<label>الوكيل<select id="bridge-agent"></select></label>
+<button type="submit">اقترح صفقة الآن</button>
+<button type="button" id="bridge-refresh" class="secondary">تحديث</button>
+<p id="bridge-status" class="cc3d-status" role="status"></p>
+</form>
+<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الوقت</th><th>الوكيل</th><th>الاتجاه</th><th>سعر المرجع</th><th>مسافة الوقف</th><th>مسافة الهدف</th><th>الحالة</th><th>اللوت</th><th>سعر التنفيذ</th><th>الإجراء</th></tr></thead><tbody id="bridge-tickets"></tbody></table></div>
+<p id="bridge-empty" class="cc3d-muted">لا توجد تذاكر بعد.</p>
+<p class="cc3d-note demo-note">صفقات بمال حقيقي. حجم اللوت يُحسب داخل MT5 من رصيدك بحد أقصى للمخاطرة واللوت، مع حد خسارة يومي. النتائج الورقية السابقة لا تضمن نتائج حقيقية.</p>
+</div>
 </section>
 
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">

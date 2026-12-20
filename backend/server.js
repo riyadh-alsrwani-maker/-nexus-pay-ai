@@ -102,6 +102,7 @@ app.use("/api/owner/revenue", ownerRevenue);
 app.locals.closeRevenue = ownerRevenue.closeRevenue;
 const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
+app.use("/api/bridge/mt5", require("./routes/mt5Bridge").createMt5BridgeRouter(ownerAgents.brokerBridge));
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
