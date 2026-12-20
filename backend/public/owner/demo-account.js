@@ -10,7 +10,7 @@ window.demoAccountUI = (() => {
     };
     const VERDICTS = { promising: ["واعد", "good"], marginal: ["هامشي", "warn"], losing: ["خاسر", "bad"],
         insufficient_sample: ["عينة غير كافية", "muted"], baseline: ["مرجع", "muted"] };
-    const EXITS = { stop: "وقف خسارة", target: "هدف", time: "انتهاء المدة", signal_change: "تغيّر الإشارة", end_of_test: "نهاية الاختبار" };
+    const EXITS = { stop: "وقف خسارة", trail: "وقف متحرك (ربح محفوظ)", target: "هدف", time: "انتهاء المدة", signal_change: "تغيّر الإشارة", end_of_test: "نهاية الاختبار" };
     const COLORS = { TRADING_CHIEF_STRATEGIST: "#4cc9ff", REGIME_SWITCHING_STRATEGIST: "#ffffff", TECHNICAL_ANALYST: "#22e39b", MOMENTUM_ANALYST: "#ffd166",
         VOLATILITY_REGIME_ANALYST: "#b38cff", VOLUME_LIQUIDITY_ANALYST: "#ff8fab", BUY_AND_HOLD: "#8aa4c8" };
     const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -86,6 +86,7 @@ window.demoAccountUI = (() => {
 
     function render(report, label) {
         lastReport = report;
+        document.dispatchEvent(new CustomEvent("nexus:demo-report", { detail: { report, label } }));
         const team = report.team, base = report.baseline;
         $("demo-report").hidden = false;
         $("demo-period").textContent = label + " · " + plain.format(report.period.bars) + " شمعة · من " +

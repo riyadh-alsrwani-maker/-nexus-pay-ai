@@ -1,0 +1,22 @@
+name: Gold real-data paper evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feature/**"]
+    paths: ["backend/services/agentBacktest.js", "backend/services/regimeHmm.js", "backend/services/indicators.js", "backend/scripts/gold-real-eval.js"]
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund
+      - run: node scripts/gold-real-eval.js 1h 4h 1d

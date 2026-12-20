@@ -145,3 +145,66 @@
 .demo-skills summary { cursor: pointer; font-weight: 700; color: #fff }
 .demo-skills ul { margin: .4rem 0 0; padding-inline-start: 1.2rem; display: grid; gap: .25rem; font-size: .88rem }
 .demo-skills li span { color: #8fa8d0 }
+
+/* ---------- agent galaxy ---------- */
+.galaxy-stage { position: relative; height: min(82vh, 820px); min-height: 560px; overflow: hidden; border-radius: 1.1rem;
+    background: radial-gradient(90% 70% at 50% 45%, #141a3a 0%, #070b1c 60%, #020409 100%); box-shadow: 0 0 0 1px #1d3566 }
+.galaxy-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
+.galaxy-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
+.galaxy-label { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; font: inherit; font-size: .75rem; color: #e6f0ff;
+    padding: .15rem .55rem; border-radius: 999px; border: 1px solid var(--c); background: #070e24cc; white-space: nowrap }
+.galaxy-label.is-selected { background: var(--c); color: #03111f; font-weight: 700 }
+.galaxy-head { top: 1rem; inset-inline: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap }
+.galaxy-date { margin: 0; font-variant-numeric: tabular-nums; color: #ffd166; font-weight: 700 }
+.galaxy-account { top: 6.2rem; inset-inline-start: 1rem; width: min(300px, 32%) }
+.galaxy-account p { margin: 0 }
+.galaxy-balance { display: block; font-size: clamp(1.6rem, 3.2vw, 2.4rem); color: #fff; direction: ltr; text-align: right; font-variant-numeric: tabular-nums }
+#galaxy-profit { direction: ltr; text-align: right; font-weight: 700 }
+.galaxy-stats { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .8rem; margin: .6rem 0 }
+.galaxy-stats div { border-bottom: 1px solid #1d3364; padding-bottom: .2rem }
+.galaxy-stats dt { color: #8fa8d0; font-size: .72rem }
+.galaxy-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums }
+.galaxy-curve { width: 100%; height: 90px; display: block; direction: ltr }
+.galaxy-curve .ghost { fill: none; stroke: #2a4680; stroke-width: 1.5 }
+.galaxy-curve .live { fill: none; stroke: #ffd166; stroke-width: 2 }
+.galaxy-curve .start { stroke: #ffffff44; stroke-dasharray: 2 4 }
+.galaxy-curve .cursor { stroke: #4cc9ff; stroke-width: 1 }
+.galaxy-rank { top: 6.2rem; inset-inline-end: 1rem; width: min(240px, 28%) }
+.galaxy-rank h3 { font-size: .9rem; color: #9fb6dc; margin: 0 0 .4rem }
+.galaxy-top { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .8rem }
+.galaxy-top li { display: flex; justify-content: space-between; gap: .5rem; padding-inline-start: .5rem; border-inline-start: 3px solid var(--c) }
+.galaxy-top li.is-selected { font-weight: 700; color: #fff }
+.galaxy-top b { direction: ltr; font-variant-numeric: tabular-nums }
+.galaxy-controls { bottom: 1rem; inset-inline: 1rem; display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem }
+.galaxy-controls button, .galaxy-empty button { padding: .55rem 1.3rem; border: 0; border-radius: .6rem; cursor: pointer; font: inherit; font-weight: 700;
+    color: #03111f; background: linear-gradient(135deg, #ffd166, #4cc9ff) }
+.galaxy-controls label { display: grid; gap: .2rem; font-size: .75rem; color: #9fb6dc }
+.galaxy-controls select { padding: .4rem .5rem; border-radius: .5rem; background: #0a1430; color: #e6f0ff; border: 1px solid #2f4f8f; font: inherit }
+.galaxy-scrub { flex: 1 1 14rem }
+.galaxy-scrub input { width: 100%; accent-color: #ffd166; direction: ltr }
+.galaxy-empty { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; gap: .8rem; text-align: center; background: #020409b3; color: #cfe0ff }
+.galaxy-empty[hidden] { display: none }
+.galaxy-grid-wrap { margin-top: 1rem; overflow-x: auto; background: #07102a; border: 1px solid #1d3364; border-radius: .9rem; padding: .3rem 1rem 1rem }
+.galaxy-grid-wrap h3 { color: #fff; font-size: .95rem }
+.galaxy-grid { display: grid; grid-template-columns: 10rem repeat(var(--cols), minmax(1.4rem, 1fr)); gap: 3px; min-width: max-content; font-size: .72rem; color: #8fa8d0 }
+.galaxy-grid i { height: 1.2rem; border-radius: 3px; background: #0f1d40 }
+.galaxy-grid-head { text-align: center }
+.galaxy-grid-name { color: #e6f0ff; border-inline-start: 3px solid var(--c); padding-inline-start: .4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 760px) {
+    .galaxy-stage { height: auto; min-height: 0; display: flex; flex-direction: column; padding-top: 420px }
+    .galaxy-stage canvas, .galaxy-labels { height: 420px; bottom: auto }
+    .galaxy-stage .cc3d-hud { position: relative; inset: auto; width: auto; margin: .6rem }
+    .galaxy-stage .galaxy-head { position: absolute; top: 0; inset-inline: 0 }
+    .galaxy-head .cc3d-sub { display: none }
+    .galaxy-empty { height: 420px; bottom: auto }
+}
+
+/* No WebGL: hide 3D labels and explain, panels keep working */
+.cc3d-nogl .cc3d-labels, .cc3d-nogl .galaxy-labels { display: none }
+.cc3d-nogl::after { content: "المتصفح لا يدعم WebGL، لذلك يظهر المشهد ثلاثي الأبعاد فارغاً. اللوحات والأرقام تعمل كاملة."; position: absolute;
+    inset-inline: 1rem; bottom: 45%; text-align: center; color: #8fa8d0; font-size: .9rem; pointer-events: none }
+
+.demo-controls button.secondary, #bridge-tickets button.secondary { background: #0f1d40; color: #e6f0ff; border: 1px solid #3a5ea6; box-shadow: none }
+#bridge-tickets td:last-child { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap }
+#bridge-tickets input { width: 8rem; padding: .35rem .5rem; border-radius: .4rem; border: 1px solid #2f4f8f; background: #0a1430; color: #e6f0ff; font: inherit; direction: ltr }
+#bridge-tickets button { padding: .35rem .8rem; border: 0; border-radius: .4rem; cursor: pointer; font: inherit; font-weight: 700; color: #03111f; background: linear-gradient(135deg, #4cc9ff, #22e39b) }

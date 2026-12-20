@@ -20,6 +20,8 @@ const { analyzeTechnicals } = require("../services/indicators");
 const { runAgentBacktest } = require("../services/agentBacktest");
 const { currentRegime } = require("../services/regimeHmm");
 const tradingSkills = require("../services/tradingSkills");
+const { createBrokerBridge, proposeFromCandles } = require("../services/brokerBridge");
+const brokerBridge = createBrokerBridge(db);
 const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
 const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
@@ -154,6 +156,36 @@ router.get("/control/market-data", async (req, res, next) => {
         return next(error);
     }
 });
+// Broker bridge (approval-only): propose from the latest closed daily gold candle, owner approves, MT5 EA executes.
+router.get("/control/broker", (req, res) => res.json(brokerBridge.status(req.owner.id)));
+router.post("/control/broker/propose", express.json({ limit: "2kb" }), async (req, res, next) => {
+    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
+    try {
+        const { candles } = await fetchKlines({ symbol: "PAXGUSDT", interval: "1d", limit: 400 });
+        const proposal = proposeFromCandles(candles, req.body?.agent);
+        const result = brokerBridge.propose(req.owner.id, proposal);
+        auditControl.run(req.owner.id, result.created ? "broker_ticket_proposed" : "broker_no_trade", "broker_bridge",
+            JSON.stringify({ agent: proposal.agent, side: proposal.side ?? null, reason: proposal.reason ?? null }));
+        return res.json(result);
+    } catch (error) {
+        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
+        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
+        return next(error);
+    }
+});
+router.post("/control/broker/tickets/:id/:decision", express.json({ limit: "1kb" }), (req, res) => {
+    const decision = req.params.decision;
+    if (!["approve", "reject"].includes(decision)) return res.status(404).json({ message: "Unknown decision" });
+    try {
+        const ticket = brokerBridge.decide(req.owner.id, req.params.id, decision, req.body?.confirm);
+        if (!ticket) return res.status(404).json({ message: "Ticket not found" });
+        auditControl.run(req.owner.id, "broker_ticket_" + decision, "broker_bridge", JSON.stringify({ id: ticket.id, side: ticket.side }));
+        return res.json({ ticket });
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
 router.get("/control/trading-skills", (req, res) => res.json({ skills: tradingSkills.catalog() }));
 // Demo account: each trading agent trades paper money on the same history.
 router.post("/control/agent-backtest", (req, res) => {
@@ -258,4 +290,5 @@ router.universityRuntime = {
         return task ? { status: task.status, text: task.result?.text ?? null } : null;
     }
 };
+router.brokerBridge = brokerBridge;
 module.exports = router;

@@ -18,6 +18,8 @@
 <script src="/owner/paper-research.js" defer></script>
 <script type="module" src="/owner/command-center.js"></script>
 <script src="/owner/demo-account.js" defer></script>
+<script type="module" src="/owner/agent-galaxy.js"></script>
+<script src="/owner/broker-bridge.js" defer></script>
 </head>
 <body>
 <main>
@@ -66,6 +68,8 @@
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
 <a href="#command-3d">مركز القيادة 3D</a>
 <a href="#demo-account">الحساب التجريبي</a>
+<a href="#agent-galaxy">مجرة الوكلاء</a>
+<a href="#broker-bridge">جسر الوسيط</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-markets">غرفة الأسواق</a>
@@ -100,7 +104,7 @@
 <optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
 </select></label>
 <label>الإطار الزمني
-<select id="cc3d-interval" disabled><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option></select></label>
+<select id="cc3d-interval" disabled><option value="15m">15 دقيقة</option><option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d" selected>يوم (موصى به للذهب)</option></select></label>
 <label class="cc3d-check"><input type="checkbox" id="cc3d-auto"> تحديث كل دقيقة</label>
 <button type="submit">حلّل الآن</button>
 <p id="cc3d-status" class="cc3d-status" role="status"></p>
@@ -121,7 +125,7 @@
 <optgroup label="الذهب (تاريخ حقيقي)"><option value="PAXGUSDT">ذهب PAXG / USDT</option></optgroup>
 <optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
 </select></label>
-<label>الإطار الزمني<select id="demo-interval" disabled><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option></select></label>
+<label>الإطار الزمني<select id="demo-interval" disabled><option value="15m">15 دقيقة</option><option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d" selected>يوم (موصى به للذهب)</option></select></label>
 <label>رصيد البداية ($)<input id="demo-balance" type="number" min="100" max="1000000000" step="100" value="10000" inputmode="numeric"></label>
 <label>المخاطرة لكل صفقة<select id="demo-risk"><option value="0.005">0.5%</option><option value="0.01" selected>1%</option><option value="0.02">2%</option></select></label>
 <label class="cc3d-check"><input type="checkbox" id="demo-long-only"> شراء فقط (بدون بيع على المكشوف)</label>
@@ -146,6 +150,55 @@
 <div class="demo-actions"><button type="button" id="demo-csv">تنزيل التقرير CSV</button></div>
 <p class="cc3d-note demo-note">نتائج ورقية على بيانات تاريخية، والأداء السابق لا يضمن نتائج مستقبلية. الإشارات تُحسب على الشموع المغلقة فقط وتُنفّذ عند افتتاح الشمعة التالية مع رسوم 0.1% وانزلاق 0.05%. التقييم يحتاج 30 صفقة على الأقل.</p>
 </div>
+</div>
+</section>
+
+<section id="agent-galaxy" class="cc3d galaxy" aria-labelledby="galaxy-title">
+<div class="galaxy-stage" id="galaxy-stage">
+<canvas id="galaxy-canvas" aria-label="مجرة ثلاثية الأبعاد: كل ذراع حساب وكيل وكل نجمة صفقة مغلقة"></canvas>
+<div id="galaxy-labels" class="galaxy-labels"></div>
+<header class="cc3d-hud galaxy-head">
+<div><h2 id="galaxy-title">مجرة الوكلاء</h2><p class="cc3d-sub">كل ذراع حساب وكيل، وكل نجمة صفقة تطير إلى المركز عند إغلاقها. أخضر ربح، أحمر خسارة.</p></div>
+<p class="galaxy-date"><span id="galaxy-date">—</span></p>
+</header>
+<aside class="cc3d-hud galaxy-account" aria-live="polite">
+<p class="cc3d-muted">رصيد حساب <strong id="galaxy-selected">—</strong></p>
+<strong id="galaxy-balance" class="galaxy-balance">—</strong>
+<p id="galaxy-profit"></p>
+<dl class="galaxy-stats">
+<div><dt>الصفقات</dt><dd id="galaxy-trades">0</dd></div>
+<div><dt>نسبة الربح</dt><dd id="galaxy-wins">—</dd></div>
+<div><dt>أكبر تراجع</dt><dd id="galaxy-drop">0</dd></div>
+<div><dt>الوكلاء</dt><dd id="galaxy-agents">0</dd></div>
+</dl>
+<svg id="galaxy-curve" class="galaxy-curve" role="img" aria-label="منحنى رصيد الوكيل المختار حتى لحظة العرض"></svg>
+</aside>
+<aside class="cc3d-hud galaxy-rank"><h3>الترتيب الآن</h3><ol id="galaxy-top" class="galaxy-top"></ol></aside>
+<div class="cc3d-hud galaxy-controls">
+<button type="button" id="galaxy-play">تشغيل</button>
+<label>السرعة<select id="galaxy-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<label class="galaxy-scrub">الزمن<input type="range" id="galaxy-scrub" min="0" max="1000" value="0"></label>
+</div>
+<div id="galaxy-empty" class="galaxy-empty"><p>شغّل اختبار الحساب التجريبي لتظهر صفقات الوكلاء في المجرة.</p><button type="button" id="galaxy-run">شغّل الاختبار الآن</button></div>
+</div>
+<div class="galaxy-grid-wrap"><h3>أرباح وخسائر كل وكيل شهرياً</h3><div id="galaxy-grid" class="galaxy-grid"></div></div>
+<p class="cc3d-note"><span id="galaxy-source"></span> · اختبار على بيانات تاريخية مع الرسوم والانزلاق، وليس حساباً حقيقياً. الأداء السابق لا يضمن نتائج مستقبلية.</p>
+</section>
+
+<section id="broker-bridge" class="cc3d demo" aria-labelledby="bridge-title">
+<div class="demo-shell">
+<header class="demo-head"><h2 id="bridge-title">جسر الوسيط (Tickmill · MT5)</h2>
+<p class="cc3d-sub">الوكيل يقترح صفقة ذهب من آخر شمعة يومية مغلقة، وأنت توافق، وبرنامج NexusBridge داخل MT5 ينفّذها بوقف خسارة وهدف. لا تُنفَّذ أي صفقة دون موافقتك.</p></header>
+<p id="bridge-state" class="demo-badge"></p>
+<form id="bridge-form" class="cc3d-controls demo-controls">
+<label>الوكيل<select id="bridge-agent"></select></label>
+<button type="submit">اقترح صفقة الآن</button>
+<button type="button" id="bridge-refresh" class="secondary">تحديث</button>
+<p id="bridge-status" class="cc3d-status" role="status"></p>
+</form>
+<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الوقت</th><th>الوكيل</th><th>الاتجاه</th><th>سعر المرجع</th><th>مسافة الوقف</th><th>مسافة الهدف</th><th>الحالة</th><th>اللوت</th><th>سعر التنفيذ</th><th>الإجراء</th></tr></thead><tbody id="bridge-tickets"></tbody></table></div>
+<p id="bridge-empty" class="cc3d-muted">لا توجد تذاكر بعد.</p>
+<p class="cc3d-note demo-note">صفقات بمال حقيقي. حجم اللوت يُحسب داخل MT5 من رصيدك بحد أقصى للمخاطرة واللوت، مع حد خسارة يومي. النتائج الورقية السابقة لا تضمن نتائج حقيقية.</p>
 </div>
 </section>
 
