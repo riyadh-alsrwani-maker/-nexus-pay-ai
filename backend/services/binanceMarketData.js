@@ -18,7 +18,7 @@ async function fetchKlines({ symbol, interval = "1h", limit = 300 } = {}, { fetc
     const pair = typeof symbol === "string" ? symbol.trim().toUpperCase() : "";
     if (!/^[A-Z0-9]{5,20}$/.test(pair)) throw new RangeError("Use a Binance spot symbol such as BTCUSDT");
     if (!INTERVALS.has(interval)) throw new RangeError("Interval must be one of 15m, 1h, 4h, 1d");
-    if (!Number.isInteger(limit) || limit < 60 || limit > 500) throw new RangeError("Limit must be 60–500 candles");
+    if (!Number.isInteger(limit) || limit < 60 || limit > 999) throw new RangeError("Limit must be 60–999 candles");
 
     const url = new URL(BASE_URL);
     url.search = new URLSearchParams({ symbol: pair, interval, limit: String(limit + 1) }).toString();
@@ -36,7 +36,7 @@ async function fetchKlines({ symbol, interval = "1h", limit = 300 } = {}, { fetc
         await response.body?.cancel().catch(() => {});
         throw new UpstreamError("Market data unavailable");
     }
-    const rows = await readJson(response, 512 * 1024).catch(() => { throw new UpstreamError("Invalid market data"); });
+    const rows = await readJson(response, 1024 * 1024).catch(() => { throw new UpstreamError("Invalid market data"); });
     if (!Array.isArray(rows)) throw new UpstreamError("Invalid market data");
 
     const current = now();

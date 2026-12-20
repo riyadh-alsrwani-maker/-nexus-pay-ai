@@ -17,6 +17,7 @@ const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
 const { analyzeCandles } = require("../services/quantAnalysis");
 const { analyzeTechnicals } = require("../services/indicators");
+const { runAgentBacktest } = require("../services/agentBacktest");
 const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
 const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
@@ -144,6 +145,31 @@ router.get("/control/market-data", async (req, res, next) => {
     try {
         const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h" });
         return res.json({ ...data, analysis: analyzeTechnicals(data.candles) });
+    } catch (error) {
+        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
+        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
+        return next(error);
+    }
+});
+// Demo account: each trading agent trades paper money on the same history.
+router.post("/control/agent-backtest", (req, res) => {
+    try {
+        return res.json(runAgentBacktest(req.body?.candles, req.body?.options));
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
+router.get("/control/agent-backtest", async (req, res, next) => {
+    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
+    try {
+        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h", limit: 999 });
+        const options = {};
+        if (req.query.startingBalance !== undefined) options.startingBalance = Number(req.query.startingBalance);
+        if (req.query.riskPerTrade !== undefined) options.riskPerTrade = Number(req.query.riskPerTrade);
+        if (req.query.allowShort !== undefined) options.allowShort = req.query.allowShort === "true";
+        return res.json({ symbol: data.symbol, interval: data.interval, source: data.source, retrievedAt: data.retrievedAt,
+            ...runAgentBacktest(data.candles, options) });
     } catch (error) {
         if (error instanceof RangeError) return res.status(400).json({ message: error.message });
         if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });

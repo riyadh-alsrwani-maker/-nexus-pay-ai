@@ -1,4 +1,5 @@
-.cc3d { margin: 0 0 1.5rem; color: #e6f0ff }
+.cc3d { margin: 0 0 1.5rem; color: #e6f0ff; min-width: 0; max-width: 100% }
+.demo-shell, .demo-scroll, #demo-report { min-width: 0; max-width: 100% }
 .cc3d-stage {
     position: relative; height: min(78vh, 760px); min-height: 520px; overflow: hidden; border-radius: 1.1rem;
     background: radial-gradient(120% 90% at 50% 35%, #12224a 0%, #070d22 55%, #03060f 100%);
@@ -87,3 +88,45 @@
     .cc3d-labels { display: none }
 }
 @media (prefers-reduced-motion: reduce) { .cc3d-gauge-marker { transition: none } }
+
+/* ---------- demo account report ---------- */
+.demo .demo-shell { padding: 1.2rem; border-radius: 1.1rem; background: linear-gradient(170deg, #0d1a3c, #050b1d); box-shadow: 0 0 0 1px #1d3566 }
+.demo h2, .demo h3 { margin: 0; color: #fff }
+.demo h3 { margin: 1.4rem 0 .6rem; font-size: 1rem }
+.demo-head { margin-bottom: .9rem }
+.demo-controls { position: static; background: #0a1430; border: 1px solid #24407a; border-radius: .9rem; padding: .8rem 1rem }
+.demo-controls input[type=number] { width: 9rem; padding: .45rem .6rem; border-radius: .5rem; background: #0a1430; color: #e6f0ff; border: 1px solid #2f4f8f; font: inherit; direction: ltr }
+.demo-controls button:disabled { opacity: .6; cursor: progress }
+.demo-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; margin-top: .8rem; align-items: start }
+.demo-hero strong { display: block; font-size: clamp(1.8rem, 4vw, 2.8rem); color: #fff; font-variant-numeric: tabular-nums; direction: ltr; text-align: right }
+.demo-pnl { margin: .1rem 0 .4rem; font-size: 1.2rem; font-weight: 700; direction: ltr; text-align: right }
+.pos { color: #22e39b } .neg { color: #ff6b85 }
+.demo-badge, .verdict { display: inline-block; padding: .2rem .7rem; border-radius: 999px; font-size: .8rem; background: #1b2d57; border: 1px solid #3a5ea6; margin: .4rem 0 0 }
+[data-tone="good"] { background: #0f3a2e; border-color: #22e39b; color: #8ff5c9 }
+[data-tone="warn"] { background: #3d2a0a; border-color: #ffb020; color: #ffd98a }
+[data-tone="bad"] { background: #3d1420; border-color: #ff4d6d; color: #ffb3c1 }
+.demo-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: 0 }
+.demo-stats div { background: #0a1430; border: 1px solid #1d3364; border-radius: .7rem; padding: .55rem .7rem }
+.demo-stats dt { color: #8fa8d0; font-size: .75rem }
+.demo-stats dd { margin: .15rem 0 0; font-size: 1.1rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums }
+.demo-figure { margin: 1.2rem 0 0; background: #07102a; border: 1px solid #1d3364; border-radius: .9rem; padding: .7rem }
+.demo-figure figcaption { color: #9fb6dc; font-size: .85rem; margin-bottom: .3rem }
+#demo-chart { width: 100%; height: 280px; display: block; direction: ltr }
+#demo-chart .grid { stroke: #1a2c55; stroke-width: 1 }
+#demo-chart .start { stroke: #ffffff; stroke-opacity: .35; stroke-dasharray: 2 4 }
+#demo-chart .axis { fill: #6f88b3; font-size: 11px; font-family: system-ui, sans-serif }
+.demo-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .4rem; font-size: .78rem; color: #cfe0ff }
+.demo-legend span::before { content: ""; display: inline-block; width: .9rem; height: .2rem; border-radius: 1px; background: var(--c); margin-inline-end: .35rem; vertical-align: middle }
+.demo-scroll { overflow-x: auto }
+.demo-table { width: 100%; border-collapse: collapse; font-size: .85rem; white-space: nowrap }
+.demo-table th { text-align: start; color: #8fa8d0; font-weight: 600; padding: .45rem .6rem; border-bottom: 1px solid #24407a }
+.demo-table td { padding: .5rem .6rem; border-bottom: 1px solid #142650; font-variant-numeric: tabular-nums }
+.demo-table tr.baseline td { color: #9fb6dc; font-style: italic }
+.demo-actions { margin-top: 1rem }
+.demo-actions button { padding: .5rem 1rem; border-radius: .6rem; border: 1px solid #3a5ea6; background: #0f1d40; color: #e6f0ff; cursor: pointer; font: inherit }
+.demo-note { color: #6f88b3 }
+@media (max-width: 760px) {
+    .demo-hero { grid-template-columns: minmax(0, 1fr) }
+    .demo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .demo .demo-shell { padding: .8rem }
+}
