@@ -16,6 +16,10 @@ const { createKnowledgeRadar } = require("../services/knowledgeRadar");
 const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
 const { analyzeCandles } = require("../services/quantAnalysis");
+const { analyzeTechnicals } = require("../services/indicators");
+const { runAgentBacktest } = require("../services/agentBacktest");
+const { currentRegime } = require("../services/regimeHmm");
+const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
 const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
 
@@ -129,6 +133,51 @@ router.post("/control/quant", (req, res) => {
         return res.status(400).json({ message: error.message });
     }
 });
+router.post("/control/technicals", (req, res) => {
+    try {
+        const candles = req.body?.candles;
+        return res.json({ ...analyzeTechnicals(candles), hmm: currentRegime(candles) });
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
+router.get("/control/market-data", async (req, res, next) => {
+    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
+    try {
+        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h" });
+        return res.json({ ...data, analysis: { ...analyzeTechnicals(data.candles), hmm: currentRegime(data.candles) } });
+    } catch (error) {
+        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
+        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
+        return next(error);
+    }
+});
+// Demo account: each trading agent trades paper money on the same history.
+router.post("/control/agent-backtest", (req, res) => {
+    try {
+        return res.json(runAgentBacktest(req.body?.candles, req.body?.options));
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
+router.get("/control/agent-backtest", async (req, res, next) => {
+    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
+    try {
+        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h", limit: 999 });
+        const options = {};
+        if (req.query.startingBalance !== undefined) options.startingBalance = Number(req.query.startingBalance);
+        if (req.query.riskPerTrade !== undefined) options.riskPerTrade = Number(req.query.riskPerTrade);
+        if (req.query.allowShort !== undefined) options.allowShort = req.query.allowShort === "true";
+        return res.json({ symbol: data.symbol, interval: data.interval, source: data.source, retrievedAt: data.retrievedAt,
+            ...runAgentBacktest(data.candles, options) });
+    } catch (error) {
+        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
+        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
+        return next(error);
+    }
+});
 router.get("/control", (req, res) => res.json(master.status(req.owner.id)));
 router.get("/control/usage", (_req, res) => {
     const day = new Date().toISOString().slice(0, 10);
@@ -194,7 +243,6 @@ router.growthRuntime = {
         return { status: task.status, text: task.result?.text ?? null };
     }
 };
-router.enterpriseLocalProvider = process.env.NEXUS_ENTERPRISE_LOCAL_ANALYSIS === "true" ? providers.local : undefined;
 router.universityRuntime = {
     enqueueTraining(ownerId, agent, input, taskId) {
         if (ownerId === activeOwnerId() && queue?.get(ownerId, taskId)) return taskId;

@@ -2,18 +2,15 @@
 
 const express = require("express");
 const { randomUUID } = require("node:crypto");
-const { agentById } = require("../agents/registry");
 const { verifyEnterpriseSchema } = require("../services/enterpriseMigration");
 
-const specialties = Object.freeze({
-    operations: "BUSINESS_DISCOVERY", software: "PROBLEM_SOLVER", market: "MARKET_INTELLIGENCE",
-    analytics: "FINANCIAL_ANALYSIS", security: "SECURITY", marketing: "MARKETING"
-});
 const plans = Object.freeze(["STARTER", "BUSINESS", "PROFESSIONAL", "ENTERPRISE", "GLOBAL"]);
 const valid = (value, limit) => typeof value === "string" && value.trim().length > 0 && value.length <= limit;
 const invalid = res => res.status(400).json({ message: "invalid_input" });
 
-function createEnterprise(db, provider) {
+// Company registration and owner verification back the university network.
+// The AI request-analysis service was retired; its stored rows stay in the database untouched.
+function createEnterprise(db) {
     const customer = express.Router();
     const owner = express.Router();
     if (!db || ![3, 4].includes(db.pragma("user_version", { simple: true }))) {
@@ -26,14 +23,9 @@ function createEnterprise(db, provider) {
     const company = db.prepare("SELECT id,name,industry,region,status,created FROM enterprises WHERE founder=?");
     const audit = db.prepare("INSERT INTO enterprise_audit(enterprise_id,actor,action,resource,created) VALUES(?,?,?,?,?)");
     const record = (companyId, actor, action, resource) => audit.run(companyId, actor, action, resource, Date.now());
-    require("./enterpriseAnalysis").mountEnterpriseAnalysis(customer, { db, company, record, provider });
     customer.use("/university", require("./universityNetwork").createUniversityNetwork(db, company, record));
     customer.get("/", (req, res) => {
-        const tenant = company.get(req.customerId);
-        const requests = tenant ? db.prepare(`SELECT id,specialty,description,plan,status,created
-            FROM enterprise_requests WHERE enterprise_id=? ORDER BY created DESC LIMIT 50`).all(tenant.id)
-            .map(row => ({ ...row, plan: JSON.parse(row.plan) })) : [];
-        res.json({ company: tenant ?? null, requests, plans, analysisAvailable: Boolean(provider?.authenticated), specialties: Object.keys(specialties), billingAvailable: false });
+        res.json({ company: company.get(req.customerId) ?? null, plans, billingAvailable: false });
     });
     customer.post("/register", (req, res) => {
         const { name, industry, region } = req.body ?? {};
@@ -47,25 +39,6 @@ function createEnterprise(db, provider) {
             return company.get(req.customerId);
         }).immediate();
         return result ? res.status(201).json(result) : res.sendStatus(409);
-    });
-    customer.post("/requests", (req, res) => {
-        const { specialty, description } = req.body ?? {};
-        if (typeof specialty !== "string" || !Object.hasOwn(specialties, specialty) || !valid(description, 1600)) return invalid(res);
-        const result = db.transaction(() => {
-            const tenant = company.get(req.customerId);
-            if (tenant?.status !== "verified") return null;
-            const agent = specialties[specialty];
-            const highRisk = ["analytics", "security"].includes(specialty);
-            const id = randomUUID();
-            const status = highRisk ? "approval_required" : "quality_review";
-            const plan = { mode: "rules_based", suggestedAgent: agentById.has(agent) ? agent : null, humanReview: highRisk,
-                steps: ["confirm_scope", "collect_authorized_evidence", "evaluate_options", "review_deliverable"] };
-            db.prepare("INSERT INTO enterprise_requests VALUES(?,?,?,?,?,?,?)")
-                .run(id, tenant.id, specialty, description.trim(), JSON.stringify(plan), status, Date.now());
-            record(tenant.id, "customer:" + req.customerId, "request_planned", id);
-            return { id, specialty, status, plan };
-        }).immediate();
-        return result ? res.status(201).json(result) : res.sendStatus(403);
     });
     owner.get("/verification", (_req, res) => res.json(db.prepare(`SELECT id,name,industry,region,created
         FROM enterprises WHERE status='pending' ORDER BY created LIMIT 100`).all()));

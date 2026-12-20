@@ -1,0 +1,32 @@
+# Gold Trading Desk
+
+Paper-only research desk for gold. No broker connection, no orders, no API keys.
+
+## What ships
+
+- `services/indicators.js`: Wilder RSI/ATR/ADX, MACD, Bollinger, Supertrend, Stochastic, Donchian, OBV, rolling VWAP, regime classification and an indicator confluence score.
+- `services/regimeHmm.js`: four-state Gaussian hidden Markov model (TREND_UP, TREND_DOWN, CHOP, SQUEEZE) on 10-candle momentum and log(high/low). Walk-forward: refit every 100 candles on the previous 400, filtered posteriors only. A test checks that adding future candles never changes past readings.
+- `services/agentBacktest.js`: demo account. Each trading agent trades its own paper account on the same candles. Signals use closed candles; fills at the next open with 0.1% fees and 0.05% slippage; 2×ATR stops, 2R targets, 1% risk, no leverage; risk-manager veto in high volatility. `REGIME_SWITCHING_STRATEGIST` trades only at ≥80% HMM confidence, stands aside in CHOP, breaks out of SQUEEZE on a Donchian break, and sizes with half-Kelly from its last 50 trades, capped at 2% risk. Every account is compared with buy-and-hold on return per unit of drawdown; verdicts need ≥30 trades.
+- `services/binanceMarketData.js`: read-only PAXG/USDT candles (gold-backed token) from Binance's market-data host. Unfinished candles are dropped.
+- Owner portal: 3D command center (`command-center.js`, three.js vendored under `public/owner/vendor`, MIT) and the demo-account P&L report (`demo-account.js`, CSV export).
+
+## API (owner session required)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/owner/agents/control/technicals` | Indicators, confluence and HMM regime for supplied candles |
+| GET | `/api/owner/agents/control/market-data?symbol=PAXGUSDT&interval=1h` | Live candles + analysis |
+| POST | `/api/owner/agents/control/agent-backtest` | Demo account on supplied candles (`{ candles, options }`) |
+| GET | `/api/owner/agents/control/agent-backtest?symbol=PAXGUSDT&interval=1h` | Demo account on the last 999 live candles |
+
+## Configuration
+
+`NEXUS_MARKET_DATA_ENABLED=true` enables the two GET routes. The staging boot defaults it to `true`; set it to `false` to keep the desk on synthetic data.
+
+## Agent changes
+
+Removed: BUSINESS_DISCOVERY, PROBLEM_SOLVER, FINANCIAL_ANALYSIS, SECURITY and the enterprise AI request-analysis service (company registration, verification and the university network remain; stored `enterprise_requests` rows are untouched). The university finance track now uses OWNER_ASSET_MANAGEMENT.
+
+Added: TRADING_CHIEF_STRATEGIST, REGIME_SWITCHING_STRATEGIST, TECHNICAL_ANALYST, MOMENTUM_ANALYST, VOLATILITY_REGIME_ANALYST, VOLUME_LIQUIDITY_ANALYST, NEWS_SENTIMENT_ANALYST, MACRO_ANALYST, QUANT_BACKTEST_VALIDATOR, RISK_MANAGER (private providers), PORTFOLIO_MANAGER (private providers).
+
+Results are paper results on history and do not predict future returns.

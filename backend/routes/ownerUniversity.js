@@ -29,7 +29,7 @@ const eligible = (rank, assignment) => employeeRanks.indexOf(rank) >= employeeRa
 const registryRole = id => typeof id === "string" && agentById.has(id);
 const baseTracks = {
     engineering: { label: "هندسة البرمجيات", executor: "SOFTWARE_DEVELOPMENT", department: "ENGINEERING", courses: ["nexus_engineering", "accessibility", "operations"] },
-    finance: { label: "الذكاء المالي", executor: "FINANCIAL_ANALYSIS", department: "FINANCE", courses: ["nexus_finance", "data_quality", "evidence"] },
+    finance: { label: "الذكاء المالي", executor: "OWNER_ASSET_MANAGEMENT", department: "FINANCE", courses: ["nexus_finance", "data_quality", "evidence"] },
     research: { label: "أبحاث الأسواق والفرص", executor: "GLOBAL_RESEARCH", department: "RESEARCH", courses: ["research_methods", "product", "evidence"] },
     cybersecurity: { label: "الأمن السيبراني", executor: "DEFENSIVE_CRYPTOGRAPHY", courses: ["security_policy", "operations"], department: "SECURITY" },
     marketing: { label: "التسويق", executor: "CHALLENGE_MARKET_RESEARCH", courses: ["product", "research_methods"], department: "MARKETING" },
@@ -37,7 +37,7 @@ const baseTracks = {
     agent_design: { label: "هندسة الوكلاء", executor: "CENTRAL_ORCHESTRATOR", department: "AGENT_DESIGN", courses: ["nexus_agent_design", "security_policy", "operations"] }
 };
 const studyByEngine = {
-    markets: "research", opportunities: "research", financial_analysis: "finance", enterprise: "engineering",
+    trading_desk: "paper_markets", markets: "research", opportunities: "research", financial_analysis: "finance", enterprise: "engineering",
     university: "agent_design", ai_research_innovation: "agent_design", software: "engineering",
     growth_marketing: "marketing", defensive_security: "cybersecurity", monitoring: "engineering"
 };
