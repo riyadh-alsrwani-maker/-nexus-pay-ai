@@ -26,6 +26,7 @@ app.use(cors({
 }));
 
 app.use("/api/owner/agents/control/market-lab", express.json({ limit: "192kb" }));
+app.use("/api/owner/agents/control/technicals", express.json({ limit: "256kb" }));
 app.use(express.json({
     limit: "20kb"
 }));

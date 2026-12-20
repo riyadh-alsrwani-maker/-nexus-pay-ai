@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
 <link rel="stylesheet" href="/owner/growth.css">
+<link rel="stylesheet" href="/owner/command-center.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
 <script src="/owner/operations.js" defer></script>
@@ -15,6 +16,7 @@
 <script src="/owner/workspace.js" defer></script>
 <script src="/owner/market-lab.js" defer></script>
 <script src="/owner/paper-research.js" defer></script>
+<script type="module" src="/owner/command-center.js"></script>
 </head>
 <body>
 <main>
@@ -61,12 +63,47 @@
 </form>
 <section id="private" hidden>
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة">
+<a href="#command-3d">مركز القيادة 3D</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-markets">غرفة الأسواق</a>
 <a href="#workspace-ai">عالم الوكلاء</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
+
+<section id="command-3d" class="cc3d" aria-labelledby="cc3d-title">
+<div class="cc3d-stage" id="cc3d-stage">
+<canvas id="cc3d-canvas" aria-label="مشهد ثلاثي الأبعاد لشبكة وكلاء التداول والشموع"></canvas>
+<div id="cc3d-labels" class="cc3d-labels" aria-hidden="true"></div>
+<div id="cc3d-tooltip" class="cc3d-tooltip" hidden></div>
+<header class="cc3d-hud cc3d-top">
+<div><h2 id="cc3d-title">مركز القيادة</h2><p class="cc3d-sub">شبكة وكلاء التداول بالذكاء الاصطناعي</p></div>
+<div class="cc3d-ticker"><span id="cc3d-symbol">—</span><strong id="cc3d-price">—</strong><span id="cc3d-regime" class="cc3d-badge">بانتظار التحليل</span></div>
+</header>
+<aside class="cc3d-hud cc3d-side" aria-live="polite">
+<h3>قرار العقل التنفيذي</h3>
+<p id="cc3d-decision" class="cc3d-decision">—</p>
+<div class="cc3d-gauge" aria-hidden="true"><span class="cc3d-gauge-bar"></span><span id="cc3d-gauge-marker" class="cc3d-gauge-marker"></span></div>
+<div class="cc3d-gauge-scale"><span>إيجابي +100</span><strong id="cc3d-score">0</strong><span>−100 سلبي</span></div>
+<p id="cc3d-agreement" class="cc3d-muted"></p>
+<dl id="cc3d-facts" class="cc3d-facts"></dl>
+<p id="cc3d-source" class="cc3d-muted"></p>
+</aside>
+<form id="cc3d-form" class="cc3d-hud cc3d-controls">
+<label>المصدر
+<select id="cc3d-source-select">
+<optgroup label="عملات رقمية (مباشر)"><option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option><option value="BNBUSDT">BNB / USDT</option><option value="XRPUSDT">XRP / USDT</option></optgroup>
+<optgroup label="بيانات تجريبية"><option value="demo:up" selected>سيناريو صاعد</option><option value="demo:down">سيناريو هابط</option><option value="demo:range">سيناريو عرضي</option></optgroup>
+</select></label>
+<label>الإطار الزمني
+<select id="cc3d-interval" disabled><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option></select></label>
+<label class="cc3d-check"><input type="checkbox" id="cc3d-auto"> تحديث كل دقيقة</label>
+<button type="submit">حلّل الآن</button>
+<p id="cc3d-status" class="cc3d-status" role="status"></p>
+</form>
+</div>
+<p class="cc3d-note">قراءة فنية للبيانات التاريخية فقط، وليست توصية استثمارية أو توقعاً مضموناً. مرّر المؤشر أو المس أي وكيل لرؤية أسبابه، واسحب لتدوير المشهد.</p>
+</section>
 
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>

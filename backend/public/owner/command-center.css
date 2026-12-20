@@ -1,0 +1,89 @@
+.cc3d { margin: 0 0 1.5rem; color: #e6f0ff }
+.cc3d-stage {
+    position: relative; height: min(78vh, 760px); min-height: 520px; overflow: hidden; border-radius: 1.1rem;
+    background: radial-gradient(120% 90% at 50% 35%, #12224a 0%, #070d22 55%, #03060f 100%);
+    box-shadow: 0 0 0 1px #1d3566, 0 30px 80px -30px #0a1a40;
+}
+.cc3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
+.cc3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
+.cc3d-label {
+    position: absolute; left: 0; top: 0; white-space: nowrap; text-align: center; padding: .2rem .55rem;
+    border-radius: .5rem; background: #0a1430cc; border: 1px solid #2a4680; font-size: .78rem; line-height: 1.25;
+    backdrop-filter: blur(6px); transition: border-color .4s, opacity .2s;
+}
+.cc3d-label b { display: block; font-weight: 700 }
+.cc3d-label small { color: #8fa8d0; font-size: .68rem }
+.cc3d-label[data-state="bull"] { border-color: #22e39b; box-shadow: 0 0 14px -4px #22e39b }
+.cc3d-label[data-state="bear"] { border-color: #ff4d6d; box-shadow: 0 0 14px -4px #ff4d6d }
+.cc3d-label.is-pending { opacity: .55 !important; border-style: dashed }
+
+.cc3d-hud {
+    position: absolute; z-index: 2; background: linear-gradient(160deg, #0f1d40d9, #070e24e6);
+    border: 1px solid #24407a; border-radius: .9rem; padding: .8rem 1rem; backdrop-filter: blur(10px);
+    box-shadow: 0 10px 40px -20px #000;
+}
+.cc3d-hud h2, .cc3d-hud h3 { margin: 0; color: #fff }
+.cc3d-top { top: 1rem; inset-inline: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap }
+.cc3d-top h2 { font-size: clamp(1.1rem, 2.2vw, 1.6rem); letter-spacing: 0 }
+.cc3d-sub { margin: 0; color: #8fa8d0; font-size: .85rem }
+.cc3d-ticker { display: flex; align-items: center; gap: .8rem; direction: ltr }
+.cc3d-ticker span:first-child { color: #9fb6dc; font-weight: 600 }
+.cc3d-ticker strong { font-size: clamp(1.2rem, 2.6vw, 1.9rem); font-variant-numeric: tabular-nums; color: #fff }
+.cc3d-badge { direction: rtl; padding: .25rem .7rem; border-radius: 999px; font-size: .8rem; background: #1b2d57; border: 1px solid #3a5ea6 }
+.cc3d-badge[data-regime="trending_up"] { background: #0f3a2e; border-color: #22e39b; color: #8ff5c9 }
+.cc3d-badge[data-regime="trending_down"] { background: #3d1420; border-color: #ff4d6d; color: #ffb3c1 }
+.cc3d-badge[data-regime="high_volatility"] { background: #3d2a0a; border-color: #ffb020; color: #ffd98a }
+.cc3d-badge[data-regime="compression"] { background: #2a1d4a; border-color: #b38cff; color: #dccbff }
+
+.cc3d-side { top: 6.6rem; inset-inline-start: 1rem; width: min(300px, 34%) }
+.cc3d-side h3 { font-size: .95rem; color: #9fb6dc; font-weight: 600 }
+.cc3d-decision { margin: .35rem 0 .7rem; font-size: 1.05rem; font-weight: 700 }
+.cc3d-decision[data-bias="bullish"] { color: #22e39b }
+.cc3d-decision[data-bias="bearish"] { color: #ff6b85 }
+.cc3d-decision[data-bias="veto"] { color: #ffb020 }
+.cc3d-gauge { position: relative; height: .5rem; border-radius: 999px; overflow: visible }
+.cc3d-gauge-bar { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to left, #22e39b, #8aa4c8 50%, #ff4d6d) }
+.cc3d-gauge-marker {
+    position: absolute; top: 50%; inset-inline-start: 50%; width: 1rem; height: 1rem; border-radius: 50%;
+    background: #fff; transform: translate(50%, -50%); box-shadow: 0 0 12px #fff; transition: inset-inline-start .8s cubic-bezier(.2,.8,.2,1)
+}
+.cc3d-gauge-scale { display: flex; justify-content: space-between; align-items: baseline; margin-top: .35rem; font-size: .72rem; color: #8fa8d0 }
+.cc3d-gauge-scale strong { font-size: 1.4rem; color: #fff; font-variant-numeric: tabular-nums }
+.cc3d-facts { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .8rem; margin: .7rem 0 .4rem }
+.cc3d-facts div { display: flex; justify-content: space-between; gap: .4rem; border-bottom: 1px solid #1d3364; padding-bottom: .2rem }
+.cc3d-facts dt { color: #8fa8d0; font-size: .75rem; direction: ltr }
+.cc3d-facts dd { margin: 0; font-variant-numeric: tabular-nums; font-size: .82rem }
+.cc3d-muted { margin: .3rem 0 0; color: #8fa8d0; font-size: .75rem }
+
+.cc3d-controls { bottom: 1rem; inset-inline: 1rem; display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem }
+.cc3d-controls label { display: grid; gap: .2rem; font-size: .75rem; color: #9fb6dc }
+.cc3d-controls select { min-width: 9rem; padding: .45rem .6rem; border-radius: .5rem; background: #0a1430; color: #e6f0ff; border: 1px solid #2f4f8f; font: inherit }
+.cc3d-controls .cc3d-check { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: #cfe0ff; padding-bottom: .5rem }
+.cc3d-controls button {
+    padding: .55rem 1.4rem; border: 0; border-radius: .6rem; cursor: pointer; font-weight: 700; color: #03111f;
+    background: linear-gradient(135deg, #4cc9ff, #22e39b); box-shadow: 0 6px 24px -8px #4cc9ff;
+}
+.cc3d-controls button:hover { filter: brightness(1.1) }
+.cc3d-controls :focus-visible { outline: 2px solid #4cc9ff; outline-offset: 2px }
+.cc3d-status { margin: 0; flex-basis: 100%; min-height: 1em; font-size: .8rem; color: #ffd98a }
+.cc3d-status:empty { display: none }
+
+.cc3d-tooltip {
+    position: absolute; z-index: 3; max-width: 290px; pointer-events: none; padding: .6rem .8rem; border-radius: .6rem;
+    background: #050b1ff2; border: 1px solid #3a5ea6; font-size: .8rem
+}
+.cc3d-tooltip ul { margin: .3rem 0 0; padding-inline-start: 1rem }
+.cc3d-note { margin: .5rem .25rem 0; font-size: .8rem; color: #50657a }
+.cc3d-nogl canvas { display: none }
+
+@media (max-width: 760px) {
+    .cc3d-stage { height: auto; min-height: 0; display: flex; flex-direction: column; padding-top: 400px }
+    .cc3d-stage canvas, .cc3d-labels { height: 400px; bottom: auto }
+    .cc3d-hud { position: relative; inset: auto; width: auto; margin: .6rem }
+    .cc3d-top { position: absolute; top: 0; inset-inline: 0; margin: .6rem; padding: .5rem .7rem }
+    .cc3d-top .cc3d-sub { display: none }
+    .cc3d-label small { display: none }
+    .cc3d-label { font-size: .68rem; padding: .1rem .4rem }
+    .cc3d-labels { display: none }
+}
+@media (prefers-reduced-motion: reduce) { .cc3d-gauge-marker { transition: none } }

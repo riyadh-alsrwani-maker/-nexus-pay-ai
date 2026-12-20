@@ -16,6 +16,8 @@ const { createKnowledgeRadar } = require("../services/knowledgeRadar");
 const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
 const { analyzeCandles } = require("../services/quantAnalysis");
+const { analyzeTechnicals } = require("../services/indicators");
+const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
 const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
 
@@ -127,6 +129,25 @@ router.post("/control/quant", (req, res) => {
     } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         return res.status(400).json({ message: error.message });
+    }
+});
+router.post("/control/technicals", (req, res) => {
+    try {
+        return res.json(analyzeTechnicals(req.body?.candles));
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return res.status(400).json({ message: error.message });
+    }
+});
+router.get("/control/market-data", async (req, res, next) => {
+    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
+    try {
+        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h" });
+        return res.json({ ...data, analysis: analyzeTechnicals(data.candles) });
+    } catch (error) {
+        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
+        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
+        return next(error);
     }
 });
 router.get("/control", (req, res) => res.json(master.status(req.owner.id)));

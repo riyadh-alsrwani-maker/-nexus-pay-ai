@@ -33,6 +33,7 @@ function clearSession() {
     operations.clear();
     window.ownerBankUI?.clear();
     window.marketLabUI?.clear();
+    window.commandCenter3D?.clear();
     window.paperResearchUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
@@ -153,6 +154,7 @@ function saveSession(session) {
         clearSession();
         element("message").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
+    setTimeout(() => window.commandCenter3D?.start(), 0);
 }
 
 function action(id, eventName, handler, messageId = "message", pendingMessage = "") {
