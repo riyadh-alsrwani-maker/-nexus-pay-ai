@@ -22,11 +22,34 @@ function parseLines(body, allowed) {
     return fields;
 }
 
+// Body: `symbol=` and `timeframe=` lines, then one `time,open,high,low,close,volume` row per candle (time in UTC seconds).
+function parseCandlePush(body) {
+    const header = {};
+    const candles = [];
+    for (const line of String(body).split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        if (/^\d/.test(line)) {
+            const cells = line.split(",").map(cell => cell.trim());
+            if (cells.length !== 6 || cells.some(cell => !/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(cell))) throw new ExecutionError("Malformed candle row", 400);
+            const [seconds, open, high, low, close, volume] = cells.map(Number);
+            candles.push({ time: seconds * 1000, open, high, low, close, volume });
+            continue;
+        }
+        const split = line.indexOf("=");
+        const key = split === -1 ? "" : line.slice(0, split).trim();
+        if (!["symbol", "timeframe"].includes(key) || key in header) throw new ExecutionError("Unexpected or repeated field", 400);
+        header[key] = line.slice(split + 1).trim();
+    }
+    return { ...header, candles };
+}
+
 const number = value => value === undefined || value === "" ? undefined : Number(value);
 
-function createEaRouter(bridge) {
+function createEaRouter(bridge, market) {
     const router = express.Router();
     router.use(rateLimit({ windowMs: 60000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
+    // Candle pushes carry up to 250 rows; everything else is a few short lines.
+    router.use("/candles", express.text({ type: () => true, limit: "32kb" }));
     router.use(express.text({ type: () => true, limit: "2kb" }));
     router.use((_req, res, next) => {
         res.setHeader("Cache-Control", "no-store");
@@ -58,6 +81,11 @@ function createEaRouter(bridge) {
         const fields = parseLines(body, reportKeys);
         const { duplicate } = bridge.report({ id: fields.id, outcome: fields.outcome, fillPrice: number(fields.price), ticket: fields.ticket, error: fields.error });
         return duplicate ? "OK duplicate\n" : "OK\n";
+    }));
+    router.post("/candles", handle((_req, body) => {
+        if (!market) throw new ExecutionError("Market data store is not configured", 503);
+        const { stored } = market.ingest(parseCandlePush(body));
+        return "OK " + stored + "\n";
     }));
     router.post("/closed", handle((_req, body) => {
         const fields = parseLines(body, closedKeys);

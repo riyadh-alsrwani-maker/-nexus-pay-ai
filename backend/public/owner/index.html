@@ -109,6 +109,11 @@
 <label>درجة الاقتصاد الكلي من -1 إلى 1 (اختياري)<input id="trading-macro" type="number" min="-1" max="1" step="0.1" dir="ltr"></label>
 <label>درجة المعنويات والأخبار من -1 إلى 1 (اختياري)<input id="trading-sentiment" type="number" min="-1" max="1" step="0.1" dir="ltr"></label>
 </div>
+<div class="trading-feed">
+<label>شموع MT5 الحية<select id="trading-feed-series"><option value="">لا توجد سلاسل بعد</option></select></label>
+<div class="actions"><button type="button" id="trading-feed-load">حمّل آخر 250 شمعة من MT5</button><button type="button" id="trading-feed-refresh">تحديث القائمة</button></div>
+<p id="trading-feed-status" role="status"></p>
+</div>
 <label>الشموع: من 50 إلى 250 شمعة بصيغة JSON، أو سطر لكل شمعة بالترتيب high,low,close أو time,high,low,close
 <textarea id="trading-candles" dir="ltr" rows="6" maxlength="150000" required></textarea></label>
 <label class="trading-record"><input id="trading-record" type="checkbox"> سجّل الإشارات في سجل الأداء (يتطلب وقت UTC لكل شمعة)</label>
@@ -122,7 +127,7 @@
 <form id="trading-settle-form" class="trading-form">
 <label>شموع لاحقة بوقت UTC لكل شمعة، للرمز والإطار المختارين أعلاه
 <textarea id="trading-settle-candles" dir="ltr" rows="4" maxlength="150000" required></textarea></label>
-<div class="actions"><button type="submit">قيّم الإشارات المعلّقة</button><button type="button" id="trading-scorecard-refresh">تحديث السجل</button></div>
+<div class="actions"><button type="button" id="trading-feed-settle">حمّل الشموع اللاحقة من MT5</button><button type="submit">قيّم الإشارات المعلّقة</button><button type="button" id="trading-scorecard-refresh">تحديث السجل</button></div>
 </form>
 <p id="trading-ledger-status" role="status"></p>
 <div id="trading-scorecard"></div>

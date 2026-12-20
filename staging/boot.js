@@ -60,6 +60,7 @@ process.once("SIGTERM", () => server.close(() => {
     app.locals.closeUniversity();
     app.locals.closeTrading();
     app.locals.closeExecution();
+    app.locals.closeMarket();
     app.locals.closeCustomers();
     app.locals.closeAgentQueue();
     db.close();
