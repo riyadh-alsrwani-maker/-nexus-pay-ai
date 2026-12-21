@@ -3,10 +3,10 @@
 const { registry: defaultRegistry } = require("./registry");
 
 const definitions = [
-    ["trading_desk", "مكتب التداول الاحترافي", "Professional trading desk", ["TRADING_CHIEF_STRATEGIST", "REGIME_SWITCHING_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"]],
-    ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH", "MARKET_PAPER_RESEARCH"]],
+    ["store_studio", "استوديو المتاجر", "Store studio", ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"]],
+    ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH"]],
     ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
-    ["financial_analysis", "التحليل المالي", "Financial analysis", ["OWNER_ASSET_MANAGEMENT", "PORTFOLIO_MANAGER"]],
+    ["financial_analysis", "التحليل المالي", "Financial analysis", ["OWNER_ASSET_MANAGEMENT"]],
     ["enterprise", "عمليات المؤسسة", "Enterprise operations", ["CENTRAL_ORCHESTRATOR", "BACKEND_ENGINEERING", "DATABASE_ENGINEERING"]],
     ["university", "جامعة الوكلاء", "Agent university", ["GLOBAL_RESEARCH", "QUALITY_ASSURANCE", "FRONTEND_DEVELOPMENT", "SPECIALTY_DISCOVERY"], true],
     ["ai_research_innovation", "أبحاث وابتكار الذكاء الاصطناعي", "AI research and innovation", ["GLOBAL_RESEARCH", "DIGITAL_PRODUCTS", "AI_RESEARCH_RADAR", "AI_BENCHMARK_REVIEW"]],

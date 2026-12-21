@@ -32,12 +32,8 @@ function clearSession() {
     clearEnterpriseVerification();
     operations.clear();
     window.ownerBankUI?.clear();
-    window.marketLabUI?.clear();
-    window.commandCenter3D?.clear();
-    window.demoAccountUI?.clear();
-    window.agentGalaxyUI?.clear();
-    window.brokerBridgeUI?.clear();
-    window.paperResearchUI?.clear();
+    window.liveViewUI?.clear();
+    window.storeStudioUI?.clear();
     element("research-radar").open = false;
     element("research-status").replaceChildren();
     element("research-results").replaceChildren();
@@ -160,7 +156,7 @@ function saveSession(session) {
         clearSession();
         element("message").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
-    setTimeout(() => window.commandCenter3D?.start(), 0);
+    setTimeout(() => { window.liveViewUI?.start(); window.storeStudioUI?.start(); window.ownerTabs?.show(); }, 0);
 }
 
 function action(id, eventName, handler, messageId = "message", pendingMessage = "") {
@@ -403,9 +399,9 @@ const reviewTaskIds = new Set();
 
 const reviewTasks = [
     ["GLOBAL_RESEARCH", "قارن الأسواق حسب الطلب والمؤشرات المتاحة، واذكر الأدلة الناقصة."],
-    ["MARKET_INTELLIGENCE", "رتّب الأدوات المالية المتاحة حسب توافق المؤشرات وحالة السوق والسيولة، واذكر البيانات الناقصة."],
-    ["TRADING_CHIEF_STRATEGIST", "اجمع تقارير المحللين في قراءة واحدة: الاتجاه المرجّح ودرجة الثقة ومستوى الإلغاء والأدلة."],
-    ["QUANT_BACKTEST_VALIDATOR", "صمّم اختبارًا تاريخيًا (Walk-forward) للإشارة يشمل الرسوم والانزلاق ويقارن بالشراء والاحتفاظ."],
+    ["MARKET_INTELLIGENCE", "قارن أسواق الخليج وإفريقيا للتجارة الإلكترونية حسب استخدام الإنترنت والناتج المحلي، واذكر البيانات الناقصة."],
+    ["STORE_STRATEGIST", "اقترح خطة إطلاق متجر أصلي لسوق خليجي: ترتيب الأقسام والعرض الصادق والدفع والتوصيل."],
+    ["CONVERSION_AUDITOR", "راجع صفحة منتج افتراضية: حدّد الاستعجال الوهمي والتقييمات غير الموثقة واقترح بدائل صادقة."],
     ["REVENUE_GENERATION", "اقترح طرق دخل مشروعة من الحلول الرقمية دون تكلفة مقدمة، وميّز تقديرات الدخل عن الإيراد الفعلي."]
 ];
 
@@ -468,10 +464,10 @@ function appendListItem(list, text) {
 }
 
 const missionTracks = [
-    { title: "مكتب التداول الاحترافي", agents: ["TRADING_CHIEF_STRATEGIST", "REGIME_SWITCHING_STRATEGIST", "TECHNICAL_ANALYST", "MOMENTUM_ANALYST", "VOLATILITY_REGIME_ANALYST", "VOLUME_LIQUIDITY_ANALYST", "NEWS_SENTIMENT_ANALYST", "MACRO_ANALYST", "QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "PORTFOLIO_MANAGER"] },
-    { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "MARKET_PAPER_RESEARCH", "MARKETING"] },
+    { title: "استوديو المتاجر", agents: ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"] },
+    { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "MARKETING"] },
     { title: "الحلول والخدمات المدرة للدخل", agents: ["DIGITAL_PRODUCTS", "REVENUE_GENERATION"] },
-    { title: "الأصول والمحفظة", agents: ["OWNER_ASSET_MANAGEMENT", "PORTFOLIO_MANAGER"] },
+    { title: "الأصول والمحفظة", agents: ["OWNER_ASSET_MANAGEMENT"] },
     { title: "تطوير المشروع والجودة", agents: ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "FRONTEND_DEVELOPMENT", "DATABASE_ENGINEERING", "QUALITY_ASSURANCE", "DEFENSIVE_CRYPTOGRAPHY", "SYSTEM_MONITORING", "CENTRAL_ORCHESTRATOR"] }
 ];
 

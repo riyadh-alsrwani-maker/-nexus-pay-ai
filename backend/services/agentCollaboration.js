@@ -8,7 +8,6 @@ const links = [
     ["CENTRAL_ORCHESTRATOR", "SYSTEM_MONITORING", "planning"],
     ["CENTRAL_ORCHESTRATOR", "CHALLENGE_MARKET_RESEARCH", "planning"],
     ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "evidence"],
-    ["MARKET_INTELLIGENCE", "MARKET_PAPER_RESEARCH", "evidence"],
     ["DIGITAL_PRODUCTS", "MARKETING", "planning"],
     ["SOFTWARE_DEVELOPMENT", "BACKEND_ENGINEERING", "planning"],
     ["SOFTWARE_DEVELOPMENT", "FRONTEND_DEVELOPMENT", "planning"],
@@ -37,25 +36,19 @@ const links = [
     ["CENTRAL_ORCHESTRATOR", "SOFTWARE_DEVELOPMENT", "planning"],
     ["BACKEND_ENGINEERING", "DEFENSIVE_CRYPTOGRAPHY", "review"],
     ["MARKET_INTELLIGENCE", "DIGITAL_PRODUCTS", "evidence"],
-    // Trading desk: analysts feed the chief strategist; risk and validation review before anything reaches the owner.
-    ["CENTRAL_ORCHESTRATOR", "TRADING_CHIEF_STRATEGIST", "planning"],
-    ["MARKET_INTELLIGENCE", "TECHNICAL_ANALYST", "evidence"],
-    ["TECHNICAL_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["MOMENTUM_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["VOLATILITY_REGIME_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["VOLUME_LIQUIDITY_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["NEWS_SENTIMENT_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["MACRO_ANALYST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["VOLATILITY_REGIME_ANALYST", "RISK_MANAGER", "evidence"],
-    ["VOLATILITY_REGIME_ANALYST", "REGIME_SWITCHING_STRATEGIST", "evidence"],
-    ["REGIME_SWITCHING_STRATEGIST", "TRADING_CHIEF_STRATEGIST", "evidence"],
-    ["REGIME_SWITCHING_STRATEGIST", "RISK_MANAGER", "review"],
-    ["TRADING_CHIEF_STRATEGIST", "QUANT_BACKTEST_VALIDATOR", "review"],
-    ["MARKET_PAPER_RESEARCH", "QUANT_BACKTEST_VALIDATOR", "evidence"],
-    ["QUANT_BACKTEST_VALIDATOR", "RISK_MANAGER", "review"],
-    ["TRADING_CHIEF_STRATEGIST", "RISK_MANAGER", "review"],
-    ["RISK_MANAGER", "PORTFOLIO_MANAGER", "review"],
-    ["PORTFOLIO_MANAGER", "OWNER_ASSET_MANAGEMENT", "review"]
+    // Store studio: analysts feed the strategist; conversion and compliance review before anything reaches the owner.
+    ["CENTRAL_ORCHESTRATOR", "STORE_STRATEGIST", "planning"],
+    ["MARKET_INTELLIGENCE", "STORE_STRATEGIST", "evidence"],
+    ["STORE_STRUCTURE_ANALYST", "STORE_STRATEGIST", "evidence"],
+    ["OFFER_PRICING_ANALYST", "STORE_STRATEGIST", "evidence"],
+    ["MENA_LOCALIZATION", "STORE_STRATEGIST", "evidence"],
+    ["STORE_STRATEGIST", "ARABIC_COPYWRITER", "planning"],
+    ["STORE_STRATEGIST", "ADS_CREATIVE_STRATEGIST", "planning"],
+    ["ARABIC_COPYWRITER", "CONVERSION_AUDITOR", "review"],
+    ["OFFER_PRICING_ANALYST", "CONVERSION_AUDITOR", "review"],
+    ["ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "review"],
+    ["CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
+    ["COMMERCE_COMPLIANCE_REVIEWER", "MARKETING", "review"]
 ];
 
 function buildAgentCollaborationGraph() {

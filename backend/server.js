@@ -25,9 +25,8 @@ app.use(cors({
     credentials: true
 }));
 
-app.use("/api/owner/agents/control/market-lab", express.json({ limit: "192kb" }));
-app.use("/api/owner/agents/control/technicals", express.json({ limit: "256kb" }));
-app.use("/api/owner/agents/control/agent-backtest", express.json({ limit: "320kb" }));
+// Store webhooks need the raw body for signature checks; parsed here so the JSON parser skips them.
+app.use("/api/webhooks", express.raw({ type: "application/json", limit: "512kb" }));
 app.use(express.json({
     limit: "20kb"
 }));
@@ -102,7 +101,9 @@ app.use("/api/owner/revenue", ownerRevenue);
 app.locals.closeRevenue = ownerRevenue.closeRevenue;
 const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
-app.use("/api/bridge/mt5", require("./routes/mt5Bridge").createMt5BridgeRouter(ownerAgents.brokerBridge));
+const storeStudio = require("./routes/storeStudio").createStoreStudio(require("./database/db"));
+app.use("/api/owner/store-studio", storeStudio.owner);
+app.use("/api/webhooks", storeStudio.webhook);
 app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
@@ -115,14 +116,6 @@ const university = createUniversityRouter({ path: !queueMaintenance && process.e
     runtime: ownerAgents.universityRuntime });
 app.use("/api/owner/university", university);
 app.locals.closeUniversity = university.closeUniversity;
-const { evaluatePaperCopy } = require("./services/paperCopy");
-app.post("/api/owner/paper-copy", require("./security/ownerAuth"), (req, res) => {
-    try { return res.json(evaluatePaperCopy(req.body)); }
-    catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
 const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM users WHERE id = 0");
 const { openCustomerStore } = require("./services/customerStore");
 const { createCustomerRouter, customerMail } = require("./routes/customers");

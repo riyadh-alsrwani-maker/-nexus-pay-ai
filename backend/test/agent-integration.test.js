@@ -117,34 +117,9 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal((await api("", limited)).status, 401);
     assert.equal((await api("/tasks", nonOwner.token, {})).status, 403);
     assert.equal((await api("/providers/simulation/test", limited, {})).status, 401);
-    const candles = Array.from({ length: 50 }, () => ({ high: 102, low: 98, close: 100 }));
-    assert.equal((await api("/control/quant", nonOwner.token, { candles })).status, 403);
-    assert.equal((await api("/control/quant", owner.token, { candles: candles.slice(0, 49) })).status, 400);
-    assert.equal((await api("/control/quant", owner.token, { candles: candles.map(candle => ({ ...candle, low: 101 })) })).status, 400);
-    const quant = await api("/control/quant", owner.token, { candles });
-    assert.equal(quant.status, 200);
-    assert.equal(quant.body.samples, 50);
-    assert.ok(Math.abs(quant.body.indicators.ema12 - 100) < 1e-9);
-    assert.ok(Math.abs(quant.body.indicators.ema26 - 100) < 1e-9);
-    assert.equal(quant.body.indicators.rsi14, 50);
-    assert.equal(quant.body.indicators.atr14, 4);
-    const labInput = { series: [{ symbol: "FIXTURE", candles }], horizon: 5,
-        paper: { side: "buy", capital: 1000, entryPrice: 100, exitPrice: 105, stopPrice: 98, quantity: 1 } };
-    assert.equal((await api("/control/market-lab", nonOwner.token, labInput)).status, 403);
-    const lab = await api("/control/market-lab", owner.token, labInput);
-    assert.equal(lab.status, 200);
-    assert.equal(lab.body.mode, "research_only");
-    assert.equal(lab.body.markets[0].scenario.windows, 45);
-    assert.equal(lab.body.paper.estimatedPnlBeforeCosts, 5);
-    assert.equal((await api("/control/market-lab", owner.token, { ...labInput, horizon: 11 })).status, 400);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries").get().n, 0);
-    const risk = await api("/control/quant", owner.token, { candles,
-        scenario: { startingCapital: 1000, dailyLoss: 20, riskFraction: 0.005, dailyLossLimit: 0.02 } });
-    assert.deepEqual(risk.body.simulatedRisk, { hypotheticalRiskAmount: 5, dailyLossFraction: 0.02, lossLimitReached: true });
-
     const dashboard = await api("", owner.token);
     assert.equal(dashboard.body.engines.length, 11);
-    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.from === "TRADING_CHIEF_STRATEGIST" && edge.to === "RISK_MANAGER"));
+    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.from === "CONVERSION_AUDITOR" && edge.to === "COMMERCE_COMPLIANCE_REVIEWER"));
     assert.equal(dashboard.body.collaboration.nodes.length, dashboard.body.registry.length);
     assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "AI_RESEARCH_RADAR"));
     assert.equal((await api("/research", nonOwner.token)).status, 403);
@@ -257,8 +232,8 @@ test("owner agent integration authenticates, probes locally, enforces policy and
             assert.ok(catalog[key]?.objective && catalog[key]?.checkpoint);
         }
         assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
-        assert.match(catalog.market_indicators.title, /الذهب/);
-        assert.match(catalog.paper_progression.brief, /maximum drawdown/);
+        assert.match(catalog.store_teardown.title, /المتجر/);
+        assert.match(catalog.honest_conversion.brief, /fake urgency/);
         const project = await university("/projects", { student, professor, course: "evidence" });
         assert.equal(project.status, 201);
         const { id, taskId } = project.data;
@@ -308,45 +283,27 @@ test("owner agent integration authenticates, probes locally, enforces policy and
         assert.equal(reviewed.agents.find(item => item.agent === student).rank, "AI_ASSISTANT");
         assert.equal(reviewed.history[1].fromRank, "AI_TRAINEE");
         assert.equal(reviewed.history[1].projectId, id);
-        const marketProfessor = "MARKET_PAPER_RESEARCH";
-        assert.equal((await university("/agents", { agent: marketProfessor, role: "professor" })).status, 201);
-        const marketProject = await university("/projects", { student, professor: marketProfessor, course: "market_bot" });
-        assert.equal(marketProject.status, 201);
-        await completedTask(marketProject.data.taskId);
-        assert.match(modelCalls.at(-1), /EMA, RSI, ATR/);
-        assert.match(modelCalls.at(-1), /out-of-sample results/);
-        assert.match(modelCalls.at(-1), /timestamped evidence/);
-        const reviewPath = "/projects/" + marketProject.data.id + "/review";
+        const storeProfessor = "STORE_STRATEGIST";
+        assert.equal((await university("/agents", { agent: storeProfessor, role: "professor" })).status, 201);
+        const storeProject = await university("/projects", { student, professor: storeProfessor, course: "store_teardown" });
+        assert.equal(storeProject.status, 201);
+        await completedTask(storeProject.data.taskId);
+        assert.match(modelCalls.at(-1), /original copy and images/);
+        const reviewPath = "/projects/" + storeProject.data.id + "/review";
         assert.equal((await university(reviewPath, { professor, approved: true })).status, 403);
-        assert.equal((await university(reviewPath, { professor: marketProfessor, approved: true })).data.status, "approved");
+        assert.equal((await university(reviewPath, { professor: storeProfessor, approved: true })).data.status, "approved");
         for (const [course, criterion] of [
-            ["trader_case_studies", /survivorship bias/],
-            ["market_structure", /publication and availability times separately/],
-            ["cross_market_indicator", /chronological holdout/],
-            ["historical_traders_lab", /14-period percent range/],
-            ["paper_progression", /repeat evaluation on a separate period/]
+            ["offer_design", /real end date/],
+            ["arabic_product_copy", /cash on delivery/],
+            ["mena_payments_logistics", /M-Pesa/],
+            ["honest_conversion", /fake urgency/],
+            ["commerce_capstone", /pre-registered metric/]
         ]) {
             assert.ok(catalog[course].checkpoint);
-            const study = await university("/projects", { student, professor: marketProfessor, course });
+            const study = await university("/projects", { student, professor: storeProfessor, course });
             assert.equal(study.status, 201);
             await completedTask(study.data.taskId);
             assert.match(modelCalls.at(-1), criterion);
-            if (course === "paper_progression") {
-                const path = "/projects/" + study.data.id + "/review";
-                const review = { professor: marketProfessor, approved: true };
-                const first = [{ time: "2025-01-01T00:00:00Z", equityUsd: 100 }, { time: "2025-01-02T00:00:00Z", equityUsd: 150 }];
-                const second = [{ time: "2025-02-01T00:00:00Z", equityUsd: 100 }, { time: "2025-02-02T00:00:00Z", equityUsd: 90 }];
-                assert.equal((await university(path, review)).status, 422);
-                assert.equal((await university(path, {
-                    ...review, paperEvidence: { indicatorVersion: "demo-v1", trials: [first, first] }
-                })).status, 422);
-                const reviewedRun = await university(path, {
-                    ...review, paperEvidence: { indicatorVersion: "demo-v1", trials: [first, second] }
-                });
-                assert.equal(reviewedRun.status, 200);
-                assert.equal(reviewedRun.data.paperReview.trials[1].maxDrawdown, 0.1);
-                assert.equal((await university("")).data.projects.find(item => item.id === study.data.id).paperReview.indicatorVersion, "demo-v1");
-            }
         }
         assert.ok(reviewed.history[1].createdAt);
     });
@@ -368,27 +325,6 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.deepEqual((await control("start-agent", task.agent)).body.pausedAgents, []);
     await completedTask(held.body.task.id);
     assert.equal((await control("restart-failed")).body.queued, 0);
-    await t.test("owner paper room validates orders and controls only daily research", async () => {
-        const bot = "/paper-research/control";
-        assert.equal((await api(bot, nonOwner.token, { command: "start" })).status, 403);
-        assert.equal((await api("/paper-research", undefined)).status, 401);
-        assert.equal((await api("/paper-research/news/not-a-topic", owner.token)).status, 404);
-        const paper = await api("/paper-research/review", owner.token, {
-            brokerReference: "PAPER-TEST", instrument: { symbol: "DEMO", contractSize: "100", lotIncrement: "0.01", priceIncrement: "0.01" },
-            order: { side: "buy", lots: "0.25", entryPrice: "10", stopPrice: "9.9", exitPrice: "10.5" },
-            limits: { startingCapital: "1000", maxNotional: "500", maxRiskFraction: "0.005" }
-        });
-        assert.equal(paper.status, 200);
-        assert.equal(paper.body.execution, "none");
-        assert.equal(paper.body.metrics.estimatedPnlBeforeCosts, "12.5");
-        assert.equal((await api(bot, owner.token, { command: "start" })).body.queued, true);
-        assert.equal((await api(bot, owner.token, { command: "start" })).body.queued, false);
-        const queued = (await api("", owner.token)).body.tasks.find(item => item.agent === "MARKET_PAPER_RESEARCH");
-        await completedTask(queued.id);
-        assert.equal((await api(bot, owner.token, { command: "stop" })).body.enabled, false);
-        assert.equal((await api("/paper-research", owner.token)).body.enabled, false);
-        assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries").get().n, 0);
-    });
     const batch = await control("start-all");
     assert.equal(batch.status, 200);
     assert.equal(batch.body.queued, dashboard.body.registry.length);
