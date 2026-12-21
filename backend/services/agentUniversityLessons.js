@@ -13,7 +13,7 @@ const lessons = Object.freeze({
         title: "تطوير الذكاء الاصطناعي · تقييم النماذج",
         references: [{ title: "Deep Learning · Goodfellow, Bengio and Courville", url: "https://www.deeplearningbook.org/" },
             { title: "Hugging Face LLM Course", url: "https://huggingface.co/learn/llm-course/chapter1/1" }],
-        objective: "قياس دقة وكلاء NEXUS وزمن الاستجابة قبل تغيير النموذج.",
+        objective: "قياس دقة وكلاء MIRACLE وزمن الاستجابة قبل تغيير النموذج.",
         brief: "Design a synthetic benchmark with a baseline, a held-out test set and a rubric for correctness, unsupported claims and latency. Propose one measurable prompt or model improvement.",
         checkpoint: "خطة تقييم قابلة للتكرار، مع معيار قبول وحدّ للفشل."
     },
@@ -22,19 +22,19 @@ const lessons = Object.freeze({
         references: [{ title: "An Introduction to Statistical Learning", url: "https://www.statlearning.com/" },
             { title: "Center for Open Science · Preregistration", url: "https://www.cos.io/initiatives/prereg" }],
         objective: "صياغة فرضية قابلة للدحض وتحديد طريقة قياسها قبل التجربة.",
-        brief: "Write a preregistered comparison of two synthetic NEXUS workflows. Specify the hypothesis, data split, metric, confounders, and replication steps. Separate observations from hypotheses.",
+        brief: "Write a preregistered comparison of two synthetic MIRACLE workflows. Specify the hypothesis, data split, metric, confounders, and replication steps. Separate observations from hypotheses.",
         checkpoint: "بروتوكول تجربة ومقاييس وتحليل للانحياز وحدود الاستنتاج."
     },
     foundations_revenue: {
         title: "ريادة الأعمال · اختيار أول خدمة مدفوعة",
         references: [{ title: "OpenStax · Entrepreneurship", url: "https://openstax.org/details/books/entrepreneurship" }],
         objective: "تحديد شريحة أول عميل واختبار الاستعداد للدفع دون إنفاق.",
-        brief: "Draft a pilot offer for the NEXUS invoice readiness checker. Define the buyer, scope, cost assumptions and a measurable willingness-to-pay test. Distinguish quotes and forecasts from collected revenue. Do not contact anyone.",
+        brief: "Draft a pilot offer for the MIRACLE invoice readiness checker. Define the buyer, scope, cost assumptions and a measurable willingness-to-pay test. Distinguish quotes and forecasts from collected revenue. Do not contact anyone.",
         checkpoint: "عرض تجريبي ومعيار واضح للمتابعة أو التوقف."
     },
     nexus_engineering: {
         references: [{ title: "Node.js release and LTS schedule", url: "https://nodejs.org/en/about/previous-releases" }, { title: "WCAG 2.2", url: "https://www.w3.org/TR/WCAG22/" }],
-        title: "هندسة البرمجيات · تطوير NEXUS",
+        title: "هندسة البرمجيات · تطوير MIRACLE",
         objective: "اقتراح تحسين لوحدة داخل المشروع وتحديد كيفية اختباره.",
         brief: "Draft a sandbox implementation plan for a bilingual, read-only opportunity dashboard. Specify the API contract, tests, and rollback criteria. Do not modify production.",
         checkpoint: "مواصفة تطوير وحالات اختبار ومقاييس قبول."
@@ -47,7 +47,7 @@ const lessons = Object.freeze({
     },
     specialty_incubator: {
         title: "اكتشاف التخصصات الجديدة وتطوير مناهجها",
-        objective: "تحويل حاجة جديدة مثبتة إلى مقترح تخصص قابل للاختبار داخل NEXUS.",
+        objective: "تحويل حاجة جديدة مثبتة إلى مقترح تخصص قابل للاختبار داخل MIRACLE.",
         references: [{ title: "NIST AI Risk Management Framework", url: "https://www.nist.gov/itl/ai-risk-management-framework" }],
         brief: "Propose one emerging specialty. Identify the evidenced need, prerequisites, three sandbox lessons, an assessment, and a pilot project. Specify safe scope and what an independent reviewer must verify before catalog admission. Never invent evidence or activate the proposed role.",
         checkpoint: "مقترح تخصص يتضمن مصادر قابلة للتحقق، ومنهجاً، وتمريناً، ومعايير قبول."
@@ -56,12 +56,12 @@ const lessons = Object.freeze({
         references: [{ title: "NIST AI Risk Management Framework", url: "https://www.nist.gov/itl/ai-risk-management-framework" }],
         title: "هندسة الوكلاء · تصميم وكيل جديد",
         objective: "إعداد مواصفة لوكيل متخصص يمكن للمالك مراجعتها قبل إدراجه في سجل التشغيل.",
-        brief: "Draft a specialized NEXUS agent specification with role, least-privilege permissions, inputs, outputs, a synthetic benchmark, and criteria for owner approval. Do not activate any capability.",
+        brief: "Draft a specialized MIRACLE agent specification with role, least-privilege permissions, inputs, outputs, a synthetic benchmark, and criteria for owner approval. Do not activate any capability.",
         checkpoint: "مواصفة دور وصلاحيات واختبار قابل للتكرار."
     },
     evidence: {
         title: "التحقق من الأدلة",
-        objective: "ربط الادعاءات في تقارير NEXUS بمصادر قابلة للتحقق.",
+        objective: "ربط الادعاءات في تقارير MIRACLE بمصادر قابلة للتحقق.",
         brief: "Compare the provenance and limitations of two hypothetical public sources. Give an evidence matrix and identify unsupported claims.",
         checkpoint: "جدول أدلة يبيّن المصدر، وتاريخ البيانات، وما تؤيده وما يبقى مجهولًا."
     },
@@ -73,7 +73,7 @@ const lessons = Object.freeze({
     },
     accessibility: {
         title: "واجهة متاحة باللغتين",
-        objective: "تحسين استخدام واجهات NEXUS بالعربية والإنجليزية.",
+        objective: "تحسين استخدام واجهات MIRACLE بالعربية والإنجليزية.",
         brief: "Write a manual test plan for a fictional bilingual interface. Cover keyboard navigation, mobile width, direction, and accessible names.",
         checkpoint: "حالات اختبار قابلة للتكرار مع النتائج المتوقعة."
     },
@@ -147,7 +147,7 @@ const lessons = Object.freeze({
 
 function lessonPrompt(lesson, specialty) {
     const references = (lesson.references ?? []).map(reference => reference.title + " — " + reference.url).join("; ");
-    return `Academic sandbox exercise for NEXUS PAY AI. ${lesson.brief}
+    return `Academic sandbox exercise for MIRACLE. ${lesson.brief}
 ${specialty ? "Apply this to the following specialty: " + specialty : ""}
 ${references ? "Reference pointers for reviewer verification: " + references + ". Do not claim to have read linked material unless supplied." : ""}
 Return a written submission with four sections: Project objective, Proposed work, Verification checks, and Limitations.

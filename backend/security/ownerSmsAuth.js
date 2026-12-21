@@ -114,7 +114,7 @@ async function sendWithTaqnyat(text) {
 }
 
 async function sendCode(code) {
-    const text = "NEXUS PAY AI login code: " + code + ". Expires in 5 min.";
+    const text = "MIRACLE login code: " + code + ". Expires in 5 min.";
     if (process.env.NEXUS_OWNER_SMS_PROVIDER === "taqnyat") return sendWithTaqnyat(text);
     return sendWithTwilio(text);
 }
@@ -125,7 +125,7 @@ async function sendEmailCode(email, code) {
         headers: { Authorization: "Bearer " + process.env.NEXUS_OWNER_RESEND_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
             from: process.env.NEXUS_OWNER_EMAIL_FROM, to: [email],
-            subject: "NEXUS PAY AI login code", text: "Your NEXUS PAY AI sign-in code is " + code + ". Expires in 5 minutes."
+            subject: "MIRACLE login code", text: "Your MIRACLE sign-in code is " + code + ". Expires in 5 minutes."
         })
     });
     if (!response.ok) {

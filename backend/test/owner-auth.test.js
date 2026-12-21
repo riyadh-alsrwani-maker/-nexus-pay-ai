@@ -56,7 +56,7 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
 
     await t.test("owner portal loads and secondary private routes reject anonymous requests", async () => {
         const root = await fetch(origin + "/");
-        assert.equal((await root.json()).project, "NEXUS PAY AI");
+        assert.equal((await root.json()).project, "MIRACLE");
         const homepage = await fetch(origin + "/", { headers: { accept: "text/html" } });
         assert.equal(homepage.status, 200);
         assert.match(homepage.headers.get("vary"), /Accept/i);

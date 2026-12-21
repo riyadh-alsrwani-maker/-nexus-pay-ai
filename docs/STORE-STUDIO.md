@@ -1,4 +1,4 @@
-# NEXUS Store Studio (Gulf and Africa)
+# MIRACLE Store Studio (Gulf and Africa)
 
 The trading desk was removed. NEXUS PAY AI now focuses on AI-built e-commerce for the Gulf and Africa.
 
