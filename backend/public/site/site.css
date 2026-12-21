@@ -10,7 +10,7 @@ button { font:inherit; cursor:pointer }
 .brand,.site-brand { color:var(--white); font-weight:780; letter-spacing:.05em; white-space:nowrap }
 .site-nav,.site-nav ul,.hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem 1rem }
 .site-nav ul { margin:0; padding:0; list-style:none }
-.site-nav a { font-size:.85rem; color:#ebe5de }
+.site-nav a { font-size:.85rem; color:#ebe5de; display:inline-flex; align-items:center; min-height:2.75rem }
 .site-nav a:hover { color:var(--cyan) }
 .header-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem }
 .header-actions a { border:1px solid #746758; border-radius:.35rem; padding:.35rem .7rem; color:var(--gold) }
@@ -94,3 +94,4 @@ body { background:var(--deep); color:var(--white) }
  .site-nav { order:3; flex-basis:100%; border-block-start:1px solid #473e34; padding-block-start:.75rem }
  .header-actions { order:2; flex-basis:100% }
 }
+.brand-ar { margin-inline-start:.45rem; font-weight:600; color:#d2aa79; letter-spacing:0 }

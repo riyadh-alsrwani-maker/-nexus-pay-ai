@@ -55,12 +55,12 @@ window.liveViewUI = (() => {
         if (!reduce) rotation = 32 + Math.sin((now - t0) / 14000) * 34; // drift over Africa, the Gulf and the Levant
         ctx.clearRect(0, 0, w, h);
         const glow = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.25);
-        glow.addColorStop(0, "rgba(210,170,121,.28"); glow.addColorStop(1, "rgba(210,170,121,0");
+        glow.addColorStop(0, "rgba(210,170,121,.28)"); glow.addColorStop(1, "rgba(210,170,121,0)");
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2); ctx.fill();
         const body = ctx.createRadialGradient(cx - r * .35, cy - r * .4, r * .1, cx, cy, r);
         body.addColorStop(0, "#51412d"); body.addColorStop(1, "#211a11");
         ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "rgba(221,191,154,.35"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = "rgba(221,191,154,.35)"; ctx.lineWidth = 1; ctx.stroke();
         const dot = Math.max(1, r / 190);
         for (let i = 0; i < land.length; i += 2) {
             const p = project(land[i], land[i + 1], cx, cy, r, tilt);
