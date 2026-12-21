@@ -42,3 +42,9 @@ The 36 skills of Anthropic's `sales` plugin (knowledge-work-plugins, commit cda8
 are copied unchanged (account-research, call-prep, draft-outreach, handle-objection, pipeline-review, forecast, ...).
 `.claude/SALES-CONNECTORS.md` is that plugin's connector notes. The MIRACLE sales agents (SALES_LEAD, ACCOUNT_RESEARCHER,
 OUTREACH_WRITER, CALL_COACH, DEAL_ANALYST) use condensed playbooks in `backend/agents/playbooks/sales-*.md`.
+
+## Harvey (Sellbird) sales skills
+The nine sales skill files of Harvey v0.3.0 (github.com/ethanplusai/sellbird, commit e2632eb) are in
+`backend/agents/playbooks/harvey/`, unchanged, under that release's MIT License (`LICENSE` in the same folder). Later
+Sellbird releases (0.4+) are AGPL-3.0 and were deliberately not used, so MIRACLE keeps its own license. `manifest.json`
+maps each file to the MIRACLE agents that receive it in their prompts.

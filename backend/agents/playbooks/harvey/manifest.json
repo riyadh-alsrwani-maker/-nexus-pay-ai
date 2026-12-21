@@ -1,0 +1,37 @@
+{
+  "source": "https://github.com/ethanplusai/sellbird (Harvey v0.3.0, commit e2632eb, MIT License, files unchanged)",
+  "playbooks": {
+    "prospecting_tactics.md": [
+      "LEAD_RESEARCHER"
+    ],
+    "lead_qualification.md": [
+      "LEAD_RESEARCHER",
+      "ACCOUNT_RESEARCHER"
+    ],
+    "account_navigation.md": [
+      "ACCOUNT_RESEARCHER"
+    ],
+    "signal_playbook.md": [
+      "LEAD_RESEARCHER",
+      "OUTREACH_WRITER"
+    ],
+    "email_frameworks.md": [
+      "OUTREACH_WRITER",
+      "EMAIL_MARKETER"
+    ],
+    "linkedin_outreach.md": [
+      "OUTREACH_WRITER"
+    ],
+    "objection_handling.md": [
+      "CALL_COACH"
+    ],
+    "offer_strategy.md": [
+      "SALES_LEAD",
+      "OFFER_PRICING_ANALYST"
+    ],
+    "sales_methodology.md": [
+      "CALL_COACH",
+      "SALES_LEAD"
+    ]
+  }
+}
