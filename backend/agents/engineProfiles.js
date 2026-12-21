@@ -4,7 +4,7 @@ const { registry: defaultRegistry } = require("./registry");
 
 const definitions = [
     ["store_studio", "استوديو المتاجر", "Store studio", ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"]],
-    ["marketing_team", "فريق التسويق", "Marketing team", ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST"]],
+    ["marketing_team", "فريق التسويق", "Marketing team", ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "LEAD_RESEARCHER", "PERFORMANCE_ANALYST"]],
     ["markets", "ذكاء الأسواق", "Market intelligence", ["MARKET_INTELLIGENCE", "GLOBAL_RESEARCH", "COUNTRY_NEEDS_RESEARCH"]],
     ["opportunities", "الفرص والإيرادات", "Opportunities and revenue", ["REVENUE_GENERATION", "DIGITAL_PRODUCTS", "VENTURE_INNOVATION", "INDUSTRY_PARTNERSHIP_RESEARCH"]],
     ["financial_analysis", "التحليل المالي", "Financial analysis", ["OWNER_ASSET_MANAGEMENT"]],

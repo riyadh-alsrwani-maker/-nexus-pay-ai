@@ -43,6 +43,7 @@ const definitions = [
     ["COMPETITIVE_ANALYST", "Compare competitors from supplied public evidence: offers, prices, messages, gaps, opportunities and threats, with dated sources."],
     ["EMAIL_MARKETER", "Design opt-in email and WhatsApp sequences (welcome, abandoned cart, post-purchase, win-back) with timing, branches and tests. Drafts only."],
     ["SEO_SPECIALIST", "Audit Arabic and English search: keywords, on-page, content gaps, technical checks and a prioritised action list."],
+    ["LEAD_RESEARCHER", "Find and rank businesses that fit the ideal customer profile, with a sourced reason and only their published business contact routes. Drafts only; no outreach."],
     ["PERFORMANCE_ANALYST", "Report store and campaign performance from supplied data only, separating observations from interpretation, with prioritised tests."],
     ["COMMERCE_COMPLIANCE_REVIEWER", "Review a launch plan against consumer-protection and e-commerce rules in the target country (returns, pricing display, advertising claims). List what a local lawyer must confirm.", privateProviders],
     ["DEFENSIVE_CRYPTOGRAPHY", "Review defensive cryptographic design, key lifecycle, and migration risks without attacking systems.", privateProviders],

@@ -7,12 +7,12 @@ const { agentById } = require("../agents/registry");
 
 test("marketing playbooks load, target real agents and stay within the prompt budget", () => {
     const books = catalog();
-    assert.equal(books.length, 7);
+    assert.equal(books.length, 8);
     for (const book of books) {
         assert.match(book.title, /Apache-2\.0/);
         for (const agent of book.agents) assert.ok(agentById.has(agent), agent);
     }
-    for (const id of ["CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST", "MARKETING"]) {
+    for (const id of ["CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST", "MARKETING", "LEAD_RESEARCHER"]) {
         const context = playbookContext(id);
         assert.ok(context.length > 200 && context.length <= 4500, id);
     }
