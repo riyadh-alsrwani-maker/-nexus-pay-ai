@@ -37,9 +37,6 @@ function clearSession() {
     element("research-radar").open = false;
     element("research-status").replaceChildren();
     element("research-results").replaceChildren();
-    element("challenge-control").open = false;
-    element("challenge-owner-status").replaceChildren();
-    element("challenge-owner-metrics").replaceChildren();
     clearAgentPanel();
     clearTimeout(expiration);
     clearTimeout(masterPoll);
@@ -283,22 +280,6 @@ action("mfa", "submit", async form => {
     await showDashboard();
 });
 action("refresh", "click", showDashboard);
-action("challenge-refresh", "click", async () => {
-    const currentToken = token;
-    const [metrics, AI] = await Promise.all([request("challenge"), request("agents")]);
-    if (!currentToken || token !== currentToken) return;
-    const aggregate = summaryCard("نتائج الحملة", [
-        ["زيارات مسجّلة بموافقة", metrics.visits], ["حسابات مؤكدة من الحملة", metrics.registrations],
-        ["المشاركون", metrics.participants], ["نشطون خلال 7 أيام", metrics.active7Days],
-        ["إكمال التحدي", metrics.completeRate === null ? "غير متاح" : `${(metrics.completeRate * 100).toFixed(1)}%`],
-        ["الإحالات المؤهلة", metrics.qualifiedReferrals], ["معدل تحويل الزوار", "غير متاح"], ["الإيراد المنسوب", "غير متاح"]
-    ]);
-    const origins = summaryCard("مصادر الزيارات", metrics.sources.map(({ source, total }) => [source, total]));
-    const roles = AI.registry.filter(agent => agent.id.startsWith("CHALLENGE_"));
-    const activity = summaryCard("وكلاء الحملة · المهام المكتملة في السجل المعروض", roles.map(agent => [agent.id,
-        AI.tasks.filter(task => task.agent === agent.id && task.status === "completed" && task.provider !== "simulation").length]));
-    element("challenge-owner-metrics").replaceChildren(aggregate, origins, activity);
-}, "challenge-owner-status", "جارٍ جلب نتائج الحملة…");
 action("profit-conversion", "submit", async form => {
     const currentToken = token;
     const { sourceAsset, amount, destination } = Object.fromEntries(new FormData(form));
