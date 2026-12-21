@@ -18,6 +18,7 @@
 <script src="/owner/live-view.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
+<script type="module" src="/owner/live-globe3d.js"></script>
 </head>
 <body>
 <main>
@@ -85,7 +86,7 @@
 <div class="live-tile"><span class="live-label"><output id="live-stores">0</output> متجر متصل</span><span class="live-sub">نشاط المتاجر</span><div id="live-activity" class="live-activity" aria-hidden="true"></div></div>
 <div class="live-tile"><span class="live-label">المبيعات في آخر دقيقة</span><svg id="live-minute" class="live-minute" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="رسم المبيعات في آخر دقيقة"></svg><div class="live-axis"><span>قبل 60 ثانية</span><span>الآن</span></div></div>
 </div>
-<div class="live-stage"><canvas id="live-globe" aria-hidden="true"></canvas><div id="live-pin" class="live-pin" hidden></div></div>
+<div class="live-stage"><canvas id="live-globe3d" aria-hidden="true"></canvas><canvas id="live-globe" aria-hidden="true"></canvas><div id="live-pin" class="live-pin" hidden></div></div>
 <aside class="live-recent" aria-labelledby="live-recent-title"><h3 id="live-recent-title">أحدث الطلبات</h3><ol id="live-feed"></ol>
 <p id="live-empty" class="live-empty">لا توجد طلبات بعد. اربط متجرك في Shopify (Webhook) لتظهر الطلبات الحقيقية هنا لحظة وصولها.</p></aside>
 </div>

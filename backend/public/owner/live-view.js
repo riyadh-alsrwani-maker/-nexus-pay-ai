@@ -45,7 +45,11 @@ window.liveViewUI = (() => {
         return { x: cx + r * x, y: cy - r * y, z };
     }
 
+    const use3d = () => Boolean(window.liveGlobe3D?.ok);
+    const label = order => (order.city ?? order.country ?? "") + " · " + money(order.amount, order.currency);
+
     function draw(now) {
+        if (use3d()) { canvas.hidden = true; return; }
         const { w, h } = size();
         const r = Math.min(w, h) * 0.44, cx = w / 2, cy = h / 2, tilt = 18;
         if (!reduce) rotation = 32 + Math.sin((now - t0) / 14000) * 34; // drift over Africa, the Gulf and the Levant
@@ -89,11 +93,12 @@ window.liveViewUI = (() => {
         pin.style.insetInlineStart = "auto";
         pin.style.left = Math.round(p.x + 12) + "px";
         pin.style.top = Math.round(p.y - 30) + "px";
-        pin.textContent = (ping.city ?? ping.country ?? "") + " · " + money(ping.amount, ping.currency);
+        pin.textContent = label(ping);
     }
 
     function addPing(order) {
         if (!Number.isFinite(order.lat) || !Number.isFinite(order.lon)) return;
+        if (use3d()) { window.liveGlobe3D.ping(order); return; }
         pings.push({ ...order, born: performance.now() });
         if (pings.length > 8) pings.shift();
         if (reduce) draw(performance.now());
@@ -103,7 +108,7 @@ window.liveViewUI = (() => {
         const data = demo ? demoState() : state;
         const primary = data.totals[0];
         const orders = data.totals.reduce((n, t) => n + t.orders, 0);
-        $("live-sales").textContent = primary ? money(primary.sales, primary.currency) : money(0, "SAR");
+        countUp($("live-sales"), primary ? primary.sales : 0, primary ? primary.currency : "SAR");
         $("live-orders").textContent = orders.toLocaleString(numberLocale);
         $("live-avg").textContent = primary && primary.orders ? money(primary.sales / primary.orders, primary.currency) : "—";
         const others = data.totals.slice(1).map(t => money(t.sales, t.currency)).join(" · ");
@@ -138,6 +143,21 @@ window.liveViewUI = (() => {
         $("live-demo-note").hidden = !demo;
         $("live-demo").setAttribute("aria-pressed", String(demo));
         $("live-demo").textContent = demo ? "إيقاف العرض التوضيحي" : "عرض توضيحي";
+    }
+
+    // Animated count-up for the headline figure
+    let shown = 0, countFrame = 0;
+    function countUp(node, target, currency) {
+        cancelAnimationFrame(countFrame);
+        if (reduce || Math.abs(target - shown) < 0.005) { shown = target; node.textContent = money(target, currency); return; }
+        const from = shown, begin = performance.now();
+        const step = now => {
+            const k = Math.min(1, (now - begin) / 900), eased = 1 - Math.pow(1 - k, 3);
+            shown = from + (target - from) * eased;
+            node.textContent = money(shown, currency);
+            if (k < 1) countFrame = requestAnimationFrame(step);
+        };
+        countFrame = requestAnimationFrame(step);
     }
 
     function drawMinute(points) {
@@ -199,6 +219,7 @@ window.liveViewUI = (() => {
         demo = !demo;
         clearTimeout(demoTimer);
         pings.length = 0;
+        if (window.liveGlobe3D) { window.liveGlobe3D.stop(); if (running) window.liveGlobe3D.start(); }
         if (demo) { demoOrders = Array.from({ length: 40 }, demoOrder).map((o, i) => ({ ...o, at: new Date(Date.now() - (40 - i) * 45_000).toISOString() })); demoTick(); }
         else { demoOrders = []; poll(); }
         render();
@@ -210,12 +231,14 @@ window.liveViewUI = (() => {
         render();
         poll();
         timer = setInterval(poll, 5000);
+        window.liveGlobe3D?.start();
         frame = requestAnimationFrame(draw);
     }
     function clear() {
         running = false; demo = false;
         clearInterval(timer); clearTimeout(demoTimer); cancelAnimationFrame(frame);
-        demoOrders = []; pings.length = 0;
+        demoOrders = []; pings.length = 0; shown = 0;
+        window.liveGlobe3D?.stop();
         state = { totals: [], stores: 0, activeShops: 0, recent: [], minute: [] };
         render();
     }
@@ -225,5 +248,6 @@ window.liveViewUI = (() => {
     });
     window.addEventListener("resize", () => { if (reduce && running) draw(performance.now()); });
     render();
-    return { start, clear };
+    window.addEventListener("nexus:globe3d", () => { if (running) window.liveGlobe3D.start(); });
+    return { start, clear, label };
 })();

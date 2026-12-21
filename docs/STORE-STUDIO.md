@@ -3,7 +3,7 @@
 The trading desk was removed. NEXUS PAY AI now focuses on AI-built e-commerce for the Gulf and Africa.
 
 ## Live View (home tab)
-- Dotted globe centred on the Gulf, the Levant and Africa; each real order pings at its city with the amount.
+- Animated 3D globe (three.js, vendored under public/owner/vendor, MIT) centred on Africa and the Gulf: glowing atmosphere, starfield, orbit ring, drag to rotate; each real order flies as an arc from Riyadh to its city and lands with a pulse. Without WebGL it falls back to a 2D dotted globe; reduced-motion users get a still globe.
 - Today's sales (Riyadh day), orders, average order, connected stores, sales in the last minute, latest orders.
 - Data source: Shopify `orders/create` webhook at `POST /api/webhooks/shopify/orders`, verified with `X-Shopify-Hmac-Sha256`
   against `NEXUS_SHOPIFY_WEBHOOK_SECRET`. Only shop, amount, currency, time, city, country and coordinates are stored;

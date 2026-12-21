@@ -34,7 +34,14 @@
 .live-minute .line { fill:none; stroke:#7fd8ff; stroke-width:2; vector-effect:non-scaling-stroke }
 .live-axis { direction:ltr; display:flex; justify-content:space-between; color:var(--muted); font-size:.72rem }
 .live-stage { position:relative; min-height:26rem }
+.live-stage { cursor:grab; touch-action:pan-y } .live-stage:active { cursor:grabbing }
 .live-stage canvas { position:absolute; inset:0; width:100%; height:100% }
+.live-stage canvas[hidden] { display:none }
+.live-tile, .live-total { transition:transform .3s ease, box-shadow .3s ease }
+.live-tile:hover { transform:translateY(-2px); box-shadow:0 8px 24px #4cc9ff22 }
+.live::after { content:""; position:absolute; inset:-40% -10% auto; height:60%; background:radial-gradient(closest-side,#4cc9ff14,transparent); pointer-events:none; animation:liveAurora 14s ease-in-out infinite alternate }
+@keyframes liveAurora { from { transform:translateX(-8%) } to { transform:translateX(8%) } }
+@media (prefers-reduced-motion: reduce) { .live::after { animation:none } }
 .live-pin { position:absolute; padding:.3rem .6rem; border-radius:.5rem; background:#0f1d40e6; border:1px solid #4cc9ff88; color:#fff; font-size:.8rem; white-space:nowrap; pointer-events:none; direction:rtl }
 .live-recent { padding:.8rem; border-radius:.9rem; background:var(--surface); border:1px solid var(--line); overflow:hidden }
 .live-recent h3 { margin:0 0 .5rem; font-size:1rem; color:var(--ink) }
