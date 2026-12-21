@@ -87,3 +87,7 @@
 .connect-url button { min-height:2.4rem; white-space:nowrap }
 .connect-card ol { margin:0; padding-inline-start:1.2rem; line-height:1.75; font-size:.9rem }
 .connect-meta { color:#5a5247; font-size:.85rem }
+/* Audit fixes (2027): 44px form controls in the workspace */
+#private select, .studio-form input, .studio-form select { min-height:2.75rem; font-size:1rem }
+.brand-ar { margin-inline-start:.4rem; font-weight:600; color:#b0864f }
+details .muted, form .muted { color:#c0b19f }

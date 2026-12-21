@@ -1,4 +1,4 @@
-:root { color-scheme: dark; --surface: #191714; --surface-light: #25211d; --line: rgba(214,181,109,.18; --gold: #d6b56d; --gold-light: #f4d994; --cyan: #cc9d64; --text: #f6f6f5; --muted: #a19b93; --gain: #ad8554; --loss: #e7836a }
+:root { color-scheme: dark; --surface: #191714; --surface-light: #25211d; --line: rgba(214,181,109,.18); --gold: #d6b56d; --gold-light: #f4d994; --cyan: #cc9d64; --text: #f6f6f5; --muted: #a19b93; --gain: #ad8554; --loss: #e7836a }
 body { color: var(--text); background: radial-gradient(circle at 80% 0%, #cc9d6414, transparent 35%), #0c0b09; }
 main { max-width: 96rem; margin: 1rem auto }
 .command-header { border: 1px solid var(--line); background: linear-gradient(125deg,#2e2821,#1d1813); }
@@ -64,8 +64,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
 .owner-kpi-row { display:grid; padding:.5rem 0; overflow-wrap:anywhere }
 .owner-kpi-row strong { color:#ffe3a9; font-variant-numeric:tabular-nums; font-size:clamp(1.5rem,4vw,3.3rem); line-height:1.08; justify-self:start }
 .owner-kpi-row span,.market-globe-card figcaption { color:#ccc2b6; font-size:.83rem }
-.market-globe-card { display:grid; align-content:center; text-align:center; overflow:hidden }
-#market-globe { width:100%; max-height:22rem; object-fit:contain }
+.market-globe-card { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; align-content:center; text-align:center; overflow:hidden }
+#market-globe { width:100%; max-width:100%; min-width:0; height:auto; max-height:22rem; object-fit:contain }
 .agent-world-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(13rem,1fr); gap:.85rem; margin-block:.6rem 1rem }
 .agent-network-tower { background:radial-gradient(ellipse at 50% 65%,#4a4034,#211d18 72%) }
 .agent-network-tower .quant-agents { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:.55rem; padding:.75rem; border-radius:.8rem; background:repeating-linear-gradient(0deg,transparent 0 21px,#9c8c7923 22px 23px),repeating-linear-gradient(90deg,transparent 0 21px,#9c8c7923 22px 23px),#1e1a15 }
@@ -197,3 +197,5 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
 .university-records ul { margin-block: .7rem 0; padding-inline-start: 1.25rem }
 .university-records li + li { margin-block-start: .65rem }
 #university-lesson-preview { color: #e2d9cf }
+/* Audit fixes (2027): readable, 44px agent links */
+.agent-world-links a { color:#f9f3ec; display:inline-flex; align-items:center; justify-content:center; min-height:2.75rem }
