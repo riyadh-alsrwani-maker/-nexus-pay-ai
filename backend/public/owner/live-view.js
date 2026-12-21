@@ -55,17 +55,17 @@ window.liveViewUI = (() => {
         if (!reduce) rotation = 32 + Math.sin((now - t0) / 14000) * 34; // drift over Africa, the Gulf and the Levant
         ctx.clearRect(0, 0, w, h);
         const glow = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.25);
-        glow.addColorStop(0, "rgba(76,201,255,.28)"); glow.addColorStop(1, "rgba(76,201,255,0)");
+        glow.addColorStop(0, "rgba(210,170,121,.28"); glow.addColorStop(1, "rgba(210,170,121,0");
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2); ctx.fill();
         const body = ctx.createRadialGradient(cx - r * .35, cy - r * .4, r * .1, cx, cy, r);
-        body.addColorStop(0, "#14306a"); body.addColorStop(1, "#06112c");
+        body.addColorStop(0, "#51412d"); body.addColorStop(1, "#211a11");
         ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "rgba(120,200,255,.35)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = "rgba(221,191,154,.35"; ctx.lineWidth = 1; ctx.stroke();
         const dot = Math.max(1, r / 190);
         for (let i = 0; i < land.length; i += 2) {
             const p = project(land[i], land[i + 1], cx, cy, r, tilt);
             if (p.z <= 0) continue;
-            ctx.fillStyle = `rgba(${150 + 60 * p.z | 0},${215 + 30 * p.z | 0},255,${0.25 + 0.6 * p.z})`;
+            ctx.fillStyle = `rgba(${220 + 25 * p.z | 0},${190 + 30 * p.z | 0},${150 + 20 * p.z | 0},${0.25 + 0.6 * p.z})`;
             ctx.fillRect(p.x - dot / 2, p.y - dot / 2, dot, dot);
         }
         // Order pings
@@ -77,10 +77,10 @@ window.liveViewUI = (() => {
             if (p.z <= 0) continue;
             for (const k of [0, 0.5]) {
                 const a = (age + k) % 1.5 / 1.5;
-                ctx.strokeStyle = `rgba(255,209,102,${(1 - a) * 0.9})`; ctx.lineWidth = 1.5;
+                ctx.strokeStyle = `rgba(232,196,138,${(1 - a) * 0.9})`; ctx.lineWidth = 1.5;
                 ctx.beginPath(); ctx.arc(p.x, p.y, 3 + a * 18, 0, Math.PI * 2); ctx.stroke();
             }
-            ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#e8c48a"; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
             if (ping === pings.at(-1)) placePin(p, ping);
         }
         if (!pings.length) $("live-pin").hidden = true;

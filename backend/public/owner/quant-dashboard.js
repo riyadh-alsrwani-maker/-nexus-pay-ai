@@ -77,14 +77,14 @@ const quantDashboard = (() => {
                 cy - radius * (Math.cos(tilt) * Math.sin(phi) - Math.sin(tilt) * Math.cos(phi) * Math.cos(theta)), depth];
         }
         const glow = context.createRadialGradient(cx, cy, 10, cx, cy, radius * 1.12);
-        glow.addColorStop(0, "#23445c");
-        glow.addColorStop(.72, "#11253a");
-        glow.addColorStop(1, "#090f1c");
+        glow.addColorStop(0, "#4b4134");
+        glow.addColorStop(.72, "#2e261d");
+        glow.addColorStop(1, "#16130f");
         context.fillStyle = glow;
         context.beginPath();
         context.arc(cx, cy, radius, 0, Math.PI * 2);
         context.fill();
-        context.strokeStyle = "#70b9c582";
+        context.strokeStyle = "#b09d8582";
         context.stroke();
         for (let lat = -85; lat <= 85; lat += 4) {
             const step = 4 / Math.max(.25, Math.cos(lat * radians));
@@ -92,7 +92,7 @@ const quantDashboard = (() => {
                 const [x, y, depth] = point(lat, lon);
                 if (depth <= 0) continue;
                 context.globalAlpha = .16 + depth * .53;
-                context.fillStyle = "#76c8d7";
+                context.fillStyle = "#bfa98e";
                 context.fillRect(x, y, 1.55, 1.55);
             }
         }
@@ -194,13 +194,13 @@ const quantDashboard = (() => {
             }, 1n);
             const context = canvas.getContext("2d");
             context.clearRect(0, 0, canvas.width, canvas.height);
-            context.fillStyle = "#52647c";
+            context.fillStyle = "#72685d";
             context.fillRect(0, 74, canvas.width, 1);
             const width = canvas.width / Math.max(points.length, 1);
             points.forEach(([, amount], index) => {
                 const magnitude = amount < 0n ? -amount : amount;
                 const height = Number(magnitude * 65n / max);
-                context.fillStyle = amount < 0n ? "#ff8c9f" : "#64dfab";
+                context.fillStyle = amount < 0n ? "#efad9c" : "#c0a583";
                 if (height > 0) context.fillRect(index * width + 3, amount < 0n ? 75 : 74 - height, Math.max(1, width - 6), height);
             });
             const format = amount => {

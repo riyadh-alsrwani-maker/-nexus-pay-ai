@@ -19,9 +19,9 @@ function dotTexture() {
     c.width = c.height = 64;
     const g = c.getContext("2d");
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, "rgba(255,255,255,1)");
-    grad.addColorStop(0.35, "rgba(255,255,255,.9)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
+    grad.addColorStop(0, "rgba(255,255,255,1");
+    grad.addColorStop(0.35, "rgba(255,255,255,.9");
+    grad.addColorStop(1, "rgba(255,255,255,0");
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
     const texture = new THREE.CanvasTexture(c);
@@ -53,12 +53,12 @@ function init() {
         stars.set([v.x, v.y, v.z], i * 3);
     }
     starGeo.setAttribute("position", new THREE.BufferAttribute(stars, 3));
-    const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.06, color: 0x9fc4ff, transparent: true, opacity: 0.7, map: dotTexture(), depthWrite: false }));
+    const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.06, color: 0xe7d1b7, transparent: true, opacity: 0.7, map: dotTexture(), depthWrite: false }));
     scene.add(starField);
 
     // Ocean sphere with a fresnel rim
     const ocean = new THREE.Mesh(new THREE.SphereGeometry(R * 0.995, 96, 96), new THREE.ShaderMaterial({
-        uniforms: { deep: { value: new THREE.Color(0x061336) }, rim: { value: new THREE.Color(0x1f5fbf) } },
+        uniforms: { deep: { value: new THREE.Color(0x15100c) }, rim: { value: new THREE.Color(0x8a6240) } },
         vertexShader: `varying vec3 vN; varying vec3 vV;
             void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
         fragmentShader: `uniform vec3 deep; uniform vec3 rim; varying vec3 vN; varying vec3 vV;
@@ -71,7 +71,7 @@ function init() {
     const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(R * 1.18, 64, 64), new THREE.ShaderMaterial({
         side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
         vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-        fragmentShader: `varying vec3 vN; void main(){ float i = pow(0.68 - dot(vN, vec3(0.0,0.0,1.0)), 3.0); gl_FragColor = vec4(0.30,0.72,1.0,1.0) * i * 0.9; }`
+        fragmentShader: `varying vec3 vN; void main(){ float i = pow(0.68 - dot(vN, vec3(0.0,0.0,1.0)), 3.0); gl_FragColor = vec4(0.95,0.72,0.46,1.0) * i * 0.85; }`
     }));
     world.add(atmosphere);
 
@@ -80,7 +80,7 @@ function init() {
     const count = land.length / 2;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
-    const base = new THREE.Color(0x6fb8ff), focus = new THREE.Color(0x5ff0d2), gold = new THREE.Color(0xffd166);
+    const base = new THREE.Color(0x9c8a76), focus = new THREE.Color(0xe6c999), gold = new THREE.Color(0xf7d38e);
     for (let i = 0; i < count; i++) {
         const lat = land[i * 2], lon = land[i * 2 + 1];
         const v = toVector(lat, lon, R * 1.002);
@@ -98,7 +98,7 @@ function init() {
 
     // Latitude/longitude grid, very faint
     const grid = new THREE.Group();
-    const gridMat = new THREE.LineBasicMaterial({ color: 0x2b5fa8, transparent: true, opacity: 0.18 });
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x896d4a, transparent: true, opacity: 0.18 });
     for (let lat = -60; lat <= 60; lat += 30) {
         const pts = []; for (let lon = -180; lon <= 180; lon += 4) pts.push(toVector(lat, lon, R * 1.001));
         grid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), gridMat));
@@ -111,21 +111,21 @@ function init() {
 
     // Hub beacon
     const hubPos = toVector(HUB.lat, HUB.lon, R * 1.004);
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.22, 8), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85 }));
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.22, 8), new THREE.MeshBasicMaterial({ color: 0xe8c48a, transparent: true, opacity: 0.85 }));
     beacon.position.copy(hubPos.clone().multiplyScalar(1 + 0.11));
     beacon.lookAt(new THREE.Vector3(0, 0, 0));
     beacon.rotateX(Math.PI / 2);
     globe.add(beacon);
-    const hubGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xffd166, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const hubGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xe8c48a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     hubGlow.position.copy(hubPos);
     hubGlow.scale.setScalar(0.09);
     globe.add(hubGlow);
 
     // Decorative orbit ring with a satellite
     const orbit = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 1.42, 0.0025, 8, 200), new THREE.MeshBasicMaterial({ color: 0x4cc9ff, transparent: true, opacity: 0.35 }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 1.42, 0.0025, 8, 200), new THREE.MeshBasicMaterial({ color: 0xd2aa79, transparent: true, opacity: 0.35 }));
     orbit.add(ring);
-    const satellite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0x9ff3ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const satellite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xe7d1b7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     satellite.scale.setScalar(0.07);
     orbit.add(satellite);
     orbit.rotation.set(THREE.MathUtils.degToRad(72), THREE.MathUtils.degToRad(18), 0);
@@ -144,14 +144,14 @@ function init() {
         const points = curve.getPoints(80);
         const geometry = new THREE.BufferGeometry().setFromPoints(points);
         geometry.setDrawRange(0, 0);
-        const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-        const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xfff1c2, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xe8c48a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xf6e6c8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
         head.scale.setScalar(0.06);
-        const landing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        const landing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe8c48a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
         landing.position.copy(end);
         landing.lookAt(end.clone().multiplyScalar(2));
         landing.scale.setScalar(0.001);
-        const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xffd166, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xe8c48a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
         dot.position.copy(end);
         dot.scale.setScalar(0.05);
         globe.add(line, head, landing, dot);
