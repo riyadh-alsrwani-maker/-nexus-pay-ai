@@ -48,7 +48,18 @@ const links = [
     ["OFFER_PRICING_ANALYST", "CONVERSION_AUDITOR", "review"],
     ["ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "review"],
     ["CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
-    ["COMMERCE_COMPLIANCE_REVIEWER", "MARKETING", "review"]
+    ["COMMERCE_COMPLIANCE_REVIEWER", "MARKETING", "review"],
+    // Marketing team: the head of marketing plans; drafts pass brand review; results come back as reports.
+    ["STORE_STRATEGIST", "MARKETING", "planning"],
+    ["MARKETING", "CAMPAIGN_PLANNER", "planning"],
+    ["COMPETITIVE_ANALYST", "CAMPAIGN_PLANNER", "evidence"],
+    ["SEO_SPECIALIST", "CONTENT_CREATOR", "evidence"],
+    ["CAMPAIGN_PLANNER", "CONTENT_CREATOR", "planning"],
+    ["CAMPAIGN_PLANNER", "EMAIL_MARKETER", "planning"],
+    ["CONTENT_CREATOR", "BRAND_GUARDIAN", "review"],
+    ["EMAIL_MARKETER", "BRAND_GUARDIAN", "review"],
+    ["BRAND_GUARDIAN", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
+    ["PERFORMANCE_ANALYST", "MARKETING", "evidence"]
 ];
 
 function buildAgentCollaborationGraph() {

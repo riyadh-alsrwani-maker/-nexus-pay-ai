@@ -62,7 +62,7 @@ test("owner authentication: setup, MFA, authorization and revocation", async t =
         assert.match(homepage.headers.get("vary"), /Accept/i);
         const publicHtml = await homepage.text();
         assert.match(publicHtml, /href="\/owner\/"/);
-        assert.equal((publicHtml.match(/<article class="service-row/g) ?? []).length, 9);
+        assert.equal((publicHtml.match(/<article class="service-row/g) ?? []).length, 10);
         assert.equal((await fetch(origin + "/site/site.js")).status, 200);
         const portal = await fetch(origin + "/owner/");
         assert.equal(portal.status, 200);
