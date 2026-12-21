@@ -39,9 +39,9 @@ test("restart-failed delegates the actual failed task ID instead of generating a
     const restarted = [];
     const orchestrator = {
         status: () => ({ providers: [], tasks: [{
-            id: "later-task", agent: "GLOBAL_RESEARCH", provider: "simulation", status: "completed", createdAt: "2026-12-12T01:00:00Z"
+            id: "later-task", agent: "MARKET_INTELLIGENCE", provider: "simulation", status: "completed", createdAt: "2026-12-12T01:00:00Z"
         }, {
-            id: "failed-task", agent: "GLOBAL_RESEARCH", provider: "simulation", status: "failed", createdAt: "2026-12-12T00:00:00Z"
+            id: "failed-task", agent: "MARKET_INTELLIGENCE", provider: "simulation", status: "failed", createdAt: "2026-12-12T00:00:00Z"
         }] }),
         retryFailed(owner, id) { restarted.push([owner, id]); return true; },
         submit() { assert.fail("Must not create another task"); }

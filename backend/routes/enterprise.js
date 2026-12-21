@@ -23,7 +23,6 @@ function createEnterprise(db) {
     const company = db.prepare("SELECT id,name,industry,region,status,created FROM enterprises WHERE founder=?");
     const audit = db.prepare("INSERT INTO enterprise_audit(enterprise_id,actor,action,resource,created) VALUES(?,?,?,?,?)");
     const record = (companyId, actor, action, resource) => audit.run(companyId, actor, action, resource, Date.now());
-    customer.use("/university", require("./universityNetwork").createUniversityNetwork(db, company, record));
     customer.get("/", (req, res) => {
         res.json({ company: company.get(req.customerId) ?? null, plans, billingAvailable: false });
     });

@@ -68,7 +68,6 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     });
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
-        app.locals.closeUniversity();
         app.locals.closeAgentQueue();
         db.close();
         fs.rmSync(directory, { recursive: true });
@@ -111,23 +110,25 @@ test("owner agent integration authenticates, probes locally, enforces policy and
 
     const portal = await fetch(base + "/owner/");
     assert.equal(portal.status, 200);
-    assert.match(await portal.text(), /id="agent-task"/);
+    const html = await portal.text();
+    assert.match(html, /id="la-card-form"/);
+    assert.doesNotMatch(html, /workspace-ai|workspace-university/);
     assert.equal((await api()).status, 401);
     assert.equal((await api("", nonOwner.token)).status, 403);
     assert.equal((await api("", limited)).status, 401);
     assert.equal((await api("/tasks", nonOwner.token, {})).status, 403);
     assert.equal((await api("/providers/simulation/test", limited, {})).status, 401);
     const dashboard = await api("", owner.token);
-    assert.equal(dashboard.body.engines.length, 13);
+    assert.equal(dashboard.body.engines.length, 5);
     assert.ok(dashboard.body.collaboration.edges.some(edge => edge.from === "CONVERSION_AUDITOR" && edge.to === "COMMERCE_COMPLIANCE_REVIEWER"));
     assert.equal(dashboard.body.collaboration.nodes.length, dashboard.body.registry.length);
-    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "AI_RESEARCH_RADAR"));
+    assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "OPPORTUNITY_SCOUT"));
     assert.equal((await api("/research", nonOwner.token)).status, 403);
     assert.ok((await api("/research", owner.token)).body.topics.every(topic => topic.state === "disabled"));
     assert.equal((await api("/research/refresh", owner.token, {})).status, 503);
     assert.equal(dashboard.status, 200);
     assert.equal(dashboard.cache, "no-store");
-    assert.ok(dashboard.body.registry.some(agent => agent.id === "GLOBAL_RESEARCH"));
+    assert.ok(dashboard.body.registry.some(agent => agent.id === "MARKET_INTELLIGENCE"));
     assert.ok(dashboard.body.providers.some(provider => provider.name === "simulation"));
     assert.equal(typeof dashboard.body.worker.status, "string");
     assert.deepEqual(dashboard.body.tasks, []);
@@ -136,15 +137,8 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(probe.status, 200);
     assert.equal(probe.body.provider.name, "simulation");
     assert.equal((await api("/providers/unknown-provider/test", owner.token, {})).status, 400);
-    const { allowedProviders } = dashboard.body.registry.find(agent => agent.id === "OWNER_ASSET_MANAGEMENT");
-    const forbiddenProvider = dashboard.body.providers.find(provider =>
-        provider.name !== "simulation" && !allowedProviders.includes(provider.name));
-    assert.ok(forbiddenProvider);
-    assert.equal((await api("/tasks", owner.token, {
-        agent: "OWNER_ASSET_MANAGEMENT", provider: forbiddenProvider.name, input: "Restricted financial analysis"
-    })).status, 403);
 
-    const task = { agent: "GLOBAL_RESEARCH", provider: "simulation", input: "Prioritize zero-capital, local opportunities." };
+    const task = { agent: "MARKET_INTELLIGENCE", provider: "simulation", input: "Prioritize zero-capital, local opportunities." };
     assert.equal((await api("/tasks", owner.token, { ...task, input: "" })).status, 400);
     const queued = await api("/tasks", owner.token, task);
     assert.equal(queued.status, 202);
@@ -175,7 +169,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(execution.agent, task.agent);
     assert.equal(execution.provider, task.provider);
     assert.equal(execution.result.simulated, true);
-    assert.match(execution.result.text, /GLOBAL_RESEARCH/);
+    assert.match(execution.result.text, /MARKET_INTELLIGENCE/);
     assert.equal(modelCalls.length, 0);
 
     const localProbe = await api("/providers/local/test", owner.token, {});
@@ -204,109 +198,6 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal(modelCalls.length, 3);
     assert.equal((await api("", nonOwner.token)).status, 403);
 
-    await t.test("university dispatches to the authenticated loopback fixture and requires independent review", async () => {
-        async function university(route, body, token = owner.token) {
-            const response = await fetch(`http://127.0.0.1:${server.address().port}/api/owner/university${route}`, {
-                method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: body && JSON.stringify(body)
-            });
-            return { status: response.status, data: await response.json() };
-        }
-        const student = "GLOBAL_RESEARCH";
-        const professor = "MARKETING";
-        assert.equal((await university("/agents", { agent: student, role: "student" })).status, 201);
-        assert.equal((await university("/agents", { agent: professor, role: "professor" })).status, 201);
-        const { courses: catalog, trainingTracks } = (await university("")).data;
-        const { registry } = require("../agents/registry");
-        for (const agent of registry.filter(item => item.allowedProviders.includes("local"))) {
-            const track = trainingTracks["role_" + agent.id.toLowerCase()];
-            assert.equal(track.executor, agent.id);
-            assert.ok(track.courses.every(course => catalog[course]));
-        }
-        assert.ok(catalog.specialty_incubator.checkpoint);
-        for (const id of ["foundations_programming", "foundations_ai", "foundations_science", "foundations_revenue"]) {
-            assert.ok(catalog[id].references.length);
-            assert.ok(Object.values(trainingTracks).every(track => track.courses.includes(id)));
-        }
-        for (const key of ["nexus_engineering", "nexus_finance", "nexus_agent_design"]) {
-            assert.ok(catalog[key]?.objective && catalog[key]?.checkpoint);
-        }
-        assert.ok(catalog.evidence.objective && catalog.evidence.checkpoint);
-        assert.match(catalog.store_teardown.title, /المتجر/);
-        assert.match(catalog.honest_conversion.brief, /fake urgency/);
-        const project = await university("/projects", { student, professor, course: "evidence" });
-        assert.equal(project.status, 201);
-        const { id, taskId } = project.data;
-        const promotions = await university("/promotions");
-        assert.equal(promotions.data.ranks.length, 7);
-        assert.equal(promotions.data.agents[0].rank, "AI_TRAINEE");
-        const assignment = { agent: student, responsibility: "evidence_review", approved: true };
-        assert.equal((await university("/promotions/assignments", assignment)).status, 403);
-        const scores = Object.fromEntries(promotions.data.criteria.map(key => [key, 95]));
-        const evidence = { projectId: id, scores };
-        assert.equal((await university("/promotions/evidence", evidence, nonOwner.token)).status, 403);
-        assert.equal((await university("/promotions/evidence", evidence)).status, 409);
-        assert.equal((await university("/promotions/evidence", { ...evidence, rank: "AI_ELITE" })).status, 400);
-        assert.equal((await university("/graduate", { projectId: id })).status, 409);
-        assert.equal((await university("/projects/" + id + "/review", { professor: student, approved: true })).status, 403);
-        await completedTask(taskId);
-        assert.match(modelCalls.at(-1), /Academic sandbox exercise/);
-        assert.match(modelCalls.at(-1), /Project objective, Proposed work, Verification checks, and Limitations/);
-        assert.equal((await university("")).data.projects[0].execution.status, "completed");
-        assert.equal((await university("/projects/" + id + "/review", { professor, approved: true })).data.status, "approved");
-        const promoted = await university("/promotions/evidence", evidence);
-        assert.equal(promoted.status, 201);
-        assert.equal(promoted.data.rank, "AI_ASSISTANT");
-        assert.equal(promoted.data.promoted, true);
-        assert.equal((await university("/promotions/assignments", assignment, nonOwner.token)).status, 403);
-        assert.equal((await university("/promotions/assignments", { ...assignment, approved: false })).status, 400);
-        assert.equal((await university("/promotions/assignments", { ...assignment, responsibility: "team_review" })).status, 403);
-        const assigned = await university("/promotions/assignments", assignment);
-        assert.equal(assigned.status, 202);
-        await completedTask(assigned.data.taskId);
-        assert.equal((await university("/promotions/assignments", assignment)).data.taskId, assigned.data.taskId);
-        const responsibilities = (await university("/promotions")).data;
-        assert.equal(responsibilities.salary.enabled, false);
-        assert.equal(responsibilities.assignments[0].execution.status, "completed");
-        assert.equal((await university("/promotions/evidence", evidence)).status, 409);
-        assert.equal((await university("/graduate", { projectId: id })).data.rank, "graduate");
-        assert.equal((await university("/graduate", { projectId: id })).status, 409);
-        const next = await university("/projects", { student, professor, course: "reporting" });
-        await completedTask(next.data.taskId);
-        assert.equal((await university("/projects/" + next.data.id + "/review", { professor, approved: true })).data.status, "approved");
-        const held = await university("/promotions/evidence", {
-            projectId: next.data.id, scores: { ...scores, SECURITY_COMPLIANCE: 89 }
-        });
-        assert.equal(held.status, 201);
-        assert.equal(held.data.promoted, false);
-        const reviewed = (await university("/promotions")).data;
-        assert.equal(reviewed.agents.find(item => item.agent === student).rank, "AI_ASSISTANT");
-        assert.equal(reviewed.history[1].fromRank, "AI_TRAINEE");
-        assert.equal(reviewed.history[1].projectId, id);
-        const storeProfessor = "STORE_STRATEGIST";
-        assert.equal((await university("/agents", { agent: storeProfessor, role: "professor" })).status, 201);
-        const storeProject = await university("/projects", { student, professor: storeProfessor, course: "store_teardown" });
-        assert.equal(storeProject.status, 201);
-        await completedTask(storeProject.data.taskId);
-        assert.match(modelCalls.at(-1), /original copy and images/);
-        const reviewPath = "/projects/" + storeProject.data.id + "/review";
-        assert.equal((await university(reviewPath, { professor, approved: true })).status, 403);
-        assert.equal((await university(reviewPath, { professor: storeProfessor, approved: true })).data.status, "approved");
-        for (const [course, criterion] of [
-            ["offer_design", /real end date/],
-            ["arabic_product_copy", /cash on delivery/],
-            ["mena_payments_logistics", /M-Pesa/],
-            ["honest_conversion", /fake urgency/],
-            ["commerce_capstone", /pre-registered metric/]
-        ]) {
-            assert.ok(catalog[course].checkpoint);
-            const study = await university("/projects", { student, professor: storeProfessor, course });
-            assert.equal(study.status, 201);
-            await completedTask(study.data.taskId);
-            assert.match(modelCalls.at(-1), criterion);
-        }
-        assert.ok(reviewed.history[1].createdAt);
-    });
     const control = (command, agent) => api("/control", owner.token, { command, agent });
     assert.equal((await api("/control")).status, 401);
     assert.equal((await api("/control", nonOwner.token, { command: "start-all" })).status, 403);

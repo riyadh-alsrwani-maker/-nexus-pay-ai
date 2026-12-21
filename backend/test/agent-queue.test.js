@@ -18,10 +18,10 @@ function queuePath(t) {
 test("master controls and sealed queue events survive reopening and detect alteration", t => {
     const path = queuePath(t);
     const auditKey = Buffer.alloc(32, 7);
-    const controls = { mode: "maintenance", automatic: true, pausedAgents: ["GLOBAL_RESEARCH"] };
+    const controls = { mode: "maintenance", automatic: true, pausedAgents: ["MARKET_INTELLIGENCE"] };
     let queue = openAgentQueue(path, { auditKey });
     queue.writeControls(1, controls, "maintenance");
-    const job = queue.enqueue(1, { agent: "GLOBAL_RESEARCH" });
+    const job = queue.enqueue(1, { agent: "MARKET_INTELLIGENCE" });
     queue.close();
     queue = openAgentQueue(path, { auditKey });
     assert.deepEqual(queue.readControls(1), controls);
@@ -47,7 +47,7 @@ test("collector preserves an external checkpoint when the source loses its audit
     const output = join(external, "checkpoint.json");
     const key = Buffer.alloc(32, 3);
     const queue = openAgentQueue(path, { auditKey: key });
-    queue.enqueue(1, { agent: "GLOBAL_RESEARCH" });
+    queue.enqueue(1, { agent: "MARKET_INTELLIGENCE" });
     const first = collectCheckpoint(path, output, key);
     queue.enqueue(1, { agent: "MARKET_INTELLIGENCE" });
     const second = collectCheckpoint(path, output, key);
@@ -101,7 +101,7 @@ test("scheduled roles deduplicate across queue connections and seal expired leas
 
 test("a daily agent job is scheduled once per owner and day across restarts", t => {
     const path = queuePath(t);
-    const input = { agent: "GLOBAL_RESEARCH" };
+    const input = { agent: "MARKET_INTELLIGENCE" };
     const options = { uniqueActiveAgent: true, scheduleDay: "2026-12-10" };
     let queue = openAgentQueue(path);
     const first = queue.enqueue(1, input, options);
@@ -191,7 +191,7 @@ test("remote handoffs reject results saved before provider destination changes",
     const queue = openAgentQueue(":memory:");
     const owner = 1;
     for (const destinationId of ["old-destination", "new-destination"]) {
-        queue.enqueue(owner, { agent: "GLOBAL_RESEARCH", provider: "openai", destinationId });
+        queue.enqueue(owner, { agent: "MARKET_INTELLIGENCE", provider: "openai", destinationId });
         const job = queue.claim(owner);
         queue.complete(owner, job.id, job.leaseToken, { text: "Prior model output" });
     }
@@ -217,7 +217,7 @@ test("opt-in remote failover records the authenticated local provider and keeps 
             local: { authenticated: true, async generate() { return "Local review"; } }
         } });
     try {
-        const payload = { agent: "GLOBAL_RESEARCH", provider: "openai", input: "Review evidence" };
+        const payload = { agent: "MARKET_INTELLIGENCE", provider: "openai", input: "Review evidence" };
         const submitted = orchestrator.submit(1, payload);
         assert.equal(submitted.status, 202);
         await new Promise(resolve => setImmediate(resolve));
@@ -234,7 +234,7 @@ test("opt-in remote failover records the authenticated local provider and keeps 
 test("manual retry preserves the failed job input and context and renews the attempt budget", t => {
     const queue = openAgentQueue(":memory:", { maxAttempts: 1 });
     t.after(() => queue.close());
-    const input = { agent: "GLOBAL_RESEARCH", provider: "local", input: "Original report request", contextTaskId: "original-context" };
+    const input = { agent: "MARKET_INTELLIGENCE", provider: "local", input: "Original report request", contextTaskId: "original-context" };
     const queued = queue.enqueue(1, input);
     const claimed = queue.claim(1);
     assert.equal(queue.fail(1, queued.id, claimed.leaseToken, "fixture failure").status, "failed");

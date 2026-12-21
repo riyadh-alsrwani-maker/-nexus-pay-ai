@@ -60,3 +60,12 @@ answering. First start creates empty stores (no synthetic data). The owner regis
   Its evidence is compact and non-personal: counts of own store analyses by market and platform (30 days), own order totals by
   currency and country (7 days), configured market facts (currency, VAT, payment methods) and World Bank indicators.
 - Everything is advisory: no spending, publishing, outreach or transfers; ideas are hypotheses with a zero-cost test.
+
+## Agents on the Live View (December 2026)
+The separate "agents world" tab and the agent university (owner tab, routes, lessons and the customer university network
+UI) were removed. The 25 MIRACLE agents now live on the Live View in five teams: command (Riyadh), store studio (Dubai),
+marketing (Cairo), sales (Jeddah) and markets/opportunities (Nairobi). They orbit their city on the 3D globe and on a
+Middle East dot map (`mena-land.js`, Natural Earth via world-atlas). Colours show real queue status (ready, waiting,
+working, done, stalled, paused); working agents send a courier to command. Clicking an agent opens its card: role, status,
+latest result and a box to give it a task (sent to the connected model; drafts only). The toolbar runs all agents, tests
+the model connection and starts the opportunity scout. `routes/universityNetwork.js` stays only for customer DB migrations.

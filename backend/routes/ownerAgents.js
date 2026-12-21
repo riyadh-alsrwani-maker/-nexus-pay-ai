@@ -74,7 +74,7 @@ const orchestrator = createOrchestrator({
 });
 const databaseProbe = db.prepare("SELECT 1");
 const knowledgeRadar = createKnowledgeRadar({ enabled: process.env.NEXUS_AI_RESEARCH_RADAR === "true", read: readResearchSources });
-const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicMarketEvidence, knowledgeRadar, serviceStatus: () => ({
+const master = createMaster({ orchestrator, activeOwnerId, store: queue, publicMarketEvidence, knowledgeRadar, provider: () => automationProvider(), serviceStatus: () => ({
     database: databaseProbe.get() ? "reachable" : "failed",
     queue: queue ? "available" : "unconfigured",
     resend: otpChannelEnabled("email") ? "configured" : "unconfigured",
@@ -130,7 +130,7 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
-// Automatic work (daily brief, opportunity hunter, university) runs on the local model, or on a cloud model only
+// Automatic work (daily brief, opportunity hunter, start-all) runs on the local model, or on a cloud model only
 // when the owner names it in NEXUS_AI_AUTOMATION_PROVIDER and has enabled remote AI.
 const cloudAutomation = ["anthropic", "openai", "google"];
 function automationProvider() {
@@ -138,11 +138,6 @@ function automationProvider() {
     if (cloudAutomation.includes(name) && process.env.NEXUS_AI_REMOTE_ENABLED === "true" && providers[name]) return name;
     return providers.local?.authenticated ? "local" : null;
 }
-const providerFor = agent => {
-    const name = automationProvider();
-    if (name && agentById.get(agent)?.allowedProviders.includes(name)) return name;
-    return providers.local?.authenticated ? "local" : null;
-};
 router.runOpportunityHunter = async (ownerId, input) => {
     const provider = automationProvider();
     if (!provider) {
@@ -159,7 +154,7 @@ router.runOpportunityHunter = async (ownerId, input) => {
             return { status: 503, message: "تعذّر التحقق من اتصال النموذج المحلي." };
         }
     }
-    return brain.dispatch(ownerId, { agent: "VENTURE_INNOVATION", provider: "local", input },
+    return brain.dispatch(ownerId, { agent: "OPPORTUNITY_SCOUT", provider: "local", input },
         { uniqueActiveAgent: true });
 };
 
@@ -180,20 +175,6 @@ router.growthRuntime = {
         const task = queue?.get(ownerId, taskId);
         if (!task || !["MARKETING", "OPPORTUNITY_SCOUT"].includes(task.input.agent)) return null;
         return { status: task.status, text: task.result?.text ?? null };
-    }
-};
-router.universityRuntime = {
-    enqueueTraining(ownerId, agent, input, taskId) {
-        if (ownerId === activeOwnerId() && queue?.get(ownerId, taskId)) return taskId;
-        const provider = providerFor(agent);
-        if (!provider || ownerId !== activeOwnerId()) return null;
-        const result = brain.dispatch(ownerId, { agent, provider, input }, { taskId });
-        return result.status === 202 ? result.task.id : null;
-    },
-    reviewTask(ownerId, taskId) {
-        if (!taskId) return null;
-        const task = queue?.get(ownerId, taskId);
-        return task ? { status: task.status, text: task.result?.text ?? null } : null;
     }
 };
 module.exports = router;

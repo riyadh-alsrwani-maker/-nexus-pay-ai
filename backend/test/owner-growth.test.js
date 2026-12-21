@@ -17,7 +17,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     const source = join(directory, "queue.sqlite");
     const backup = join(directory, "queue-backup.sqlite");
     const initial = openAgentQueue(source);
-    const preserved = initial.enqueue(9, { agent: "GLOBAL_RESEARCH", provider: "simulation", input: "Fixture" });
+    const preserved = initial.enqueue(9, { agent: "MARKET_INTELLIGENCE", provider: "simulation", input: "Fixture" });
     initial.close();
     await assert.rejects(migrateGrowthStore({ source, backup }), /confirm/i);
     assert.equal((await migrateGrowthStore({ source, backup, confirmOffline: true })).applied, true);
@@ -37,7 +37,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     const server = await new Promise(resolve => { const instance = app.listen(0, "127.0.0.1", () => resolve(instance)); });
     t.after(async () => {
         await new Promise(resolve => server.close(resolve));
-        app.locals.closeUniversity(); app.locals.closeGrowth(); app.locals.closeAgentQueue(); app.locals.closeRevenue(); ownerDB.close();
+        app.locals.closeGrowth(); app.locals.closeAgentQueue(); app.locals.closeRevenue(); ownerDB.close();
         fs.rmSync(directory, { recursive: true });
     });
     function session(role, email) {
@@ -59,7 +59,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     }
     assert.equal((await api("", undefined, null)).status, 401);
     assert.equal((await api("", undefined, user)).status, 403);
-    await t.test("university and store studio endpoints enforce ownership and reject unsafe inputs", async () => {
+    await t.test("retired university and store studio endpoints enforce ownership and reject unsafe inputs", async () => {
         const origin = new URL(base).origin;
         async function ownerApi(path, body, token = owner) {
             const response = await fetch(origin + "/api/owner/" + path, {
@@ -69,14 +69,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
             });
             return { status: response.status, data: await response.json().catch(() => null) };
         }
-        assert.equal((await ownerApi("university", undefined, user)).status, 403);
-        assert.equal((await ownerApi("university/agents", { agent: "GLOBAL_RESEARCH", role: "student" })).status, 201);
-        assert.equal((await ownerApi("university/agents", { agent: "MARKETING", role: "professor" })).status, 201);
-        assert.equal((await ownerApi("university/projects", { student: "GLOBAL_RESEARCH", professor: "GLOBAL_RESEARCH", course: "evidence" })).status, 400);
-        const unavailable = await ownerApi("university/projects", { student: "GLOBAL_RESEARCH", professor: "MARKETING", course: "evidence" });
-        assert.equal(unavailable.status, 503);
-        assert.equal(unavailable.data.status, "dispatch_unavailable");
-        assert.equal((await ownerApi("university/graduate", { projectId: unavailable.data.id })).status, 409);
+        assert.equal((await ownerApi("university", undefined, owner)).status, 404, "agent university retired");
         assert.equal((await ownerApi("store-studio/markets", undefined, user)).status, 403);
         assert.ok((await ownerApi("store-studio/markets")).data.markets.some(market => market.code === "SA" && market.currency === "SAR"));
         assert.equal((await ownerApi("store-studio/analyze", { url: "http://localhost/products/x", market: "SA" })).status, 422);
