@@ -7,7 +7,7 @@ const { engineProfiles, describeEngineProfiles } = require("../agents/engineProf
 
 test("engine profiles cover all registered specialists and retain bilingual labels", () => {
     const ids = new Set(engineProfiles.map(engine => engine.id));
-    assert.equal(ids.size, 11);
+    assert.equal(ids.size, 12);
     const specialists = new Set(engineProfiles.flatMap(engine => engine.specialists));
     assert.deepEqual(specialists, new Set(registry.map(agent => agent.id)));
     for (const engine of describeEngineProfiles()) {

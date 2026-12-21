@@ -36,3 +36,10 @@ honest_conversion, commerce_capstone.
 
 ## Next
 Salla and Zid order webhooks, store builder (generate the original page), merchant accounts (subscription).
+
+## Marketing team
+Engine `marketing_team`: MARKETING (head), CAMPAIGN_PLANNER, CONTENT_CREATOR, BRAND_GUARDIAN, COMPETITIVE_ANALYST,
+EMAIL_MARKETER, SEO_SPECIALIST, PERFORMANCE_ANALYST. Their prompts include playbooks from `backend/agents/playbooks/`,
+condensed and adapted for the Gulf from Anthropic's marketing plugin (knowledge-work-plugins, Apache-2.0); the original
+skills are in `.claude/skills/`. The Store Studio tab has a "فريق التسويق" form that queues a task for one agent.
+Agents draft only; nothing is published, sent or spent without the owner.

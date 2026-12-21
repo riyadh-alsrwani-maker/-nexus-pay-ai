@@ -145,6 +145,20 @@ window.storeStudioUI = (() => {
         } catch (error) { $("connect-status").textContent = "تعذّر قراءة حالة الربط: " + error.message; }
     }
 
+    $("team-form").onsubmit = async event => {
+        event.preventDefault();
+        const body = Object.fromEntries(new FormData($("team-form")));
+        const button = $("team-form").querySelector("button");
+        button.disabled = true;
+        $("team-status").textContent = "جارٍ الإرسال…";
+        try {
+            const result = await request("agents/tasks", { body: { agent: body.agent, provider: "local", input: String(body.input).slice(0, 5000) } });
+            $("team-status").textContent = "أُرسلت المهمة (" + (result.task?.id ?? "") + "). تابع النتيجة في عالم الوكلاء.";
+            $("team-form").reset();
+        } catch (error) { $("team-status").textContent = "لم تُرسل: " + error.message; }
+        finally { button.disabled = false; }
+    };
+
     async function history() {
         try {
             const { analyses } = await request("store-studio/history");
@@ -172,6 +186,8 @@ window.storeStudioUI = (() => {
         $("studio-history").replaceChildren();
         $("connect-cards").replaceChildren();
         $("connect-status").textContent = "";
+        $("team-form").reset();
+        $("team-status").textContent = "";
     }
     return { start, clear };
 })();

@@ -12,7 +12,7 @@ const definitions = [
     ["QUALITY_ASSURANCE", "Plan regression tests and review test reports."],
     ["DIGITAL_PRODUCTS", "Outline digital product requirements and validation steps."],
     ["REVENUE_GENERATION", "Evaluate zero-upfront-cost revenue opportunities."],
-    ["MARKETING", "Draft marketing plans and copy for owner review."],
+    ["MARKETING", "Head of marketing: turn goals into an approved plan, assign the marketing team, and report results for owner review. Never publish or spend."],
     ["CHALLENGE_MARKET_RESEARCH", "Review public audience evidence for the Nexus challenge. Identify research gaps.", privateProviders],
     ["CHALLENGE_CONTENT_CREATION", "Draft Arabic and English educational campaign copy for owner review. No earnings promises.", privateProviders],
     ["CHALLENGE_SEO", "Review supplied public page content and suggest accurate search metadata.", privateProviders],
@@ -36,6 +36,14 @@ const definitions = [
     ["MENA_LOCALIZATION", "Localise a store for a Gulf or African market: right-to-left layout, payments (cash on delivery, Mada, Apple Pay, Tabby, Tamara, M-Pesa), delivery times and language. Mark each assumption until a dated source confirms it."],
     ["ADS_CREATIVE_STRATEGIST", "Draft ad angles and short-video scripts for Snapchat, TikTok and Instagram in the Gulf. Do not publish or spend; no earnings or medical promises."],
     ["CONVERSION_AUDITOR", "Audit a page for conversion and consumer-protection risk: flag fake urgency, unverifiable reviews and misleading reference prices, and propose honest replacements."],
+    // Marketing team (playbooks adapted from Anthropic's marketing plugin, Apache-2.0).
+    ["CAMPAIGN_PLANNER", "Plan campaigns for Gulf and African stores: objective, audience, messages, channels, weekly calendar, KPIs and risks. Drafts only."],
+    ["CONTENT_CREATOR", "Draft Arabic-first marketing content: product pages, social posts, short-video scripts, emails and landing pages, with verifiable claims only."],
+    ["BRAND_GUARDIAN", "Review drafts against the brand voice and flag unsubstantiated claims, fake urgency and inconsistent terms with before/after fixes."],
+    ["COMPETITIVE_ANALYST", "Compare competitors from supplied public evidence: offers, prices, messages, gaps, opportunities and threats, with dated sources."],
+    ["EMAIL_MARKETER", "Design opt-in email and WhatsApp sequences (welcome, abandoned cart, post-purchase, win-back) with timing, branches and tests. Drafts only."],
+    ["SEO_SPECIALIST", "Audit Arabic and English search: keywords, on-page, content gaps, technical checks and a prioritised action list."],
+    ["PERFORMANCE_ANALYST", "Report store and campaign performance from supplied data only, separating observations from interpretation, with prioritised tests."],
     ["COMMERCE_COMPLIANCE_REVIEWER", "Review a launch plan against consumer-protection and e-commerce rules in the target country (returns, pricing display, advertising claims). List what a local lawyer must confirm.", privateProviders],
     ["DEFENSIVE_CRYPTOGRAPHY", "Review defensive cryptographic design, key lifecycle, and migration risks without attacking systems.", privateProviders],
     ["CENTRAL_ORCHESTRATOR", "Propose task plans and dependencies for owner review.", privateProviders]
