@@ -35,6 +35,37 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         VALUES (?,?,?,?,?,?,?,?,?)`);
     const insertAnalysis = db.prepare("INSERT INTO store_analyses(id,owner_id,created_at,url,market,result) VALUES (?,?,?,?,?,?)");
 
+    const rawBody = req => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    const parse = body => { try { return JSON.parse(body.toString("utf8")); } catch { return null; } };
+    const pick = (...values) => values.find(v => v !== undefined && v !== null && v !== "");
+    const hexMatches = (given, expected) => {
+        const a = Buffer.from(String(given ?? "").trim().toLowerCase(), "utf8"), b = Buffer.from(expected, "utf8");
+        return a.length === b.length && crypto.timingSafeEqual(a, b);
+    };
+    function tokenMatches(header, secret) {
+        const value = String(header ?? "").trim();
+        const candidates = [value, value.replace(/^Bearer\s+/i, "")];
+        if (/^Basic\s+/i.test(value)) {
+            const decoded = Buffer.from(value.replace(/^Basic\s+/i, ""), "base64").toString("utf8");
+            candidates.push(decoded, decoded.split(":").pop());
+        }
+        const want = crypto.createHash("sha256").update(secret).digest();
+        return candidates.some(c => c && crypto.timingSafeEqual(crypto.createHash("sha256").update(c).digest(), want));
+    }
+    // Stores only shop, amount, currency, time, city, country and coordinates. Returns an HTTP status.
+    function record({ shop, id, amount, currency, createdAt, city, country, lat, lon }) {
+        const value = Number(amount);
+        const code = typeof currency === "string" ? currency.toUpperCase() : "";
+        if (!Number.isFinite(value) || value < 0 || !/^[A-Z]{3}$/.test(code)) return 202;
+        const cc = typeof country === "string" && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null;
+        let la = Number(lat), lo = Number(lon);
+        if (lat == null || lon == null || !Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) [la, lo] = CENTROIDS[cc] ?? [null, null];
+        const time = Number.isFinite(Date.parse(createdAt)) ? new Date(createdAt).toISOString() : new Date(clock()).toISOString();
+        insertOrder.run(String(shop).slice(0, 120) + ":" + String(id ?? crypto.randomUUID()).slice(0, 40), String(shop).slice(0, 120), time, value, code,
+            typeof city === "string" ? city.slice(0, 60) : null, cc, la, lo);
+        return 200;
+    }
+
     const owner = express.Router();
     owner.use(auth);
     owner.get("/markets", (_req, res) => res.json({ markets: Object.entries(MARKETS).map(([code, m]) => ({ code, name: m.name, currency: m.currency })) }));
@@ -76,7 +107,8 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
             ORDER BY created_at DESC LIMIT 12`).all();
         const minute = db.prepare("SELECT created_at AS at, amount, currency FROM store_orders WHERE created_at >= ? ORDER BY created_at")
             .all(new Date(now - 60_000).toISOString());
-        res.json({ since, totals, stores, activeShops, recent, minute, webhookConfigured: Boolean(env.NEXUS_SHOPIFY_WEBHOOK_SECRET) });
+        res.json({ since, totals, stores, activeShops, recent, minute, webhookConfigured: Boolean(env.NEXUS_SHOPIFY_WEBHOOK_SECRET || env.NEXUS_SALLA_WEBHOOK_SECRET || env.NEXUS_ZID_WEBHOOK_TOKEN),
+            connections: { shopify: Boolean(env.NEXUS_SHOPIFY_WEBHOOK_SECRET), salla: Boolean(env.NEXUS_SALLA_WEBHOOK_SECRET), zid: Boolean(env.NEXUS_ZID_WEBHOOK_TOKEN) } });
     });
 
     // Shopify orders/create webhook (raw body, HMAC-verified). Stores no customer names, emails or addresses beyond city/country.
@@ -84,25 +116,52 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
     webhook.post("/shopify/orders", (req, res) => {
         const secret = env.NEXUS_SHOPIFY_WEBHOOK_SECRET;
         if (!secret) return res.status(503).json({ message: "Webhook not configured" });
-        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        const body = rawBody(req);
         const expected = crypto.createHmac("sha256", secret).update(body).digest();
         let given;
         try { given = Buffer.from(String(req.get("X-Shopify-Hmac-Sha256") ?? ""), "base64"); } catch { given = Buffer.alloc(0); }
         if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return res.sendStatus(401);
-        let order;
-        try { order = JSON.parse(body.toString("utf8")); } catch { return res.sendStatus(400); }
-        const shop = String(req.get("X-Shopify-Shop-Domain") ?? "unknown").slice(0, 120);
-        const amount = Number(order.current_total_price ?? order.total_price);
-        const currency = /^[A-Z]{3}$/.test(order.currency ?? "") ? order.currency : null;
-        if (!Number.isFinite(amount) || amount < 0 || !currency || order.test === true) return res.sendStatus(202);
+        const order = parse(body);
+        if (!order) return res.sendStatus(400);
+        if (order.test === true) return res.sendStatus(202);
         const address = order.shipping_address ?? order.billing_address ?? {};
-        const country = /^[A-Z]{2}$/.test(address.country_code ?? "") ? address.country_code : null;
-        let lat = Number(address.latitude), lon = Number(address.longitude);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) [lat, lon] = CENTROIDS[country] ?? [null, null];
-        const created = Number.isFinite(Date.parse(order.created_at)) ? new Date(order.created_at).toISOString() : new Date(clock()).toISOString();
-        insertOrder.run(shop + ":" + String(order.id ?? crypto.randomUUID()).slice(0, 40), shop, created, amount, currency,
-            typeof address.city === "string" ? address.city.slice(0, 60) : null, country, lat, lon);
-        return res.sendStatus(200);
+        return res.sendStatus(record({ shop: "shopify:" + String(req.get("X-Shopify-Shop-Domain") ?? "unknown"), id: order.id,
+            amount: order.current_total_price ?? order.total_price, currency: order.currency, createdAt: order.created_at,
+            city: address.city, country: address.country_code, lat: address.latitude, lon: address.longitude }));
+    });
+
+    // Salla (signature strategy: hex HMAC-SHA256 of the raw body; token strategy: Authorization header).
+    webhook.post("/salla/orders", (req, res) => {
+        const secret = env.NEXUS_SALLA_WEBHOOK_SECRET;
+        if (!secret) return res.status(503).json({ message: "Webhook not configured" });
+        const body = rawBody(req);
+        const strategy = String(req.get("X-Salla-Security-Strategy") ?? "").toLowerCase();
+        const ok = strategy === "token" ? tokenMatches(req.get("Authorization"), secret)
+            : hexMatches(req.get("X-Salla-Signature"), crypto.createHmac("sha256", secret).update(body).digest("hex"));
+        if (!ok) return res.sendStatus(401);
+        const event = parse(body);
+        if (!event) return res.sendStatus(400);
+        if (event.event && !/^order\.created$/.test(event.event)) return res.sendStatus(202);
+        const o = event.data ?? {};
+        const address = o.shipping?.address ?? o.shipping?.pickup_address ?? o.customer ?? {};
+        return res.sendStatus(record({ shop: "salla:" + String(event.merchant ?? o.store?.id ?? "unknown"), id: o.id ?? o.reference_id,
+            amount: pick(o.amounts?.total?.amount, o.total?.amount, o.total), currency: pick(o.amounts?.total?.currency, o.total?.currency, o.currency),
+            createdAt: pick(o.date?.date, o.created_at, event.created_at), city: pick(address.city, o.customer?.city),
+            country: pick(address.country_code, address.country, o.customer?.country) }));
+    });
+
+    // Zid (Authorization header configured when the webhook is created).
+    webhook.post("/zid/orders", (req, res) => {
+        const secret = env.NEXUS_ZID_WEBHOOK_TOKEN;
+        if (!secret) return res.status(503).json({ message: "Webhook not configured" });
+        if (!tokenMatches(req.get("Authorization"), secret)) return res.sendStatus(401);
+        const event = parse(rawBody(req));
+        if (!event) return res.sendStatus(400);
+        const o = event.order ?? event.data ?? event;
+        const address = o.shipping?.address ?? o.consignee?.address ?? o.customer ?? {};
+        return res.sendStatus(record({ shop: "zid:" + String(o.store_id ?? event.store_id ?? "unknown"), id: o.id ?? o.code,
+            amount: pick(o.order_total, o.total, o.transaction_amount), currency: pick(o.currency_code, o.currency?.code, o.currency),
+            createdAt: o.created_at, city: pick(address.city?.name, address.city), country: pick(address.country?.code, address.country_code, address.country) }));
     });
 
     return { owner, webhook };

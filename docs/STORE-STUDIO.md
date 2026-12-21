@@ -10,6 +10,14 @@ The trading desk was removed. NEXUS PAY AI now focuses on AI-built e-commerce fo
   no names, emails or street addresses. Test orders are ignored.
 - "عرض توضيحي" shows synthetic orders with an on-screen label; demo numbers are never stored.
 
+### Salla and Zid
+- Salla `order.created` → `POST /api/webhooks/salla/orders`. Signature strategy: hex HMAC-SHA256 of the raw body with
+  `NEXUS_SALLA_WEBHOOK_SECRET` in `X-Salla-Signature`; token strategy: `Authorization` must match the same secret.
+- Zid `order.create` → `POST /api/webhooks/zid/orders`; the `Authorization` header (raw, Bearer or Basic) must match
+  `NEXUS_ZID_WEBHOOK_TOKEN`.
+- Both platforms attach webhooks to a partner app (Salla Partners, Zid Partner Dashboard). Payload fields are read
+  tolerantly (several known paths); confirm with the first real test order.
+
 ## Store analyzer (Store Studio tab)
 - `POST /api/owner/store-studio/analyze { url, market, rate? }` fetches the public page (SSRF-guarded: public IPs only,
   pinned DNS, 3 redirects, 10 s, 3 MB) and, for Shopify product pages, `/products/<handle>.js`.
