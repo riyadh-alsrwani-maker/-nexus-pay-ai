@@ -48,3 +48,13 @@ The nine sales skill files of Harvey v0.3.0 (github.com/ethanplusai/sellbird, co
 `backend/agents/playbooks/harvey/`, unchanged, under that release's MIT License (`LICENSE` in the same folder). Later
 Sellbird releases (0.4+) are AGPL-3.0 and were deliberately not used, so MIRACLE keeps its own license. `manifest.json`
 maps each file to the MIRACLE agents that receive it in their prompts.
+
+## Task Observer (rebelytics, CC BY 4.0)
+`task-observer/` is copied unchanged from github.com/rebelytics/one-skill-to-rule-them-all (skills/task-observer),
+© Eoghan Henn / rebelytics.com, licensed under Creative Commons Attribution 4.0 (see `task-observer/LICENSE`).
+It watches multi-step sessions and proposes new or improved skills. `CLAUDE.md` asks every session to load it.
+
+## Plugins enabled for this project (`.claude/settings.json`)
+- `claude-mem@thedotmack` — persistent memory across Claude Code sessions (github.com/thedotmack/claude-mem).
+- `claude-code-setup@claude-plugins-official` — Anthropic's plugin that recommends hooks, skills, MCP servers and subagents.
+Claude Code asks to trust the marketplaces the first time the project is opened.
