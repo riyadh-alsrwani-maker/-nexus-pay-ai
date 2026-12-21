@@ -63,7 +63,11 @@ Object.assign(process.env, {
     NEXUS_CUSTOMER_DB_PATH: paths.customers, NEXUS_AI_QUEUE_PATH: paths.queue,
     NEXUS_TRUST_LOOPBACK_PROXY: process.env.NEXUS_TRUST_LOOPBACK_PROXY ?? "false",
     NEXUS_AI_REMOTE_ENABLED: process.env.NEXUS_AI_REMOTE_ENABLED ?? "false",
-    NEXUS_AI_EXTERNAL_AUTHORIZED: process.env.NEXUS_AI_EXTERNAL_AUTHORIZED ?? "false"
+    NEXUS_AI_EXTERNAL_AUTHORIZED: process.env.NEXUS_AI_EXTERNAL_AUTHORIZED ?? "false",
+    // Modules the owner portal relies on (agents' operations queue, university); on by default, switchable by variable.
+    NEXUS_GROWTH_ENABLED: process.env.NEXUS_GROWTH_ENABLED ?? "true",
+    NEXUS_UNIVERSITY_ENABLED: process.env.NEXUS_UNIVERSITY_ENABLED ?? "true",
+    NEXUS_AI_RESEARCH_RADAR: process.env.NEXUS_AI_RESEARCH_RADAR ?? "false"
 });
 
 // Online backups (SQLite backup API), verified, with retention.
@@ -87,7 +91,7 @@ const runBackup = () => backupAll().catch((error) => console.error("BACKUP FAILE
 
 const app = require("../backend/server");
 const db = require("../backend/database/db");
-const server = app.listen(process.env.PORT, process.env.HOST, () => console.log("NEXUS PAY AI production listening"));
+const server = app.listen(process.env.PORT, process.env.HOST, () => console.log("MIRACLE production listening"));
 runBackup();
 const timers = [setInterval(runBackup, Number(process.env.NEXUS_BACKUP_INTERVAL_MS ?? 6 * 3600 * 1000))];
 

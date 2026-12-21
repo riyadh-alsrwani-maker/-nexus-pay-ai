@@ -43,3 +43,10 @@ EMAIL_MARKETER, SEO_SPECIALIST, PERFORMANCE_ANALYST. Their prompts include playb
 condensed and adapted for the Gulf from Anthropic's marketing plugin (knowledge-work-plugins, Apache-2.0); the original
 skills are in `.claude/skills/`. The Store Studio tab has a "فريق التسويق" form that queues a task for one agent.
 Agents draft only; nothing is published, sent or spent without the owner.
+
+## Production (persistent) launch
+`railway.json` builds `Dockerfile.production`, which starts `production/boot.js`: owner, customer and queue SQLite stores
+live on the Railway volume at `/railway-data` and survive restarts and redeploys; online SQLite backups (integrity-checked,
+28 kept) run at start and every 6 hours into `/railway-data/backups`; the service exits for a restart if the database stops
+answering. First start creates empty stores (no synthetic data). The owner registers once with `OWNER_SETUP_TOKEN`
+(Railway variable, 32+ characters, removed afterwards), then links an authenticator app.
