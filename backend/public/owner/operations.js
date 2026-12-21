@@ -4,7 +4,6 @@ const operations = (() => {
     const panel = element("owner-operations");
     const status = element("university-status");
     const list = element("university-project-list");
-    const paperOutput = element("paper-result");
 
     async function university(path = "", body) {
         const session = token;
@@ -101,43 +100,11 @@ const operations = (() => {
                     proposal.textContent = project.execution.text;
                     item.append(proposal);
                 }
-                if (project.paperReview) {
-                    const detail = document.createElement("p");
-                    const usd = new Intl.NumberFormat("ar", { style: "currency", currency: "USD" });
-                    const percent = new Intl.NumberFormat("ar", { style: "percent", maximumFractionDigits: 2 });
-                    detail.textContent = project.paperReview.indicatorVersion + " · " + project.paperReview.trials.map(
-                        trial => trial.start.slice(0, 10) + "–" + trial.end.slice(0, 10) +
-                            " · الختامي " + usd.format(trial.endingEquityUsd) + " · التراجع " + percent.format(trial.maxDrawdown)
-                    ).join(" | ");
-                    item.append(detail);
-                }
                 if (project.status === "assigned" && project.execution?.status === "completed") {
-                    let evidenceInput;
-                    if (project.course === "paper_progression") {
-                        const label = document.createElement("label");
-                        label.textContent = "أدلة التجربتين الورقيتين في فترتين منفصلتين (JSON)";
-                        evidenceInput = document.createElement("textarea");
-                        evidenceInput.rows = 5;
-                        evidenceInput.dir = "ltr";
-                        evidenceInput.placeholder = '{"indicatorVersion":"demo-v1","trials":[[{"time":"2025-01-01T00:00:00Z","equityUsd":100},...],[...]]}';
-                        label.append(evidenceInput);
-                        item.append(label);
-                    }
                     for (const [label, approved] of [["اعتماد", true], ["رفض", false]]) {
                         const button = document.createElement("button");
                         button.textContent = label;
-                        button.onclick = () => {
-                            let paperEvidence;
-                            if (approved && evidenceInput) {
-                                try { paperEvidence = JSON.parse(evidenceInput.value); }
-                                catch {
-                                    status.textContent = "أدخل أدلة التجربتين بصيغة JSON صحيحة.";
-                                    evidenceInput.focus();
-                                    return;
-                                }
-                            }
-                            university("projects/" + project.id + "/review", { professor: project.professor, approved, paperEvidence });
-                        };
+                        button.onclick = () => university("projects/" + project.id + "/review", { professor: project.professor, approved });
                         item.append(" ", button);
                     }
                 }
@@ -183,29 +150,13 @@ const operations = (() => {
             void university(form.dataset.university, Object.fromEntries(new FormData(form)));
         };
     }
-    const paper = element("paper-copy-form");
-    paper.onsubmit = async event => {
-        event.preventDefault();
-        const session = token;
-        const body = Object.fromEntries(new FormData(paper));
-        for (const key of Object.keys(body)) if (key !== "side") body[key] = Number(body[key]);
-        try {
-            const result = await request("paper-copy", { body });
-            if (session !== token) return;
-            const format = new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 6 });
-            const risk = format.format(100 * result.capitalAtRisk);
-            paperOutput.textContent = "ربح/خسارة افتراضية قبل التكاليف " + format.format(result.estimatedPnlBeforeCosts) +
-                " · قيمة المركز " + format.format(result.notional) + " · المخاطرة عند الوقف " + risk +
-                "% · الحد التعليمي " + (result.riskLimitPassed ? "مستوفى" : "متجاوز");
-        } catch (error) { if (session === token) paperOutput.textContent = error.message; }
-    };
+
     return { clear() {
         panel.open = false;
         for (const form of panel.querySelectorAll("form")) form.reset();
-        paper.reset();
         element("university-students").replaceChildren(new Option("اختر طالباً", ""));
         element("university-assigned-professor").replaceChildren();
         panel.querySelector('select[name="professor"]').replaceChildren();
-        for (const node of [status, list, paperOutput, element("ai-promotion-history"), element("university-lesson-preview")]) node.replaceChildren();
+        for (const node of [status, list, element("ai-promotion-history"), element("university-lesson-preview")]) node.replaceChildren();
     } };
 })();

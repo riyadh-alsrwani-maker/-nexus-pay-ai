@@ -15,15 +15,6 @@ const { buildAgentCollaborationGraph } = require("../services/agentCollaboration
 const { createKnowledgeRadar } = require("../services/knowledgeRadar");
 const { readResearchSources } = require("../services/researchSources");
 const { createExecutiveBrain } = require("../agents/executiveBrain");
-const { analyzeCandles } = require("../services/quantAnalysis");
-const { analyzeTechnicals } = require("../services/indicators");
-const { runAgentBacktest } = require("../services/agentBacktest");
-const { currentRegime } = require("../services/regimeHmm");
-const tradingSkills = require("../services/tradingSkills");
-const { createBrokerBridge, proposeFromCandles } = require("../services/brokerBridge");
-const brokerBridge = createBrokerBridge(db);
-const { fetchKlines, marketDataEnabled, UpstreamError } = require("../services/binanceMarketData");
-const { runMarketLab } = require("../services/marketLab");
 const { publicMarketEvidence } = require("./ownerRevenue");
 
 function canonicalPath(filename) {
@@ -92,20 +83,6 @@ const auditControl = db.prepare("INSERT INTO audit_logs (user_id, action, resour
 const brain = createExecutiveBrain({ orchestrator, master });
 const router = express.Router();
 router.use(ownerAuth);
-const { createPaperResearchDesk } = require("./ownerPaperResearch");
-const paperResearch = createPaperResearchDesk({ db, activeOwnerId, async verifyLocal(ownerId) {
-    if (!providers.local?.authenticated) return false;
-    const current = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
-    const age = Date.now() - Date.parse(current?.checkedAt);
-    if (current?.status === "connected" && age >= 0 && age < 300_000) return true;
-    const probe = await orchestrator.probe("local");
-    return probe.status === 200 && probe.provider?.status === "connected";
-}, dispatch(ownerId, input, scheduleDay) {
-    if (!providers.local?.authenticated) return null;
-    return orchestrator.submit(ownerId, { agent: "MARKET_PAPER_RESEARCH", provider: "local", input },
-        { scheduleDay, uniqueActiveAgent: true });
-} });
-router.use("/paper-research", paperResearch);
 
 const collaboration = buildAgentCollaborationGraph();
 router.get("/", (req, res) => {
@@ -119,98 +96,6 @@ router.post("/research/refresh", async (_req, res, next) => {
         await knowledgeRadar.refreshAll();
         return res.json({ topics: knowledgeRadar.status() });
     } catch (error) { return next(error); }
-});
-router.post("/control/market-lab", (req, res) => {
-    try {
-        return res.json(runMarketLab(req.body));
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
-router.post("/control/quant", (req, res) => {
-    try {
-        return res.json(analyzeCandles(req.body?.candles, req.body?.scenario));
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
-router.post("/control/technicals", (req, res) => {
-    try {
-        const candles = req.body?.candles;
-        return res.json({ ...analyzeTechnicals(candles), hmm: currentRegime(candles) });
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
-router.get("/control/market-data", async (req, res, next) => {
-    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
-    try {
-        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h" });
-        return res.json({ ...data, analysis: { ...analyzeTechnicals(data.candles), hmm: currentRegime(data.candles) } });
-    } catch (error) {
-        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
-        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
-        return next(error);
-    }
-});
-// Broker bridge (approval-only): propose from the latest closed daily gold candle, owner approves, MT5 EA executes.
-router.get("/control/broker", async (req, res) => res.json(await brokerBridge.sync(req.owner.id)));
-router.post("/control/broker/propose", express.json({ limit: "2kb" }), async (req, res, next) => {
-    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
-    try {
-        const { candles } = await fetchKlines({ symbol: "PAXGUSDT", interval: "1d", limit: 400 });
-        const proposal = proposeFromCandles(candles, req.body?.agent);
-        const result = brokerBridge.propose(req.owner.id, proposal, req.body?.venue === "mt5" ? "mt5" : "binance");
-        auditControl.run(req.owner.id, result.created ? "broker_ticket_proposed" : "broker_no_trade", "broker_bridge",
-            JSON.stringify({ agent: proposal.agent, side: proposal.side ?? null, reason: proposal.reason ?? null }));
-        return res.json(result);
-    } catch (error) {
-        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
-        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
-        return next(error);
-    }
-});
-router.post("/control/broker/tickets/:id/:decision", express.json({ limit: "1kb" }), async (req, res) => {
-    const decision = req.params.decision;
-    if (!["approve", "reject"].includes(decision)) return res.status(404).json({ message: "Unknown decision" });
-    try {
-        const ticket = await brokerBridge.decide(req.owner.id, req.params.id, decision, req.body?.confirm);
-        if (!ticket) return res.status(404).json({ message: "Ticket not found" });
-        auditControl.run(req.owner.id, "broker_ticket_" + decision, "broker_bridge", JSON.stringify({ id: ticket.id, side: ticket.side }));
-        return res.json({ ticket });
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
-router.get("/control/trading-skills", (req, res) => res.json({ skills: tradingSkills.catalog() }));
-// Demo account: each trading agent trades paper money on the same history.
-router.post("/control/agent-backtest", (req, res) => {
-    try {
-        return res.json(runAgentBacktest(req.body?.candles, req.body?.options));
-    } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return res.status(400).json({ message: error.message });
-    }
-});
-router.get("/control/agent-backtest", async (req, res, next) => {
-    if (!marketDataEnabled()) return res.status(503).json({ message: "Live market data is disabled (NEXUS_MARKET_DATA_ENABLED)." });
-    try {
-        const data = await fetchKlines({ symbol: req.query.symbol, interval: req.query.interval || "1h", limit: 999 });
-        const options = {};
-        if (req.query.startingBalance !== undefined) options.startingBalance = Number(req.query.startingBalance);
-        if (req.query.riskPerTrade !== undefined) options.riskPerTrade = Number(req.query.riskPerTrade);
-        if (req.query.allowShort !== undefined) options.allowShort = req.query.allowShort === "true";
-        return res.json({ symbol: data.symbol, interval: data.interval, source: data.source, retrievedAt: data.retrievedAt,
-            ...runAgentBacktest(data.candles, options) });
-    } catch (error) {
-        if (error instanceof RangeError) return res.status(400).json({ message: error.message });
-        if (error instanceof UpstreamError) return res.status(502).json({ message: error.message });
-        return next(error);
-    }
 });
 router.get("/control", (req, res) => res.json(master.status(req.owner.id)));
 router.get("/control/usage", (_req, res) => {
@@ -261,7 +146,6 @@ router.runOpportunityHunter = async (ownerId, input) => {
 };
 
 router.closeAgentQueue = () => {
-    paperResearch.closePaperResearch();
     brain.close();
 };
 router.growthRuntime = {
@@ -290,5 +174,4 @@ router.universityRuntime = {
         return task ? { status: task.status, text: task.result?.text ?? null } : null;
     }
 };
-router.brokerBridge = brokerBridge;
 module.exports = router;

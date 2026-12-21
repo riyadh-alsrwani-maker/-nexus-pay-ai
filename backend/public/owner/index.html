@@ -7,23 +7,22 @@
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
 <link rel="stylesheet" href="/owner/growth.css">
-<link rel="stylesheet" href="/owner/command-center.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
 <script src="/owner/operations.js" defer></script>
 <script src="/owner/growth.js" defer></script>
 <script src="/owner/bank.js" defer></script>
 <script src="/owner/workspace.js" defer></script>
-<script src="/owner/market-lab.js" defer></script>
-<script src="/owner/paper-research.js" defer></script>
-<script type="module" src="/owner/command-center.js"></script>
-<script src="/owner/demo-account.js" defer></script>
-<script type="module" src="/owner/agent-galaxy.js"></script>
-<script src="/owner/broker-bridge.js" defer></script>
+<link rel="stylesheet" href="/owner/live-view.css">
+<script src="/owner/globe-land.js" defer></script>
+<script src="/owner/live-view.js" defer></script>
+<script src="/owner/store-studio.js" defer></script>
+<script src="/owner/tabs.js" defer></script>
+<script type="module" src="/owner/live-globe3d.js"></script>
 </head>
 <body>
 <main>
-<header class="command-header"><div><h1>NEXUS PAY AI</h1><p>مركز القيادة للذكاء المالي</p></div><div class="command-orbit" aria-hidden="true"></div></header>
+<header class="command-header"><div><h1>NEXUS PAY AI</h1><p>متاجر الذكاء الاصطناعي للخليج وإفريقيا</p></div><div class="command-orbit" aria-hidden="true"></div></header>
 <p id="message" role="status"></p>
 <section id="access">
 <form id="login" method="post">
@@ -65,144 +64,59 @@
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
-<nav class="workspace-nav" aria-label="أقسام مركز القيادة">
-<a href="#command-3d">مركز القيادة 3D</a>
-<a href="#demo-account">الحساب التجريبي</a>
-<a href="#agent-galaxy">مجرة الوكلاء</a>
-<a href="#broker-bridge">جسر الوسيط</a>
+<nav class="workspace-nav" aria-label="أقسام مركز القيادة" id="workspace-tabs">
+<a href="#live-view">البث المباشر</a>
+<a href="#store-studio">استوديو المتاجر</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
-<a href="#workspace-markets">غرفة الأسواق</a>
 <a href="#workspace-ai">عالم الوكلاء</a>
 <a href="#workspace-university">الجامعة</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
 
-<section id="command-3d" class="cc3d" aria-labelledby="cc3d-title">
-<div class="cc3d-stage" id="cc3d-stage">
-<canvas id="cc3d-canvas" aria-label="مشهد ثلاثي الأبعاد لشبكة وكلاء التداول والشموع"></canvas>
-<div id="cc3d-labels" class="cc3d-labels" aria-hidden="true"></div>
-<div id="cc3d-tooltip" class="cc3d-tooltip" hidden></div>
-<header class="cc3d-hud cc3d-top">
-<div><h2 id="cc3d-title">مركز القيادة</h2><p class="cc3d-sub">شبكة وكلاء تداول الذهب بالذكاء الاصطناعي</p></div>
-<div class="cc3d-ticker"><span id="cc3d-symbol">—</span><strong id="cc3d-price">—</strong><span id="cc3d-regime" class="cc3d-badge">بانتظار التحليل</span></div>
-</header>
-<aside class="cc3d-hud cc3d-side" aria-live="polite">
-<h3>قرار كبير الاستراتيجيين</h3>
-<p id="cc3d-decision" class="cc3d-decision">—</p>
-<div class="cc3d-gauge" aria-hidden="true"><span class="cc3d-gauge-bar"></span><span id="cc3d-gauge-marker" class="cc3d-gauge-marker"></span></div>
-<div class="cc3d-gauge-scale"><span>إيجابي +100</span><strong id="cc3d-score">0</strong><span>−100 سلبي</span></div>
-<p id="cc3d-agreement" class="cc3d-muted"></p>
-<p id="cc3d-hmm" class="cc3d-hmm"></p>
-<dl id="cc3d-facts" class="cc3d-facts"></dl>
-<p id="cc3d-source" class="cc3d-muted"></p>
-</aside>
-<form id="cc3d-form" class="cc3d-hud cc3d-controls">
-<label>المصدر
-<select id="cc3d-source-select">
-<optgroup label="الذهب (مباشر)"><option value="PAXGUSDT">ذهب PAXG / USDT</option></optgroup>
-<optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
-</select></label>
-<label>الإطار الزمني
-<select id="cc3d-interval" disabled><option value="15m">15 دقيقة</option><option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d" selected>يوم (موصى به للذهب)</option></select></label>
-<label class="cc3d-check"><input type="checkbox" id="cc3d-auto"> تحديث كل دقيقة</label>
-<button type="submit">حلّل الآن</button>
-<p id="cc3d-status" class="cc3d-status" role="status"></p>
+<section id="live-view" class="live" aria-labelledby="live-title">
+<header class="live-head"><div class="live-brand"><span class="live-logo" aria-hidden="true">N</span><h2 id="live-title">Live View</h2><span class="live-sub">NEXUS · الخليج وإفريقيا</span></div>
+<div class="live-chips"><span id="live-state" class="live-chip" data-tone="muted">بانتظار البيانات</span><button type="button" id="live-demo" class="live-btn" aria-pressed="false">عرض توضيحي</button></div></header>
+<p id="live-demo-note" class="live-demo-note" hidden>بيانات تجريبية مولّدة للعرض فقط — ليست مبيعات حقيقية.</p>
+<div class="live-grid">
+<div class="live-panels">
+<div class="live-total"><span class="live-label">إجمالي مبيعات اليوم</span><output id="live-sales" class="live-big" dir="ltr">—</output><span id="live-last" class="live-last" dir="ltr"></span></div>
+<div class="live-pair"><div class="live-tile"><span class="live-label">الطلبات</span><output id="live-orders" dir="ltr">0</output></div>
+<div class="live-tile"><span class="live-label">متوسط الطلب</span><output id="live-avg" dir="ltr">—</output></div></div>
+<div class="live-tile"><span class="live-label"><output id="live-stores">0</output> متجر متصل</span><span class="live-sub">نشاط المتاجر</span><div id="live-activity" class="live-activity" aria-hidden="true"></div></div>
+<div class="live-tile"><span class="live-label">المبيعات في آخر دقيقة</span><svg id="live-minute" class="live-minute" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="رسم المبيعات في آخر دقيقة"></svg><div class="live-axis"><span>قبل 60 ثانية</span><span>الآن</span></div></div>
+</div>
+<div class="live-stage"><canvas id="live-globe3d" aria-hidden="true"></canvas><canvas id="live-globe" aria-hidden="true"></canvas><div id="live-pin" class="live-pin" hidden></div></div>
+<aside class="live-recent" aria-labelledby="live-recent-title"><h3 id="live-recent-title">أحدث الطلبات</h3><ol id="live-feed"></ol>
+<p id="live-empty" class="live-empty">لا توجد طلبات بعد. اربط متجرك في Shopify (Webhook) لتظهر الطلبات الحقيقية هنا لحظة وصولها.</p></aside>
+</div>
+</section>
+<section id="store-studio" class="workspace-section studio" aria-labelledby="studio-title">
+<header><h2 id="studio-title" class="workspace-title">استوديو المتاجر · محلّل المتجر الناجح</h2>
+<p class="studio-lead">الصق رابط متجر أو صفحة منتج ناجحة، فيستخرج المحلّل بنيتها: الأقسام، العرض والسعر، الإثبات الاجتماعي، طرق الدفع، والمنصة. ثم يبني لك مخطط متجر <strong>أصلي</strong> لسوق خليجي أو إفريقي. لا ينسخ نصوص المتجر أو صوره أو علامته.</p></header>
+<form id="studio-form" class="studio-form">
+<label>رابط المتجر أو المنتج<input name="url" type="url" required dir="ltr" placeholder="https://example.com/products/..." maxlength="2000"></label>
+<label>السوق المستهدف<select name="market" id="studio-market"></select></label>
+<label>سعر صرف الدولار (اختياري)<input name="rate" type="number" step="any" min="0" dir="ltr" placeholder="مثال: 48.5"></label>
+<div class="actions"><button>حلّل المتجر</button></div>
 </form>
+<p id="studio-status" role="status"></p>
+<div id="studio-result" class="studio-result" hidden>
+<div class="studio-cards" id="studio-cards"></div>
+<div class="studio-cols">
+<section><h3>بنية الصفحة المرجعية</h3><ol id="studio-sections" class="studio-list"></ol></section>
+<section><h3>مخطط متجرك (بالترتيب)</h3><ol id="studio-plan" class="studio-list"></ol></section>
 </div>
-<p class="cc3d-note">قراءة فنية للبيانات التاريخية فقط، وليست توصية استثمارية أو توقعاً مضموناً. مرّر المؤشر أو المس أي وكيل لرؤية أسبابه، واسحب لتدوير المشهد.</p>
+<div class="studio-cols">
+<section><h3>الإشارات المكتشفة</h3><ul id="studio-signals" class="studio-tags"></ul></section>
+<section><h3>طرق دفع يجب إضافتها لهذا السوق</h3><ul id="studio-payments" class="studio-tags"></ul></section>
+</div>
+<section class="studio-honesty"><h3>تحقق قبل أن تستخدم</h3><ul id="studio-honesty"></ul></section>
+<div class="actions"><button type="button" id="studio-agents">أرسل التحليل إلى وكلاء استوديو المتاجر</button></div>
+<p id="studio-agent-status" role="status"></p>
+</div>
+<details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
 </section>
-
-<section id="demo-account" class="cc3d demo" aria-labelledby="demo-title">
-<div class="demo-shell">
-<header class="demo-head"><div><h2 id="demo-title">الحساب التجريبي لوكلاء الذهب</h2>
-<p class="cc3d-sub">كل وكيل يتداول بأموال ورقية على نفس البيانات التاريخية، مع الرسوم والانزلاق ووقف الخسارة، ثم تقرير الأرباح والخسائر.</p></div></header>
-<details id="demo-skills" class="demo-skills"><summary>مهارات مكتب الذهب (Trading Skills)</summary>
-<p class="cc3d-muted">أدلة عمل احترافية تُضاف تلقائياً إلى تعليمات كل وكيل تداول قبل أن يحلل.</p><ul id="demo-skills-list"></ul></details>
-<form id="demo-form" class="cc3d-controls demo-controls">
-<label>المصدر
-<select id="demo-source">
-<optgroup label="الذهب (تاريخ حقيقي)"><option value="PAXGUSDT">ذهب PAXG / USDT</option></optgroup>
-<optgroup label="ذهب تجريبي"><option value="demo:regimes" selected>حالات متعاقبة</option><option value="demo:up">صاعد</option><option value="demo:down">هابط</option><option value="demo:range">عرضي</option></optgroup>
-</select></label>
-<label>الإطار الزمني<select id="demo-interval" disabled><option value="15m">15 دقيقة</option><option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d" selected>يوم (موصى به للذهب)</option></select></label>
-<label>رصيد البداية ($)<input id="demo-balance" type="number" min="100" max="1000000000" step="100" value="10000" inputmode="numeric"></label>
-<label>المخاطرة لكل صفقة<select id="demo-risk"><option value="0.005">0.5%</option><option value="0.01" selected>1%</option><option value="0.02">2%</option></select></label>
-<label class="cc3d-check"><input type="checkbox" id="demo-long-only"> شراء فقط (بدون بيع على المكشوف)</label>
-<button type="submit">ابدأ الاختبار</button>
-<p id="demo-status" class="cc3d-status" role="status"></p>
-</form>
-<div id="demo-report" hidden>
-<p id="demo-period" class="cc3d-muted"></p>
-<div class="demo-hero">
-<div><span class="cc3d-muted">رصيد حساب الفريق النهائي</span><strong id="demo-final"></strong><p id="demo-pnl" class="demo-pnl"></p>
-<p id="demo-vs" class="cc3d-muted"></p><p id="demo-verdict" class="demo-badge"></p></div>
-<dl id="demo-stats" class="demo-stats"></dl>
-</div>
-<figure class="demo-figure"><figcaption>منحنى رصيد كل حساب</figcaption><svg id="demo-chart" role="img" aria-label="منحنى الرصيد لكل وكيل مقارنة بالشراء والاحتفاظ"></svg><div id="demo-legend" class="demo-legend"></div></figure>
-<section class="demo-hmm" aria-labelledby="demo-hmm-title"><h3 id="demo-hmm-title">استراتيجي الحالات (HMM): حالة الذهب الآن</h3>
-<div id="demo-hmm-bars" class="demo-hmm-bars"></div><p id="demo-hmm-summary" class="cc3d-muted"></p></section>
-<h3>ترتيب الوكلاء حسب صافي الربح</h3>
-<div class="demo-scroll"><table class="demo-table"><thead><tr><th>#</th><th>الوكيل</th><th>التقييم</th><th>صافي الربح/الخسارة</th><th>العائد</th><th>الصفقات</th><th>نسبة الربح</th><th>معامل الربح</th><th>أقصى تراجع</th><th>تفوّق على المرجع</th></tr></thead><tbody id="demo-ranking"></tbody></table></div>
-<h3>آخر صفقات حساب الفريق</h3>
-<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الإغلاق</th><th>الاتجاه</th><th>الدخول</th><th>الخروج</th><th>السبب</th><th>الربح/الخسارة</th><th>R</th></tr></thead><tbody id="demo-trades"></tbody></table></div>
-<p id="demo-trades-empty" class="cc3d-muted" hidden>لم يفتح الفريق أي صفقة في هذه الفترة.</p>
-<div class="demo-actions"><button type="button" id="demo-csv">تنزيل التقرير CSV</button></div>
-<p class="cc3d-note demo-note">نتائج ورقية على بيانات تاريخية، والأداء السابق لا يضمن نتائج مستقبلية. الإشارات تُحسب على الشموع المغلقة فقط وتُنفّذ عند افتتاح الشمعة التالية مع رسوم 0.1% وانزلاق 0.05%. التقييم يحتاج 30 صفقة على الأقل.</p>
-</div>
-</div>
-</section>
-
-<section id="agent-galaxy" class="cc3d galaxy" aria-labelledby="galaxy-title">
-<div class="galaxy-stage" id="galaxy-stage">
-<canvas id="galaxy-canvas" aria-label="مجرة ثلاثية الأبعاد: كل ذراع حساب وكيل وكل نجمة صفقة مغلقة"></canvas>
-<div id="galaxy-labels" class="galaxy-labels"></div>
-<header class="cc3d-hud galaxy-head">
-<div><h2 id="galaxy-title">مجرة الوكلاء</h2><p class="cc3d-sub">كل ذراع حساب وكيل، وكل نجمة صفقة تطير إلى المركز عند إغلاقها. أخضر ربح، أحمر خسارة.</p></div>
-<p class="galaxy-date"><span id="galaxy-date">—</span></p>
-</header>
-<aside class="cc3d-hud galaxy-account" aria-live="polite">
-<p class="cc3d-muted">رصيد حساب <strong id="galaxy-selected">—</strong></p>
-<strong id="galaxy-balance" class="galaxy-balance">—</strong>
-<p id="galaxy-profit"></p>
-<dl class="galaxy-stats">
-<div><dt>الصفقات</dt><dd id="galaxy-trades">0</dd></div>
-<div><dt>نسبة الربح</dt><dd id="galaxy-wins">—</dd></div>
-<div><dt>أكبر تراجع</dt><dd id="galaxy-drop">0</dd></div>
-<div><dt>الوكلاء</dt><dd id="galaxy-agents">0</dd></div>
-</dl>
-<svg id="galaxy-curve" class="galaxy-curve" role="img" aria-label="منحنى رصيد الوكيل المختار حتى لحظة العرض"></svg>
-</aside>
-<aside class="cc3d-hud galaxy-rank"><h3>الترتيب الآن</h3><ol id="galaxy-top" class="galaxy-top"></ol></aside>
-<div class="cc3d-hud galaxy-controls">
-<button type="button" id="galaxy-play">تشغيل</button>
-<label>السرعة<select id="galaxy-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
-<label class="galaxy-scrub">الزمن<input type="range" id="galaxy-scrub" min="0" max="1000" value="0"></label>
-</div>
-<div id="galaxy-empty" class="galaxy-empty"><p>شغّل اختبار الحساب التجريبي لتظهر صفقات الوكلاء في المجرة.</p><button type="button" id="galaxy-run">شغّل الاختبار الآن</button></div>
-</div>
-<div class="galaxy-grid-wrap"><h3>أرباح وخسائر كل وكيل شهرياً</h3><div id="galaxy-grid" class="galaxy-grid"></div></div>
-<p class="cc3d-note"><span id="galaxy-source"></span> · اختبار على بيانات تاريخية مع الرسوم والانزلاق، وليس حساباً حقيقياً. الأداء السابق لا يضمن نتائج مستقبلية.</p>
-</section>
-
-<section id="broker-bridge" class="cc3d demo" aria-labelledby="bridge-title">
-<div class="demo-shell">
-<header class="demo-head"><h2 id="bridge-title">التداول الحقيقي (Binance · MT5)</h2>
-<p class="cc3d-sub">الوكيل يقترح صفقة ذهب من آخر شمعة يومية مغلقة، وأنت توافق، ثم تُنفَّذ على Binance مباشرة من السيرفر (شراء PAXG مع وقف خسارة وهدف) أو عبر NexusBridge داخل MT5. لا تُنفَّذ أي صفقة دون موافقتك.</p></header>
-<p id="bridge-state" class="demo-badge"></p> <p id="bridge-binance" class="demo-badge"></p>
-<form id="bridge-form" class="cc3d-controls demo-controls">
-<label>المنصة<select id="bridge-venue"><option value="binance" selected>Binance (PAXG/USDT)</option><option value="mt5">MT5 (Tickmill)</option></select></label>
-<label>الوكيل<select id="bridge-agent"></select></label>
-<button type="submit">اقترح صفقة الآن</button>
-<button type="button" id="bridge-refresh" class="secondary">تحديث</button>
-<p id="bridge-status" class="cc3d-status" role="status"></p>
-</form>
-<div class="demo-scroll"><table class="demo-table"><thead><tr><th>الوقت</th><th>المنصة</th><th>الوكيل</th><th>الاتجاه</th><th>سعر المرجع</th><th>مسافة الوقف</th><th>مسافة الهدف</th><th>الحالة</th><th>الكمية</th><th>سعر التنفيذ</th><th>الإجراء</th></tr></thead><tbody id="bridge-tickets"></tbody></table></div>
-<p id="bridge-empty" class="cc3d-muted">لا توجد تذاكر بعد.</p>
-<p class="cc3d-note demo-note">صفقات بمال حقيقي. حجم اللوت يُحسب داخل MT5 من رصيدك بحد أقصى للمخاطرة واللوت، مع حد خسارة يومي. النتائج الورقية السابقة لا تضمن نتائج حقيقية.</p>
-</div>
-</section>
-
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>
 <button type="button" id="quant-language" aria-label="Switch financial overview language">English</button></header>
@@ -381,73 +295,6 @@
 </form>
 </section>
 </section>
-<section id="workspace-markets" class="workspace-section paper-research" aria-labelledby="paper-research-title">
-<header class="paper-room-header"><div><h2 id="paper-research-title" class="workspace-title">غرفة أبحاث الأسواق</h2>
-<p>أبحاث الأسهم والعملات والأصول الرقمية ومحاكاة أوامر للتقييم.</p></div>
-<p id="paper-bot-state" role="status">بانتظار قراءة حالة البوت</p></header>
-<nav class="paper-rooms" aria-label="أقسام غرفة الأسواق">
-<a href="#paper-order">محاكاة الأمر</a>
-<a href="#paper-news">أخبار الأسواق</a>
-<a href="#market-lab">مختبر المؤشرات</a>
-<a href="#owner-operations" id="paper-university-link">درس اختبار البوت</a>
-</nav>
-<section id="paper-order" class="paper-room" aria-labelledby="paper-order-title">
-<h3 id="paper-order-title">محاكاة الأمر</h3>
-<form id="paper-order-form">
-<div class="paper-fields">
-<label>رقم الوسيط (تجريبي) <input name="brokerReference" maxlength="40" required dir="ltr"></label>
-<label>حجم اللوت <input name="lots" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-<label>حجم العقد <input name="contractSize" inputmode="decimal" maxlength="17" required dir="ltr"></label>
-</div>
-<details class="paper-order-options">
-<summary>تفاصيل المحاكاة الاختيارية</summary>
-<div class="paper-fields">
-<label>رمز السوق <input name="symbol" maxlength="16" dir="ltr"></label>
-<label>خطوة اللوت <input name="lotIncrement" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>خطوة السعر <input name="priceIncrement" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>الاتجاه <select name="side"><option value="">غير محدد</option><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
-<label>سعر الدخول <input name="entryPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>سعر الوقف <input name="stopPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>سعر الخروج <input name="exitPrice" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>رأس المال الافتراضي <input name="startingCapital" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>أقصى قيمة اسمية <input name="maxNotional" inputmode="decimal" maxlength="17" dir="ltr"></label>
-<label>أقصى نسبة مخاطرة (%) <input name="riskPercent" type="text" inputmode="decimal" maxlength="7" dir="ltr"></label>
-</div>
-</details>
-<div class="actions"><button type="button" id="paper-order-example">تحميل أمر اصطناعي</button><button>تحقق من المحاكاة</button></div>
-</form>
-<p id="paper-order-status" role="status"></p>
-<div id="paper-order-results" class="summary-grid" aria-live="polite"></div>
-</section>
-<section id="paper-news" class="paper-room" aria-labelledby="paper-news-title"><h3 id="paper-news-title">الأخبار العالمية للأسواق</h3>
-<form id="paper-news-form">
-<label>فئة الأخبار <select name="topic"><option value="equities">الأسهم</option><option value="fx">العملات</option><option value="digitalAssets">الأصول الرقمية</option></select></label>
-<button>جلب عناوين الأخبار</button></form>
-<p id="paper-news-status" role="status"></p><ul id="paper-news-items"></ul>
-</section>
-<section class="paper-room" aria-labelledby="paper-bot-title">
-<h3 id="paper-bot-title">بوت الأبحاث</h3>
-<p>عند التشغيل، يجدول مهمة بحث يومية عبر المزوّد المحلي الموثّق. إيقافه يوقف جدولة المهام الجديدة.</p>
-<form id="paper-bot-form" class="actions">
-<button name="command" value="start">تشغيل البوت</button>
-<button name="command" value="stop">إيقاف البوت</button>
-</form>
-<p id="paper-bot-message" role="status"></p>
-</section>
-<section class="paper-room" aria-label="محاكاة النسخ"><h3>محاكاة النسخ</h3>
-<p>تحسب الأداة النتائج الافتراضية قبل التكاليف من القيم المدخلة.</p>
-<form id="paper-copy-form">
-<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
-<label>رأس المال <input name="capital" type="number" min="0.000001" step="any" required></label>
-<label>سعر الدخول <input name="entryPrice" type="number" min="0.000001" step="any" required></label>
-<label>سعر الخروج <input name="exitPrice" type="number" min="0.000001" step="any" required></label>
-<label>سعر الوقف <input name="stopPrice" type="number" min="0.000001" step="any" required></label>
-<label>الكمية <input name="quantity" type="number" min="0.000001" step="any" required></label>
-<button>احسب المحاكاة</button>
-</form>
-<p id="paper-result" role="status"></p>
-</section>
-</section>
 <section id="workspace-university" class="workspace-section" aria-labelledby="workspace-university-title">
 <header class="agent-world-header"><h2 id="workspace-university-title" class="workspace-title">جامعة NEXUS AI</h2></header>
 <details id="owner-operations" class="growth-center">
@@ -495,27 +342,12 @@
 </header>
 <nav class="agent-world-links" aria-label="مسارات عالم الوكلاء">
 <a href="#master-control">لوحة التشغيل</a>
-<a href="#market-lab">مختبر المحركات</a>
 <a href="#owner-operations">الجامعة والترقيات</a>
 <a href="#research-radar">مرصد الأبحاث</a>
 </nav>
 <div class="agent-world-grid"><section class="quant-widget agent-network-tower" data-widget="network"><h3 data-en="Agent network">شبكة الوكلاء</h3><div id="quant-network"></div><div id="quant-agent-detail" role="status"></div></section><section class="quant-widget" data-widget="engines"><h3 data-en="Engine monitor">مراقبة المحركات</h3><div id="quant-engines"></div></section></div>
-<details id="market-lab" class="growth-center">
-<summary>مختبر المحركات</summary>
-<p>حلّل بيانات تاريخية مدخلة واختبر سيناريوهات المخاطر والتنفيذ الورقي.</p>
-<form id="market-lab-form">
-<label>بيانات السوق والسيناريو بصيغة JSON
-<textarea id="market-lab-input" name="input" dir="ltr" rows="8" minlength="2" maxlength="150000" required></textarea></label>
-<div class="actions">
-<button type="button" id="market-lab-example">تحميل مثال اصطناعي</button>
-<button type="submit">تشغيل المختبر</button>
-</div>
-</form>
-<p id="market-lab-status" role="status"></p>
-<div id="market-lab-results" class="summary-grid" aria-live="polite"></div>
-</details>
 <details class="growth-center" id="research-radar">
-<summary>مرصد أبحاث الذكاء الاصطناعي والأسواق</summary>
+<summary>مرصد أبحاث الذكاء الاصطناعي</summary>
 <button type="button" id="research-read">عرض آخر المراجع</button>
 <button type="button" id="research-refresh">تحديث المراجع</button>
 <p id="research-status" role="status"></p><ul id="research-results"></ul>

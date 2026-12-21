@@ -1,0 +1,30 @@
+# NEXUS Store Studio (Gulf and Africa)
+
+The trading desk was removed. NEXUS PAY AI now focuses on AI-built e-commerce for the Gulf and Africa.
+
+## Live View (home tab)
+- Animated 3D globe (three.js, vendored under public/owner/vendor, MIT) centred on Africa and the Gulf: glowing atmosphere, starfield, orbit ring, drag to rotate; each real order flies as an arc from Riyadh to its city and lands with a pulse. Without WebGL it falls back to a 2D dotted globe; reduced-motion users get a still globe.
+- Today's sales (Riyadh day), orders, average order, connected stores, sales in the last minute, latest orders.
+- Data source: Shopify `orders/create` webhook at `POST /api/webhooks/shopify/orders`, verified with `X-Shopify-Hmac-Sha256`
+  against `NEXUS_SHOPIFY_WEBHOOK_SECRET`. Only shop, amount, currency, time, city, country and coordinates are stored;
+  no names, emails or street addresses. Test orders are ignored.
+- "عرض توضيحي" shows synthetic orders with an on-screen label; demo numbers are never stored.
+
+## Store analyzer (Store Studio tab)
+- `POST /api/owner/store-studio/analyze { url, market, rate? }` fetches the public page (SSRF-guarded: public IPs only,
+  pinned DNS, 3 redirects, 10 s, 3 MB) and, for Shopify product pages, `/products/<handle>.js`.
+- Extracts structure only: platform, product price/discount, declared rating, section headings, conversion signals,
+  payment methods and ad pixels. It does not copy text or images into the blueprint.
+- Blueprint per market (SA, AE, KW, QA, BH, OM, EG, MA, NG, KE, ZA): local price (pegged currencies or owner rate),
+  VAT, payment methods to add, RTL need, section order, and honesty checks (real countdowns, real stock, real reference
+  prices, verified reviews only).
+- "أرسل التحليل إلى الوكلاء" queues a task for `STORE_STRATEGIST`.
+
+## Agents
+Store studio engine: STORE_STRATEGIST, STORE_STRUCTURE_ANALYST, OFFER_PRICING_ANALYST, ARABIC_COPYWRITER,
+MENA_LOCALIZATION, ADS_CREATIVE_STRATEGIST, CONVERSION_AUDITOR, COMMERCE_COMPLIANCE_REVIEWER (private).
+University track `commerce`: store_teardown, offer_design, arabic_product_copy, mena_payments_logistics,
+honest_conversion, commerce_capstone.
+
+## Next
+Salla and Zid order webhooks, store builder (generate the original page), merchant accounts (subscription).

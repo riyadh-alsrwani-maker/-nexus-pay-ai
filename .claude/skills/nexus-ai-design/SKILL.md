@@ -1,11 +1,11 @@
 ---
 name: nexus-ai-design
-description: Design or restyle any NEXUS PAY AI screen (owner portal, customer portal, 3D command center, trading reports, landing site) so it looks and works like a professional AI trading product. Use for new pages, sections, components, dashboards, redesigns, or design reviews of NEXUS UI.
+description: Design or restyle any NEXUS PAY AI screen (owner portal, Live View, store studio, customer portal, landing site) so it looks and works like a professional AI commerce product for the Gulf and Africa. Use for new pages, sections, components, dashboards, redesigns, or design reviews of NEXUS UI.
 ---
 
 # NEXUS AI design system
 
-NEXUS PAY AI is an Arabic-first AI trading and payments platform. Every screen should feel like a professional AI command product: calm, dark, precise, data-dense, and honest about uncertainty. Gold is the market; agents are the product.
+NEXUS PAY AI is an Arabic-first AI commerce platform for the Gulf and Africa: it analyses winning stores, builds original stores, and shows live sales. Every screen should feel like a professional AI command product: calm, dark, precise, data-dense, and honest. Real sales only; demo data is always labelled.
 
 ## 1. Before designing
 

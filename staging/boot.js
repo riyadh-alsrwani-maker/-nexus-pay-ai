@@ -54,8 +54,6 @@ const settings = {
     NEXUS_OWNER_BANK_IBAN: bankReviewEnabled ? process.env.NEXUS_OWNER_BANK_IBAN ?? "" : "",
     NEXUS_OWNER_BANK_EMAIL: bankReviewEnabled ? process.env.NEXUS_OWNER_BANK_EMAIL ?? "" : "",
     NEXUS_AI_RESEARCH_RADAR: process.env.NEXUS_AI_RESEARCH_RADAR ?? "true",
-    // Read-only public gold candles (PAXG/USDT) for the 3D command center and the agents' demo account.
-    NEXUS_MARKET_DATA_ENABLED: process.env.NEXUS_MARKET_DATA_ENABLED ?? "true",
     NEXUS_OWNER_SMS_AUTH: "false", NEXUS_WALLET_BALANCE_SNAPSHOT: "", NEXUS_OWNER_INVESTMENT_LINKS_PATH: "",
     NEXUS_OWNER_WALLET_REGISTRY: join(directory, "no-owner-wallets.json"), NEXUS_AI_AUDIT_CHECKPOINT_PATH: ""
 };

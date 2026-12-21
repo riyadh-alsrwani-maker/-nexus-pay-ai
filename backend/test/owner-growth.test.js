@@ -59,7 +59,7 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     }
     assert.equal((await api("", undefined, null)).status, 401);
     assert.equal((await api("", undefined, user)).status, 403);
-    await t.test("university and paper endpoints enforce ownership and reject unsafe inputs", async () => {
+    await t.test("university and store studio endpoints enforce ownership and reject unsafe inputs", async () => {
         const origin = new URL(base).origin;
         async function ownerApi(path, body, token = owner) {
             const response = await fetch(origin + "/api/owner/" + path, {
@@ -77,13 +77,16 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
         assert.equal(unavailable.status, 503);
         assert.equal(unavailable.data.status, "dispatch_unavailable");
         assert.equal((await ownerApi("university/graduate", { projectId: unavailable.data.id })).status, 409);
-        const paper = { side: "buy", capital: 1000, entryPrice: 10, exitPrice: 12, stopPrice: 9, quantity: 3 };
-        assert.equal((await ownerApi("paper-copy", paper, user)).status, 403);
-        assert.equal((await ownerApi("paper-copy", { ...paper, stopPrice: 11 })).status, 400);
-        const result = await ownerApi("paper-copy", paper);
-        assert.equal(result.data.mode, "paper");
-        assert.equal(result.data.estimatedPnlBeforeCosts, 6);
-        assert.equal(result.data.riskLimitPassed, true);
+        assert.equal((await ownerApi("store-studio/markets", undefined, user)).status, 403);
+        assert.ok((await ownerApi("store-studio/markets")).data.markets.some(market => market.code === "SA" && market.currency === "SAR"));
+        assert.equal((await ownerApi("store-studio/analyze", { url: "http://localhost/products/x", market: "SA" })).status, 422);
+        assert.equal((await ownerApi("store-studio/analyze", { url: "https://example.com", market: "XX" })).status, 400);
+        const live = await ownerApi("store-studio/live");
+        assert.equal(live.status, 200);
+        assert.deepEqual(live.data.totals, []);
+        assert.equal(live.data.webhookConfigured, false);
+        const hook = await fetch(origin + "/api/webhooks/shopify/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        assert.equal(hook.status, 503);
     });
     const lead = { organization: "Example Cooperative", sector: "Retail", interest: "Workflow", source: "Public directory", quality: "high" };
     assert.equal((await api("leads", { ...lead, organization: "private@example.test" })).status, 400);
