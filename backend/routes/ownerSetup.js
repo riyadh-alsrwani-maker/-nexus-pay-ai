@@ -50,7 +50,7 @@ router.post("/setup", ipLimit, async (req, res) => {
         return res.status(status).type("html").send(`<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تسجيل المالك | NEXUS PAY AI</title>
+<title>تسجيل المالك | MIRACLE</title>
 <link rel="stylesheet" href="/owner/portal.css"></head>
 <body><main><h1>تسجيل المالك</h1>
 <p role="status">${registrationMessages[result.message]}</p>

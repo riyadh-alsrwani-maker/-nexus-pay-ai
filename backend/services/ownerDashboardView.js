@@ -19,9 +19,9 @@ function renderOwnerDashboard({ owner, wallets, finances, approvals }) {
     const ledgerRows = rows => rows.map(row => [row.accountName, row.asset, row.amount, row.status, row.createdAt]);
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Owner financial dashboard | NEXUS PAY AI</title>
+<title>Owner financial dashboard | MIRACLE</title>
 <link rel="stylesheet" href="/owner/dashboard.css"></head><body><main>
-<header><p>NEXUS PAY AI</p><h1>Owner financial dashboard</h1>
+<header><p>MIRACLE</p><h1>Owner financial dashboard</h1>
 <p>${escapeHtml(owner.username || owner.email)} &middot; ${escapeHtml(owner.role)} &middot; ${escapeHtml(owner.accountStatus)}</p></header>
 ${table("Registered wallets", ["Asset", "Network", "Address", "Registration", "Ownership", "Balance", "Observed at"],
         wallets.map(wallet => [wallet.asset, wallet.network, wallet.address, wallet.registrationStatus,

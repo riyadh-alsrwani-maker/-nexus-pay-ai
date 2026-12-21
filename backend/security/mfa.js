@@ -2,7 +2,7 @@
 
 const crypto = require("crypto");
 
-const ISSUER = "NEXUS PAY AI";
+const ISSUER = "MIRACLE";
 const STEP_SECONDS = 30;
 const CODE_LENGTH = 6;
 

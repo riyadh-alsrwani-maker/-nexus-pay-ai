@@ -52,7 +52,7 @@ app.get("/", (req, res) => {
         return res.sendFile(require("node:path").join(__dirname, "public", "site", "index.html"));
     }
     res.status(200).json({
-        project: "NEXUS PAY AI",
+        project: "MIRACLE",
         version: "1.0.0",
         message: "Central Financial Intelligence System",
         status: "running"
@@ -64,7 +64,7 @@ app.use("/site", express.static(require("node:path").join(__dirname, "public", "
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
-        system: "NEXUS PAY AI",
+        system: "MIRACLE",
         status: "healthy",
         timestamp: new Date().toISOString()
     });
@@ -178,7 +178,7 @@ app.use((err, req, res, next) => {
 // تشغيل الخادم
 if (require.main === module) {
     app.listen(PORT, HOST, () => {
-        console.log("NEXUS PAY AI backend listening on port", PORT);
+        console.log("MIRACLE backend listening on port", PORT);
     });
 }
 

@@ -20,7 +20,7 @@ function customerMail(env = process.env) {
     const from = emailAddress(env.NEXUS_CUSTOMER_EMAIL_FROM);
     if (!from || !/^[!-~]{16,256}$/.test(key ?? "")) return undefined;
     return async ({ email, purpose, token, language }) => {
-        const subject = language === "ar" ? "رمز حساب العميل في NEXUS PAY AI" : "NEXUS PAY AI customer account code";
+        const subject = language === "ar" ? "رمز حساب العميل في MIRACLE" : "MIRACLE customer account code";
         const action = purpose === "enroll" ? "confirm registration" : "recover the account";
         const response = await fetch("https://api.resend.com/emails", { method: "POST", redirect: "error",
             signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
