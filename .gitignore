@@ -39,3 +39,6 @@ temp/
 
 world_bank_state.json
 trader/
+
+# Task Observer logs (local to each developer)
+.claude/task-observer/
