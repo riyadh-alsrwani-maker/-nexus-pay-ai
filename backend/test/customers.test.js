@@ -66,8 +66,8 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     const first = { email: "one@example.test", name: "First", language: "ar", password: "initial test password" };
     const second = { ...first, email: "two@example.test", name: "Second", language: "en" };
     assert.equal((await directFetch(base + "/customer/")).status, 200);
-    assert.equal((await directFetch(base + "/challenge/")).status, 200);
-    assert.equal((await directFetch(base + "/api/owner/challenge")).status, 401);
+    assert.equal((await directFetch(base + "/challenge/")).status, 404, "the 30-day challenge page is retired");
+    assert.equal((await directFetch(base + "/api/owner/challenge")).status, 404);
     assert.equal((await api("challenge")).status, 401);
     assert.equal((await api("register", first)).status, 202);
     assert.equal((await api("login", first)).status, 401);
@@ -127,7 +127,7 @@ test("customer accounts verify email, isolate customer and owner data, recover c
     assert.equal((await api("subscription-interest", undefined, token)).body.plan, "BASIC");
     assert.equal((await api("subscription-interest", undefined, other)).body.plan, null);
     assert.equal((await api("profile", undefined, token)).body.role, "customer");
-    assert.equal((await api("challenge/enroll", {}, token)).body.lesson.day, 1);
+    assert.equal((await api("challenge/enroll", {}, token)).status, 503, "challenge endpoints are switched off");
     assert.equal((await api("profile", undefined, token)).body.marketingConsent, false);
     assert.equal((await api("profile", { name: "New Name", language: "en", role: "owner" }, token, "PATCH")).body.role, "customer");
     assert.equal((await directFetch(base + "/api/owner/dashboard", { headers: { Authorization: `Bearer ${token}` } })).status, 401);

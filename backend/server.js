@@ -120,7 +120,7 @@ const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM use
 const { openCustomerStore } = require("./services/customerStore");
 const { createCustomerRouter, customerMail } = require("./routes/customers");
 let customerDB;
-let challenge;
+const challenge = undefined;
 if (process.env.NEXUS_CUSTOMER_DB_PATH) {
     try { customerDB = openCustomerStore(process.env.NEXUS_CUSTOMER_DB_PATH); }
     catch { console.error("Customer database unavailable"); }
@@ -128,16 +128,7 @@ if (process.env.NEXUS_CUSTOMER_DB_PATH) {
 app.locals.closeCustomers = () => customerDB?.close();
 app.use("/customer", express.static(require("node:path").join(__dirname, "public", "customer")));
 const customerMfaKey = process.env.NEXUS_CUSTOMER_MFA_KEY;
-if ([2, 3, 4].includes(customerDB?.pragma("user_version", { simple: true }))) {
-    try {
-        require("./services/challengeMigration").verifyChallengeSchema(customerDB);
-        challenge = require("./services/challenge").createChallenge(customerDB);
-    } catch { console.error("Challenge storage unavailable"); }
-}
-app.use("/challenge", express.static(require("node:path").join(__dirname, "public", "challenge")));
-app.get("/api/challenge/plans", (_req, res) => res.json(require("./services/subscriptionCatalog").subscriptionCatalog()));
-app.get("/api/owner/challenge", require("./security/ownerAuth"), (_req, res) => challenge
-    ? res.json(challenge.summary()) : res.status(503).json({ message: "Challenge storage unavailable" }));
+// The 30-day challenge was retired: its pages and endpoints are gone; existing customer tables are left untouched.
 const { createEnterprise } = require("./routes/enterprise");
 let enterprise;
 try { enterprise = createEnterprise(customerDB); }
