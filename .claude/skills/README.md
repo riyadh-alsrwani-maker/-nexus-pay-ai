@@ -29,3 +29,10 @@ connector notes that the skills link to. Condensed, Gulf-adapted playbooks for t
 Apache-2.0). The shared notes it links to (`connector-neutrality.md`, `personal-data.md`, `untrusted-content.md`, ...) are in
 `.claude/shared/` with the license. The MIRACLE agent `LEAD_RESEARCHER` uses a condensed playbook in
 `backend/agents/playbooks/lead-finder.md`: business contact routes only, sources for every claim, drafts only.
+
+## Anthropic official skills
+`frontend-design`, `webapp-testing`, `mcp-builder`, `skill-creator`, `claude-api`, `theme-factory`, `canvas-design`,
+`web-artifacts-builder`, `internal-comms`, `xlsx` and `pdf` are copied unchanged from https://github.com/anthropics/skills
+(commit noted in the PR), each with its own `LICENSE.txt` (Apache-2.0). Useful here for: UI work (`frontend-design`,
+`theme-factory`), testing the portal with Playwright (`webapp-testing`), building MCP servers for Salla/Zid (`mcp-builder`),
+writing new project skills (`skill-creator`), Claude API integration for the agents (`claude-api`), reports (`xlsx`, `pdf`).
