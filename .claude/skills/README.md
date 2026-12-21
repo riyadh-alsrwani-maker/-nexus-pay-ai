@@ -23,3 +23,9 @@ connector notes that the skills link to. Condensed, Gulf-adapted playbooks for t
 ## MCP servers for development (`.mcp.json`)
 - `playwright`: `npx @playwright/mcp` — browser automation for `/taste`, `impeccable` checks and UI tests.
 - `figma`: Figma's remote MCP server (https://mcp.figma.com/mcp); Claude Code asks you to sign in to Figma on first use.
+
+## Lead finder
+`lead-finder` is copied unchanged from Anthropic's knowledge-work-plugins (`small-business/skills/lead-finder`, commit cda82fc,
+Apache-2.0). The shared notes it links to (`connector-neutrality.md`, `personal-data.md`, `untrusted-content.md`, ...) are in
+`.claude/shared/` with the license. The MIRACLE agent `LEAD_RESEARCHER` uses a condensed playbook in
+`backend/agents/playbooks/lead-finder.md`: business contact routes only, sources for every claim, drafts only.

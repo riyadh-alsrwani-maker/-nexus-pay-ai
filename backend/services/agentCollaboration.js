@@ -59,7 +59,10 @@ const links = [
     ["CONTENT_CREATOR", "BRAND_GUARDIAN", "review"],
     ["EMAIL_MARKETER", "BRAND_GUARDIAN", "review"],
     ["BRAND_GUARDIAN", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
-    ["PERFORMANCE_ANALYST", "MARKETING", "evidence"]
+    ["PERFORMANCE_ANALYST", "MARKETING", "evidence"],
+    ["COMPETITIVE_ANALYST", "LEAD_RESEARCHER", "evidence"],
+    ["LEAD_RESEARCHER", "EMAIL_MARKETER", "evidence"],
+    ["LEAD_RESEARCHER", "MARKETING", "review"]
 ];
 
 function buildAgentCollaborationGraph() {
