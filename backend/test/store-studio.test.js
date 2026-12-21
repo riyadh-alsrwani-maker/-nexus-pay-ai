@@ -127,3 +127,38 @@ test("Shopify webhook is signature-checked and feeds the live view without perso
         assert.ok(!JSON.stringify(live).includes("buyer@example.com") && !JSON.stringify(live).includes("Street 1"));
     } finally { server.close(); }
 });
+
+test("Salla and Zid order webhooks verify the sender and record only aggregate fields", async () => {
+    const db = new Database(":memory:");
+    const now = Date.parse("2026-12-21T09:00:00Z");
+    const auth = (req, _res, next) => { req.owner = { id: 1 }; next(); };
+    const studio = createStoreStudio(db, { env: { NEXUS_SALLA_WEBHOOK_SECRET: "salla-secret", NEXUS_ZID_WEBHOOK_TOKEN: "zid-token" }, clock: () => now, auth });
+    const app = express();
+    app.use("/api/webhooks", express.raw({ type: "application/json" }));
+    app.use("/api/webhooks", studio.webhook);
+    app.use("/api/owner/store-studio", studio.owner);
+    const server = http.createServer(app).listen(0);
+    const base = "http://127.0.0.1:" + server.address().port;
+    const post = (path, payload, headers) => fetch(base + "/api/webhooks/" + path, { method: "POST", body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json", ...headers } });
+    try {
+        const salla = { event: "order.created", merchant: 1234, created_at: "2026-12-21T08:59:00Z",
+            data: { id: 77, amounts: { total: { amount: 249, currency: "SAR" } }, customer: { first_name: "X", email: "x@example.com", city: "جدة", country: "SA" } } };
+        const body = JSON.stringify(salla);
+        const sig = crypto.createHmac("sha256", "salla-secret").update(body).digest("hex");
+        assert.equal((await post("salla/orders", salla, { "X-Salla-Security-Strategy": "Signature", "X-Salla-Signature": "00" + sig.slice(2) })).status, 401);
+        assert.equal((await post("salla/orders", salla, { "X-Salla-Security-Strategy": "Signature", "X-Salla-Signature": sig })).status, 200);
+        assert.equal((await post("salla/orders", { ...salla, event: "product.created" }, { "X-Salla-Security-Strategy": "Token", Authorization: "Bearer salla-secret" })).status, 202);
+        const zid = { id: 9, store_id: 55, order_total: "120.50", currency_code: "SAR", created_at: "2026-12-21T08:59:40Z",
+            customer: { name: "Y", mobile: "0500000000" }, shipping: { address: { city: { name: "الرياض" }, country: { code: "SA" }, street: "Z" } } };
+        assert.equal((await post("zid/orders", zid, { Authorization: "wrong" })).status, 401);
+        assert.equal((await post("zid/orders", zid, { Authorization: "Bearer zid-token" })).status, 200);
+        const live = await (await fetch(base + "/api/owner/store-studio/live")).json();
+        assert.deepEqual(live.totals, [{ currency: "SAR", orders: 2, sales: 369.5 }]);
+        assert.equal(live.stores, 2);
+        assert.deepEqual(live.connections, { shopify: false, salla: true, zid: true });
+        assert.deepEqual(live.recent.map(o => o.city).sort(), ["الرياض", "جدة"]);
+        const stored = JSON.stringify(db.prepare("SELECT * FROM store_orders").all());
+        for (const secret of ["x@example.com", "0500000000", "\"Y\"", "\"X\""]) assert.ok(!stored.includes(secret), secret);
+    } finally { server.close(); }
+});
