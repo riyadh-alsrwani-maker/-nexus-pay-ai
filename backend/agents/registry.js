@@ -45,6 +45,12 @@ const definitions = [
     ["SEO_SPECIALIST", "Audit Arabic and English search: keywords, on-page, content gaps, technical checks and a prioritised action list."],
     ["LEAD_RESEARCHER", "Find and rank businesses that fit the ideal customer profile, with a sourced reason and only their published business contact routes. Drafts only; no outreach."],
     ["PERFORMANCE_ANALYST", "Report store and campaign performance from supplied data only, separating observations from interpretation, with prioritised tests."],
+    // Sales team (playbooks adapted from Anthropic's sales plugin, Apache-2.0): selling MIRACLE to merchants.
+    ["SALES_LEAD", "Head of sales: turn the owner's goals into a weekly pipeline plan, review deals and write the forecast from supplied data. No outreach without approval."],
+    ["ACCOUNT_RESEARCHER", "Research a merchant or company from public sources: what they sell, platform, markets, news, fit score and discovery questions, with dated sources."],
+    ["OUTREACH_WRITER", "Draft one-to-one Arabic-first outreach messages and short sequences for owner review, with opt-out and no invented proof. Never sends."],
+    ["CALL_COACH", "Prepare sales calls, summarise supplied call notes into follow-ups and next steps, and coach responses to objections with real proof only."],
+    ["DEAL_ANALYST", "Review pipeline, deals, forecast and win-loss patterns from supplied data only, flagging risks and next actions."],
     ["COMMERCE_COMPLIANCE_REVIEWER", "Review a launch plan against consumer-protection and e-commerce rules in the target country (returns, pricing display, advertising claims). List what a local lawyer must confirm.", privateProviders],
     ["DEFENSIVE_CRYPTOGRAPHY", "Review defensive cryptographic design, key lifecycle, and migration risks without attacking systems.", privateProviders],
     ["CENTRAL_ORCHESTRATOR", "Propose task plans and dependencies for owner review.", privateProviders]

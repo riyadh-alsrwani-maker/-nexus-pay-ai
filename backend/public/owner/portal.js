@@ -447,6 +447,7 @@ function appendListItem(list, text) {
 const missionTracks = [
     { title: "استوديو المتاجر", agents: ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"] },
     { title: "فريق التسويق", agents: ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "LEAD_RESEARCHER", "PERFORMANCE_ANALYST"] },
+    { title: "فريق المبيعات", agents: ["SALES_LEAD", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"] },
     { title: "الأسواق والفرص", agents: ["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE"] },
     { title: "الحلول والخدمات المدرة للدخل", agents: ["DIGITAL_PRODUCTS", "REVENUE_GENERATION"] },
     { title: "الأصول والمحفظة", agents: ["OWNER_ASSET_MANAGEMENT"] },
