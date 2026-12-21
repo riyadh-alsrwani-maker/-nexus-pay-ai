@@ -19,9 +19,9 @@ test("collaboration graph is bounded by the registry and exposes explicit direct
         pairs.add(from + ":" + to);
     }
     assert.equal(pairs.size, edges.length);
-    assert.deepEqual(edges.find(edge => edge.from === "GLOBAL_RESEARCH" && edge.to === "MARKET_INTELLIGENCE"),
-        { from: "GLOBAL_RESEARCH", to: "MARKET_INTELLIGENCE", kind: "evidence" });
-    assert.ok(!pairs.has("MARKET_INTELLIGENCE:GLOBAL_RESEARCH"));
+    assert.deepEqual(edges.find(edge => edge.from === "MARKET_INTELLIGENCE" && edge.to === "OPPORTUNITY_SCOUT"),
+        { from: "MARKET_INTELLIGENCE", to: "OPPORTUNITY_SCOUT", kind: "evidence" });
+    assert.ok(!pairs.has("OPPORTUNITY_SCOUT:MARKET_INTELLIGENCE"));
 });
 
 test("each collaboration graph response has independent data", () => {

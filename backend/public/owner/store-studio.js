@@ -82,8 +82,8 @@ window.storeStudioUI = (() => {
             "Task: draft an Arabic launch plan with section order, honest offer, Arabic headline ideas and payment/delivery setup."].join("\n");
         $("studio-agent-status").textContent = "جارٍ الإرسال…";
         try {
-            const result = await request("agents/tasks", { body: { agent: "STORE_STRATEGIST", provider: "local", input: input.slice(0, 6000) } });
-            $("studio-agent-status").textContent = "أُرسلت المهمة إلى استراتيجي المتاجر (" + (result.task?.id ?? "") + "). تابع النتيجة في عالم الوكلاء.";
+            await window.liveAgentsUI.dispatch("STORE_STRATEGIST", input);
+            $("studio-agent-status").textContent = "استلم استراتيجي المتاجر التحليل ويعمل عليه. تابع النتيجة في بطاقته على خريطة البث المباشر.";
         } catch (error) {
             $("studio-agent-status").textContent = "لم تُرسل: " + error.message;
         }
@@ -152,8 +152,8 @@ window.storeStudioUI = (() => {
         button.disabled = true;
         $("team-status").textContent = "جارٍ الإرسال…";
         try {
-            const result = await request("agents/tasks", { body: { agent: body.agent, provider: "local", input: String(body.input).slice(0, 5000) } });
-            $("team-status").textContent = "أُرسلت المهمة (" + (result.task?.id ?? "") + "). تابع النتيجة في عالم الوكلاء.";
+            await window.liveAgentsUI.dispatch(body.agent, body.input);
+            $("team-status").textContent = window.liveAgentsUI.nameOf(body.agent) + " استلم المهمة. تابع النتيجة في بطاقته على خريطة البث المباشر.";
             $("team-form").reset();
         } catch (error) { $("team-status").textContent = "لم تُرسل: " + error.message; }
         finally { button.disabled = false; }

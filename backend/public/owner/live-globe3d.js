@@ -165,14 +165,149 @@ function init() {
         for (const o of [arc.line, arc.head, arc.landing, arc.dot]) o.material.dispose();
     }
 
-    // Interaction: drag to rotate, gentle parallax
+    // MIRACLE agents: each team orbits its city hub; status colours come from the owner's task queue.
+    const AGENT_COLORS = { idle: 0xbfae98, queued: 0xc79bb3, running: 0xf7d38e, done: 0xf7f3ee, failed: 0xe0796b, paused: 0x6f6151 };
+    const agentsUI = () => window.liveAgentsUI;
+    const labels = document.getElementById("la-labels");
+    const teamLayer = new THREE.Group();
+    globe.add(teamLayer);
+    const agentSprites = new Map();
+    const teamNodes = [];
+    const commandPos = toVector(24.71, 46.68, R * 1.004);
+    function buildAgents() {
+        const ui = agentsUI();
+        if (!ui || teamNodes.length) return;
+        for (const team of ui.TEAMS) {
+            const center = toVector(team.lat, team.lon, R * 1.004);
+            const normal = center.clone().normalize();
+            const tangent = new THREE.Vector3(0, 1, 0).cross(normal).normalize();
+            const bitangent = normal.clone().cross(tangent).normalize();
+            const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xe8c48a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+            glow.position.copy(center);
+            glow.scale.setScalar(0.07);
+            teamLayer.add(glow);
+            const radius = team.agents.length === 1 ? 0.05 : 0.055 + team.agents.length * 0.007;
+            const ringPts = [];
+            for (let i = 0; i <= 64; i++) {
+                const a = i / 64 * Math.PI * 2;
+                ringPts.push(center.clone().add(tangent.clone().multiplyScalar(Math.cos(a) * radius)).add(bitangent.clone().multiplyScalar(Math.sin(a) * radius)).normalize().multiplyScalar(R * 1.03));
+            }
+            teamLayer.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), new THREE.LineBasicMaterial({ color: 0xd2aa79, transparent: true, opacity: 0.28, depthWrite: false })));
+            if (team.id !== "command") {
+                const mid = center.clone().add(commandPos).multiplyScalar(0.5).normalize().multiplyScalar(R + 0.05 + center.distanceTo(commandPos) * 0.3);
+                const curve = new THREE.QuadraticBezierCurve3(center, mid, commandPos);
+                const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)), new THREE.LineBasicMaterial({ color: 0xd2aa79, transparent: true, opacity: 0.22, depthWrite: false }));
+                teamLayer.add(line);
+                team.curve = curve;
+            }
+            const label = document.createElement("div");
+            label.className = "la-label";
+            labels?.append(label);
+            teamNodes.push({ team, center, tangent, bitangent, radius, label });
+            team.agents.forEach((id, index) => {
+                const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: AGENT_COLORS.idle, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+                sprite.scale.setScalar(0.04);
+                sprite.userData = { id, index, count: team.agents.length };
+                const courier = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xf7d38e, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+                courier.scale.setScalar(0.025);
+                courier.visible = false;
+                teamLayer.add(sprite, courier);
+                agentSprites.set(id, { sprite, courier, team: teamNodes[teamNodes.length - 1], status: "idle" });
+            });
+        }
+        const selection = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+        selection.visible = false;
+        teamLayer.add(selection);
+        teamLayer.userData.selection = selection;
+    }
+    window.addEventListener("miracle:view", event => {
+        for (const node of teamNodes) node.label.hidden = event.detail.view === "mena";
+        if (event.detail.view !== "mena") render(performance.now());
+    });
+    window.addEventListener("miracle:agents", event => {
+        buildAgents();
+        for (const [id, entry] of agentSprites) {
+            entry.status = event.detail.agents.get(id)?.status ?? "idle";
+            entry.sprite.material.color.setHex(AGENT_COLORS[entry.status]);
+        }
+        if (reduce) render(performance.now());
+    });
+    function placeAgents(t) {
+        for (const [id, entry] of agentSprites) {
+            const { sprite, courier, team, status } = entry;
+            const { index, count } = sprite.userData;
+            const speed = status === "running" ? 0.9 : 0.2;
+            const a = index / count * Math.PI * 2 + (reduce ? 0 : t * speed);
+            sprite.position.copy(team.center).add(team.tangent.clone().multiplyScalar(Math.cos(a) * team.radius))
+                .add(team.bitangent.clone().multiplyScalar(Math.sin(a) * team.radius)).normalize().multiplyScalar(R * 1.03);
+            const pulse = status === "running" && !reduce ? Math.sin(t * 6 + index) * 0.012 : 0;
+            sprite.scale.setScalar((status === "running" ? 0.07 : status === "idle" || status === "paused" ? 0.045 : 0.055) + pulse);
+            sprite.material.opacity = status === "paused" ? 0.45 : status === "idle" ? 0.75 : 1;
+            courier.visible = status === "running" && Boolean(team.team.curve);
+            if (courier.visible) courier.position.copy(team.team.curve.getPoint(reduce ? 0.5 : (t * 0.45 + index * 0.13) % 1));
+        }
+        const selection = teamLayer.userData.selection;
+        const chosen = agentSprites.get(agentsUI()?.selected);
+        if (selection) {
+            selection.visible = Boolean(chosen);
+            if (chosen) {
+                selection.position.copy(chosen.sprite.position);
+                selection.lookAt(chosen.sprite.position.clone().multiplyScalar(2));
+                selection.scale.setScalar(0.03 + (reduce ? 0 : Math.sin(t * 4) * 0.004));
+            }
+        }
+    }
+    const labelPos = new THREE.Vector3();
+    function placeLabels() {
+        if (!labels) return;
+        for (const node of teamNodes) {
+            labelPos.copy(node.center).applyMatrix4(globe.matrixWorld);
+            const facing = labelPos.clone().sub(camera.position).dot(labelPos) < -0.25;
+            labelPos.project(camera);
+            const running = node.team.agents.filter(id => agentSprites.get(id)?.status === "running").length;
+            const text = node.team.name + (running ? " · " + running + " يعمل" : "");
+            if (node.label.textContent !== text) node.label.textContent = text;
+            node.label.hidden = !facing || stage.dataset.view === "mena";
+            const [dx, dy] = node.team.label ?? [0, 18];
+            node.label.style.transform = `translate(${Math.round((labelPos.x + 1) / 2 * stage.clientWidth + dx)}px, ${Math.round((1 - labelPos.y) / 2 * stage.clientHeight + dy)}px) translate(-50%, -50%)`;
+        }
+    }
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    function pickAgent(event) {
+        const rect = stage.getBoundingClientRect();
+        pointerNdc.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects([...agentSprites.values()].map(entry => entry.sprite), false);
+        for (const hit of hits) {
+            const toCamera = camera.position.clone().sub(hit.point);
+            if (hit.point.clone().dot(toCamera) > 0) return hit.object.userData.id;
+        }
+        return null;
+    }
+
+    // Interaction: drag to rotate, click an agent, gentle parallax
     let drag = null, userYaw = 0, userPitch = 0, pointerX = 0, pointerY = 0;
-    stage.addEventListener("pointerdown", event => { drag = { x: event.clientX, y: event.clientY, yaw: userYaw, pitch: userPitch }; stage.setPointerCapture(event.pointerId); });
+    stage.addEventListener("pointerdown", event => {
+        if (stage.dataset.view === "mena") return;
+        drag = { x: event.clientX, y: event.clientY, yaw: userYaw, pitch: userPitch };
+        stage.setPointerCapture(event.pointerId);
+    });
+    stage.addEventListener("pointerup", event => {
+        if (!drag || stage.dataset.view === "mena") return;
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) {
+            const id = pickAgent(event);
+            if (id) agentsUI()?.select(id);
+        }
+    });
     stage.addEventListener("pointermove", event => {
         const rect = stage.getBoundingClientRect();
         pointerX = (event.clientX - rect.left) / rect.width - 0.5;
         pointerY = (event.clientY - rect.top) / rect.height - 0.5;
-        if (!drag) return;
+        if (!drag) {
+            if (!reduce && stage.dataset.view !== "mena" && agentSprites.size) stage.style.cursor = pickAgent(event) ? "pointer" : "";
+            return;
+        }
         userYaw = drag.yaw + (event.clientX - drag.x) * 0.008;
         userPitch = THREE.MathUtils.clamp(drag.pitch + (event.clientY - drag.y) * 0.005, -0.6, 0.6);
     });
@@ -184,7 +319,7 @@ function init() {
         const w = Math.max(200, stage.clientWidth), h = Math.max(200, stage.clientHeight);
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
-        camera.position.z = w / h < 0.9 ? 5.1 : 4.3;
+        camera.position.z = w / h < 0.9 ? 4.7 : 3.85;
         camera.updateProjectionMatrix();
     }
     new ResizeObserver(resize).observe(stage);
@@ -211,6 +346,7 @@ function init() {
             satellite.position.set(Math.cos(a) * R * 1.42, Math.sin(a) * R * 1.42, 0);
             hubGlow.scale.setScalar(0.08 + Math.sin(t * 3) * 0.02);
         }
+        placeAgents(t);
         let latest = null;
         for (let i = arcs.length - 1; i >= 0; i--) {
             const arc = arcs[i];
@@ -230,6 +366,7 @@ function init() {
             if (!latest && travel >= 1) latest = arc;
         }
         renderer.render(scene, camera);
+        placeLabels();
         if (latest) {
             projected.copy(latest.end).applyMatrix4(globe.matrixWorld);
             const facing = projected.clone().sub(camera.position).dot(projected) < 0;
@@ -242,7 +379,7 @@ function init() {
         } else pin.hidden = true;
     }
     function loop(now) {
-        render(now);
+        if (stage.dataset.view !== "mena") render(now);
         if (running && visible && !document.hidden && !reduce) frame = requestAnimationFrame(loop);
     }
     function start() {
@@ -256,6 +393,7 @@ function init() {
         while (arcs.length) dispose(arcs.pop());
         pin.hidden = true;
         renderer.render(scene, camera);
+        for (const node of teamNodes) node.label.hidden = true;
     }
     new IntersectionObserver(entries => {
         visible = entries[0].isIntersecting;

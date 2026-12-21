@@ -98,6 +98,7 @@ window.liveViewUI = (() => {
 
     function addPing(order) {
         if (!Number.isFinite(order.lat) || !Number.isFinite(order.lon)) return;
+        window.dispatchEvent(new CustomEvent("miracle:order", { detail: order }));
         if (use3d()) { window.liveGlobe3D.ping(order); return; }
         pings.push({ ...order, born: performance.now() });
         if (pings.length > 8) pings.shift();

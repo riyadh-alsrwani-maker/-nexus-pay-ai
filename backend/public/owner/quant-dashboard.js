@@ -220,6 +220,7 @@ const quantDashboard = (() => {
     }
 
     function network() {
+        if (!byId("quant-network")) return; // agents now live on the Live View globe
         const tasks = agentData?.tasks ?? [];
         const registry = agentData?.registry ?? [];
         const grid = node("div");
@@ -282,7 +283,7 @@ const quantDashboard = (() => {
             node("span", `${t("النموذج", "Model")}: ${status(model?.status)}`),
             node("time", `${t("آخر تحديث", "Last update")}: ${dates(updatedAt)}`));
         const completed = (agentData?.tasks ?? []).filter(task => task.status === "completed" && task.provider !== "simulation");
-        rows("quant-engines", [
+        if (byId("quant-engines")) rows("quant-engines", [
             [t("النموذج المحلي", "Local AI"), status(model?.status)],
             ...(agentData?.engines ?? []).map(engine => [
                 engine.label[document.documentElement.lang] ?? engine.label.en,

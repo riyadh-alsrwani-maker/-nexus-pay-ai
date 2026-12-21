@@ -16,13 +16,11 @@ function setLanguage(value) {
     document.documentElement.dir = tr("rtl", "ltr");
     customerId("language").textContent = tr("English", "العربية");
     for (const entry of strings) entry.element.textContent = entry[language];
-    window.universityNetworkUI?.refreshIfOpen();
 }
 
 function clearAccount() {
     token = undefined;
     window.enterpriseUI?.clear();
-    window.universityNetworkUI?.clear();
     selectedTicket = undefined;
     customerId("account").hidden = true;
     customerId("access").hidden = false;

@@ -104,7 +104,6 @@ try {
 }
 Object.assign(process.env, settings);
 process.env.NEXUS_GROWTH_ENABLED = "true";
-process.env.NEXUS_UNIVERSITY_ENABLED = "true";
 const modelRequested = process.env.NEXUS_STAGING_LOCAL_MODEL === "true";
 const modelFilesPresent = modelRequested && [process.env.NEXUS_MODEL_EXECUTABLE, process.env.NEXUS_MODEL_WEIGHTS]
     .every(file => file && isAbsolute(file) && existsSync(file) && lstatSync(file).isFile());
@@ -125,7 +124,6 @@ const server = app.listen(settings.PORT, settings.HOST, () => console.log("Synth
 process.once("SIGTERM", () => server.close(() => {
     app.locals.closeRevenue();
     app.locals.closeGrowth();
-    app.locals.closeUniversity();
     app.locals.closeCustomers();
     app.locals.closeAgentQueue();
     db.close();

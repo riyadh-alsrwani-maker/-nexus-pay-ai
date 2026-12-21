@@ -66,7 +66,6 @@ Object.assign(process.env, {
     NEXUS_AI_EXTERNAL_AUTHORIZED: process.env.NEXUS_AI_EXTERNAL_AUTHORIZED ?? "false",
     // Modules the owner portal relies on (agents' operations queue, university); on by default, switchable by variable.
     NEXUS_GROWTH_ENABLED: process.env.NEXUS_GROWTH_ENABLED ?? "true",
-    NEXUS_UNIVERSITY_ENABLED: process.env.NEXUS_UNIVERSITY_ENABLED ?? "true",
     NEXUS_AI_RESEARCH_RADAR: process.env.NEXUS_AI_RESEARCH_RADAR ?? "false"
 });
 
@@ -104,6 +103,6 @@ timers.push(setInterval(() => {
 timers.forEach((t) => t.unref());
 
 process.once("SIGTERM", () => server.close(() => {
-    app.locals.closeRevenue?.(); app.locals.closeGrowth?.(); app.locals.closeUniversity?.();
+    app.locals.closeRevenue?.(); app.locals.closeGrowth?.();
     app.locals.closeCustomers?.(); app.locals.closeAgentQueue?.(); db.close();
 }));

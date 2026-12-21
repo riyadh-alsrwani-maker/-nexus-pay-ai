@@ -112,11 +112,6 @@ const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.
     runtime: ownerAgents.growthRuntime, snapshot: () => [...ownerRevenue.publicMarketEvidence(), ...storeStudio.evidence()] });
 app.use("/api/owner/growth", ownerGrowth);
 app.locals.closeGrowth = ownerGrowth.closeGrowth;
-const { createUniversityRouter } = require("./routes/ownerUniversity");
-const university = createUniversityRouter({ path: !queueMaintenance && process.env.NEXUS_UNIVERSITY_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
-    runtime: ownerAgents.universityRuntime });
-app.use("/api/owner/university", university);
-app.locals.closeUniversity = university.closeUniversity;
 const databaseReady = require("./database/db").prepare("SELECT COUNT(*) FROM users WHERE id = 0");
 const { openCustomerStore } = require("./services/customerStore");
 const { createCustomerRouter, customerMail } = require("./routes/customers");

@@ -4,16 +4,14 @@ const { registry, agentById } = require("./registry");
 
 const isActive = task => task.status === "queued" || task.status === "running";
 const verified = new Set(["connected"]);
-const marketAgents = new Set(["GLOBAL_RESEARCH", "MARKET_INTELLIGENCE", "REVENUE_GENERATION", "COUNTRY_NEEDS_RESEARCH"]);
+const marketAgents = new Set(["MARKET_INTELLIGENCE", "OPPORTUNITY_SCOUT"]);
 const researchTopicByRole = Object.freeze({
-    AI_RESEARCH_RADAR: "ai", SPECIALTY_DISCOVERY: "ai", AI_BENCHMARK_REVIEW: "ai",
-    VENTURE_INNOVATION: "opportunities", INDUSTRY_PARTNERSHIP_RESEARCH: "opportunities",
-    COUNTRY_NEEDS_RESEARCH: "markets"
+    OPPORTUNITY_SCOUT: "opportunities", MARKET_INTELLIGENCE: "markets"
 });
 const riyadhDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", dateStyle: "short" });
 
 function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () => ({}),
-    publicMarketEvidence = () => [], knowledgeRadar, intervalMs = 300_000, clock = Date.now }) {
+    publicMarketEvidence = () => [], knowledgeRadar, intervalMs = 300_000, clock = Date.now, provider = () => "local" }) {
     const pausedAgents = new Set();
     const events = [];
     let mode = "running";
@@ -78,7 +76,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
         for (const agent of agents) {
             if (queued >= limit) break;
             if (pausedAgents.has(agent.id) || active.has(agent.id)) continue;
-            const response = orchestrator.submit(ownerId, { agent: agent.id, provider: "local", input: suggest(agent) },
+            const response = orchestrator.submit(ownerId, { agent: agent.id, provider: provider() ?? "local", input: suggest(agent) },
                 { uniqueActiveAgent: true, scheduleDay });
             if (response.status === 202) {
                 queued += 1;
@@ -89,7 +87,8 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
     }
 
     function localVerified(ownerId) {
-        const local = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
+        const name = provider() ?? "local";
+        const local = orchestrator.status(ownerId).providers.find(entry => entry.name === name);
         const age = clock() - Date.parse(local?.checkedAt);
         return verified.has(local?.status) && age >= 0 && age < 5 * 60_000;
     }
@@ -99,7 +98,7 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
         if (checking) return false;
         checking = true;
         try {
-            const result = await orchestrator.probe("local");
+            const result = await orchestrator.probe(provider() ?? "local");
             return result.status === 200 && verified.has(result.provider?.status);
         } finally {
             checking = false;
@@ -205,12 +204,12 @@ function createMaster({ orchestrator, activeOwnerId, store, serviceStatus = () =
                         if (!prior || Date.parse(task.createdAt) > Date.parse(prior.createdAt)) latest.set(task.agent, task);
                     }
                     const failed = [...latest.values()];
-                    const localReady = failed.some(task => task.provider === "local") && await verifyLocal(ownerId);
+                    const localReady = failed.some(task => task.provider === (provider() ?? "local")) && await verifyLocal(ownerId);
                     if (closed || mode !== "running" || requestedRevision !== revision || ownerId !== activeOwnerId())
                         return result(409, { message: "Master controls changed" });
                     queued = 0;
                     for (const task of failed) {
-                        if ((task.provider !== "local" || localReady) && orchestrator.retryFailed(ownerId, task.id)) queued++;
+                        if ((task.provider !== (provider() ?? "local") || localReady) && orchestrator.retryFailed(ownerId, task.id)) queued++;
                     }
                 } else {
                     queued = queueAgents(ownerId, agents, registry.length);

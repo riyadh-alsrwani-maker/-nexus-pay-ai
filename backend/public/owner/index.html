@@ -9,13 +9,14 @@
 <link rel="stylesheet" href="/owner/growth.css">
 <script src="/owner/quant-dashboard.js" defer></script>
 <script src="/owner/portal.js" defer></script>
-<script src="/owner/operations.js" defer></script>
 <script src="/owner/growth.js" defer></script>
 <script src="/owner/bank.js" defer></script>
 <script src="/owner/workspace.js" defer></script>
 <link rel="stylesheet" href="/owner/live-view.css">
 <script src="/owner/globe-land.js" defer></script>
 <script src="/owner/live-view.js" defer></script>
+<script src="/owner/mena-land.js" defer></script>
+<script src="/owner/live-agents.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
@@ -69,8 +70,6 @@
 <a href="#store-studio">استوديو المتاجر</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
-<a href="#workspace-ai">عالم الوكلاء</a>
-<a href="#workspace-university">الجامعة</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
 
@@ -86,9 +85,26 @@
 <div class="live-tile"><span class="live-label"><output id="live-stores">0</output> متجر متصل</span><span class="live-sub">نشاط المتاجر</span><div id="live-activity" class="live-activity" aria-hidden="true"></div></div>
 <div class="live-tile"><span class="live-label">المبيعات في آخر دقيقة</span><svg id="live-minute" class="live-minute" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="رسم المبيعات في آخر دقيقة"></svg><div class="live-axis"><span>قبل 60 ثانية</span><span>الآن</span></div></div>
 </div>
-<div class="live-stage"><canvas id="live-globe3d" aria-hidden="true"></canvas><canvas id="live-globe" aria-hidden="true"></canvas><div id="live-pin" class="live-pin" hidden></div></div>
+<div class="live-stage" data-view="globe"><canvas id="live-globe3d" aria-hidden="true"></canvas><canvas id="live-globe" aria-hidden="true"></canvas><canvas id="live-mena" aria-hidden="true" hidden></canvas><div id="la-labels" class="la-labels" aria-hidden="true"></div><div id="live-pin" class="live-pin" hidden></div>
+<div class="la-switch" role="group" aria-label="طريقة عرض الخريطة"><button type="button" data-view="globe" aria-pressed="true">الكرة الأرضية</button><button type="button" data-view="mena" aria-pressed="false">الشرق الأوسط</button></div>
+<aside id="la-card" class="la-card" hidden aria-labelledby="la-card-name">
+<header><div><h3 id="la-card-name"></h3><p id="la-card-team"></p></div><button type="button" id="la-card-close" aria-label="إغلاق بطاقة الوكيل">×</button></header>
+<p id="la-card-role" class="la-card-role"></p>
+<p id="la-card-state" class="la-card-state" role="status"></p>
+<details id="la-card-result" hidden><summary>آخر نتيجة</summary><pre id="la-card-output" dir="auto"></pre></details>
+<form id="la-card-form"><label for="la-card-input">أعطه مهمة</label><textarea id="la-card-input" rows="3" maxlength="3900" required placeholder="مثال: اقترح خطة إطلاق لعطر عود في الرياض بميزانية 2000 ريال"></textarea>
+<button id="la-card-send">أرسل المهمة</button><p id="la-card-hint" class="la-card-hint"></p></form>
+</aside></div>
 <aside class="live-recent" aria-labelledby="live-recent-title"><h3 id="live-recent-title">أحدث الطلبات</h3><ol id="live-feed"></ol>
 <p id="live-empty" class="live-empty">لا توجد طلبات بعد. اربط متجرك في سلة أو زد أو Shopify (Webhook) لتظهر الطلبات الحقيقية هنا لحظة وصولها.</p></aside>
+</div>
+<div class="live-agents" aria-labelledby="la-title">
+<header class="la-head"><div><h3 id="la-title">وكلاء MIRACLE على الخريطة</h3><p id="la-summary" class="la-sub"></p></div>
+<div class="la-tools"><button type="button" id="la-model" class="live-chip" data-tone="muted">النموذج</button>
+<button type="button" id="la-run-all" class="live-btn">تشغيل كل الوكلاء</button>
+<button type="button" id="la-hunt" class="live-btn la-primary">ابحث عن فرص دخل الآن</button></div></header>
+<p id="la-status" class="la-status" role="status"></p>
+<div id="la-teams" class="la-teams"></div>
 </div>
 </section>
 <section id="store-studio" class="workspace-section studio" aria-labelledby="studio-title">
@@ -136,7 +152,7 @@
 <option value="SALES_LEAD">خطة مبيعات الأسبوع · مدير المبيعات</option>
 </optgroup>
 </select></label>
-<label class="team-brief">التفاصيل (المنتج، السوق، الهدف، الميزانية إن وجدت)<textarea name="input" rows="4" maxlength="5000" required placeholder="مثال: حملة إطلاق لعطر عود في الرياض وجدة، الهدف أول 50 طلبًا خلال شهر، الميزانية 2000 ريال"></textarea></label>
+<label class="team-brief">التفاصيل (المنتج، السوق، الهدف، الميزانية إن وجدت)<textarea name="input" rows="4" maxlength="3900" required placeholder="مثال: حملة إطلاق لعطر عود في الرياض وجدة، الهدف أول 50 طلبًا خلال شهر، الميزانية 2000 ريال"></textarea></label>
 <div class="actions"><button>أرسل إلى الفريق</button></div>
 </form>
 <p id="team-status" role="status"></p>
@@ -172,7 +188,7 @@
 
 
 </div></section>
-<div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button><button id="agent-status" aria-controls="agents" aria-expanded="false">وكلاء الذكاء الاصطناعي</button></div>
+<div class="actions"><button id="logout">خروج</button><button id="refresh">تحديث اللوحة</button><button id="revenue">فرص الإيرادات</button></div>
 <section id="workspace-finance" class="workspace-section" aria-labelledby="workspace-finance-title"><h2 id="workspace-finance-title" class="workspace-title">المالية والأصول</h2>
 <div id="owner-summary" class="summary-grid"></div>
 <div class="finance-sections">
@@ -323,128 +339,7 @@
 </form>
 </section>
 </section>
-<section id="workspace-university" class="workspace-section" aria-labelledby="workspace-university-title">
-<header class="agent-world-header"><h2 id="workspace-university-title" class="workspace-title">جامعة MIRACLE AI</h2></header>
-<details id="owner-operations" class="growth-center">
-<summary>التسجيل والتدريب ومشاريع التطوير</summary>
-<div class="university-heading">
-<h3>التدريب ومتابعة الإنجاز</h3>
-<p>تولّد الجامعة أسماء المتدرّبين وتعيّن أساتذة التخصص. تُراجع مخرجات المشاريع قبل التخرج.</p>
-<button type="button" id="university-refresh">تحديث الجامعة</button>
-</div>
-<p id="university-status" role="status"></p>
-<div class="university-grid">
-<form data-university="trainees">
-<h4>إنشاء وكيل تدريبي</h4>
-<p>تولّد الجامعة اسم الطالب وتعيّن أستاذ التخصص.</p>
-<label>التخصص <select name="track" required></select></label>
-<button>إنشاء وتسجيل</button>
-</form>
 
-<form data-university="projects">
-<h4>التدريب والمشاريع</h4>
-<label>الطالب <select name="student" id="university-students" required><option value="">اختر طالباً</option></select></label>
-<label id="university-reviewer-field" hidden>المراجع <select name="professor" disabled></select></label>
-<p id="university-assigned-professor"></p>
-<label>المقرر <select name="course" required><option value="">اختر طالباً لعرض مقرراته</option></select></label>
-<p id="university-lesson-preview" aria-live="polite"></p><button>ابدأ الدرس والتطبيق</button>
-</form>
-</div>
-<details class="university-legacy"><summary>تسجيل وكيل موجود يدوياً</summary><form data-university="agents">
-<h4>تسجيل الوكلاء</h4>
-<label>معرّف الوكيل <input name="agent" required maxlength="64"></label>
-<label>الدور <select name="role"><option value="student">طالب</option><option value="professor">مراجع</option></select></label>
-<button>تسجيل الوكيل</button>
-</form></details>
-<div class="university-grid university-records">
-<section aria-labelledby="university-projects-title"><h4 id="university-projects-title">سجل المشاريع</h4><ul id="university-project-list"></ul></section>
-<section aria-labelledby="university-promotions-title"><h4 id="university-promotions-title">ترقيات وكلاء الذكاء الاصطناعي</h4><ul id="ai-promotion-history"></ul></section>
-</div>
-</details>
-</section>
-<section id="workspace-ai" class="workspace-section" aria-labelledby="workspace-ai-title">
-<header class="agent-world-header">
-<div><h2 id="workspace-ai-title" class="workspace-title">عالم الوكلاء</h2>
-<p>مركز التشغيل، مختبر المحركات، ودروس جامعة MIRACLE.</p></div>
-<button form="master-command" name="command" value="start-all">تشغيل جميع الوكلاء</button>
-</header>
-<nav class="agent-world-links" aria-label="مسارات عالم الوكلاء">
-<a href="#master-control">لوحة التشغيل</a>
-<a href="#owner-operations">الجامعة والترقيات</a>
-<a href="#research-radar">مرصد الأبحاث</a>
-</nav>
-<div class="agent-world-grid"><section class="quant-widget agent-network-tower" data-widget="network"><h3 data-en="Agent network">شبكة الوكلاء</h3><div id="quant-network"></div><div id="quant-agent-detail" role="status"></div></section><section class="quant-widget" data-widget="engines"><h3 data-en="Engine monitor">مراقبة المحركات</h3><div id="quant-engines"></div></section></div>
-<details class="growth-center" id="research-radar">
-<summary>مرصد أبحاث الذكاء الاصطناعي</summary>
-<button type="button" id="research-read">عرض آخر المراجع</button>
-<button type="button" id="research-refresh">تحديث المراجع</button>
-<p id="research-status" role="status"></p><ul id="research-results"></ul>
-</details>
-
-
-<section id="master-control" class="agent-panel" aria-labelledby="master-title">
-<h2 id="master-title">مركز التشغيل الشامل للذكاء الاصطناعي</h2>
-<form id="master-command">
-<div class="actions">
-<button name="command" value="start-all">تشغيل جميع وظائف الذكاء الاصطناعي</button>
-<button name="command" value="pause">إيقاف المهام الجديدة مؤقتًا</button>
-<button name="command" value="maintenance">وضع الصيانة</button>
-<button name="command" value="resume">استئناف التشغيل</button>
-<button name="command" value="restart-failed">إعادة تشغيل الوكلاء المتعثرين</button>
-<button name="command" value="auto-on">تفعيل التشغيل التلقائي</button>
-<button name="command" value="daily-on">تشغيل دفعة يومية</button>
-<button name="command" value="auto-off">إيقاف التشغيل التلقائي</button>
-</div>
-<label>الوكيل <select id="master-agent" name="agent"></select></label>
-<div class="actions"><button name="command" value="start-agent">تشغيل الوكيل المحدد</button><button name="command" value="stop-agent">إيقاف الوكيل المحدد</button></div>
-</form>
-<button id="master-refresh" type="button">تحديث حالة النظام</button>
-<p id="master-message" role="status"></p>
-<section class="mission-board" aria-labelledby="mission-title">
-<div class="mission-heading"><h3 id="mission-title">تقدّم أهداف المشروع</h3><time id="mission-updated"></time></div>
-<div id="mission-tracks" class="summary-grid"></div>
-</section>
-<div id="master-metrics" class="summary-grid"></div>
-<details><summary>سجل عمليات الجلسة والتشغيل</summary><ul id="master-events"></ul></details>
-<details><summary>تحليل مؤشرات السوق التاريخية</summary>
-<form id="quant-analysis">
-<label>بيانات 50 إلى 250 شمعة من الأقدم إلى الأحدث بصيغة JSON
-<textarea name="candles" dir="ltr" rows="5" maxlength="19000" placeholder='[{"high":101,"low":99,"close":100}]' required></textarea></label>
-<button>حساب المؤشرات</button><p id="quant-status" role="status"></p>
-</form><div id="quant-results" class="summary-grid"></div></details>
-</section>
-<section id="agents" class="agent-panel" aria-labelledby="agents-title" hidden>
-<h2 id="agents-title">وكلاء الذكاء الاصطناعي</h2>
-<p id="agent-worker" role="status"></p>
-<div class="actions">
-<button id="agent-run-review" type="button">شغّل البحث عن الفرص</button>
-<button id="agent-refresh" type="button">تحديث حالة الوكلاء</button>
-</div>
-<p id="agent-review-status" role="status"></p>
-<div class="agent-grid">
-<form id="agent-task">
-<h3>إضافة مهمة</h3>
-<label>الوكيل <select id="agent-name" name="agent" required></select></label>
-<p id="agent-description"></p>
-<label>المزوّد <select id="task-provider" name="provider" required></select></label>
-<label>نتيجة مهمة سابقة (اختياري) <select id="task-context" name="contextTaskId"><option value="">دون نتيجة سابقة</option></select></label>
-<label>المهمة <textarea name="input" rows="3" maxlength="4000" required></textarea></label>
-<button>إضافة إلى قائمة المهام</button>
-</form>
-<form id="agent-probe">
-<h3>اتصال المزوّدين</h3>
-<ul id="agent-providers"></ul>
-<label>المزوّد <select id="probe-provider" name="provider" required></select></label>
-<button>اختبار الاتصال</button>
-</form>
-</div>
-<h3>المهام الأخيرة</h3>
-<p id="agent-empty" hidden>لا توجد مهام.</p>
-<ul id="agent-tasks" class="agent-tasks"></ul>
-</section>
-
-
-</section>
 </section>
 </main>
 </body>

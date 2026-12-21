@@ -1,4 +1,5 @@
 "use strict";
+// Not mounted: the university network was retired. Its schema helpers remain for existing customer database migrations.
 
 const { randomUUID } = require("node:crypto");
 const express = require("express");

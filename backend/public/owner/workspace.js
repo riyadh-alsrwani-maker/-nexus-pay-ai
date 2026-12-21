@@ -13,7 +13,6 @@
             if (target?.tagName === "DETAILS") target.open = true;
         }
         for (const [id, panel] of panels) panel.hidden = id !== hash;
-        if (hash === "#workspace-university") document.getElementById("owner-operations").open = true;
         for (const link of links) {
             if (link.hash === hash) link.setAttribute("aria-current", "location");
             else link.removeAttribute("aria-current");
@@ -33,7 +32,7 @@
     });
     addEventListener("popstate", () => select(location.hash));
     addEventListener("hashchange", () => select(location.hash));
-    for (const [id, hash] of [["revenue", "#workspace-growth"], ["agent-status", "#workspace-ai"]]) {
+    for (const [id, hash] of [["revenue", "#workspace-growth"]]) {
         document.getElementById(id).addEventListener("click", () => {
             if (location.hash !== hash) history.pushState(null, "", hash);
             select(hash, true);

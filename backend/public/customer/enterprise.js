@@ -1,6 +1,6 @@
 "use strict";
 
-// Company registration and verification status (the company account powers the university network).
+// Company registration and verification status .
 window.enterpriseUI = (() => {
     const panel = customerId("enterprise-panel");
     const message = customerId("enterprise-message");
