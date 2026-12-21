@@ -162,3 +162,24 @@ test("Salla and Zid order webhooks verify the sender and record only aggregate f
         for (const secret of ["x@example.com", "0500000000", "\"Y\"", "\"X\""]) assert.ok(!stored.includes(secret), secret);
     } finally { server.close(); }
 });
+
+test("connections report configuration, webhook links and last order per platform", async () => {
+    const db = new Database(":memory:");
+    const auth = (req, _res, next) => { req.owner = { id: 1 }; next(); };
+    const studio = createStoreStudio(db, { env: { NEXUS_SALLA_WEBHOOK_SECRET: "s", NEXUS_PUBLIC_ORIGIN: "https://shop.example" },
+        clock: () => Date.parse("2026-12-21T09:00:00Z"), auth });
+    db.prepare("INSERT INTO store_orders VALUES ('salla:1:7','salla:1','2026-12-21T08:00:00.000Z',99,'SAR','جدة','SA',21.5,39.2)").run();
+    const app = express();
+    app.use("/api/owner/store-studio", studio.owner);
+    const server = http.createServer(app).listen(0);
+    try {
+        const { platforms } = await (await fetch("http://127.0.0.1:" + server.address().port + "/api/owner/store-studio/connections")).json();
+        const byId = Object.fromEntries(platforms.map(p => [p.id, p]));
+        assert.equal(byId.salla.configured, true);
+        assert.equal(byId.salla.webhookUrl, "https://shop.example/api/webhooks/salla/orders");
+        assert.equal(byId.salla.ordersLast24h, 1);
+        assert.equal(byId.zid.configured, false);
+        assert.equal(byId.zid.lastOrderAt, null);
+        assert.ok(!JSON.stringify(platforms).includes("\"s\""), "secret is never returned");
+    } finally { server.close(); }
+});
