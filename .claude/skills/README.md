@@ -8,3 +8,18 @@
 (`marketing`, commit cda82fc), Apache License 2.0 (see `MARKETING-LICENSE`). `.claude/CONNECTORS.md` is the plugin's
 connector notes that the skills link to. Condensed, Gulf-adapted playbooks for the MIRACLE marketing agents live in
 `backend/agents/playbooks/` (see `docs/STORE-STUDIO.md`).
+
+## Design skills (2027 redesign)
+- Emil Kowalski design-engineering skills (`emil-design-eng`, `animate`, `review-animations`, `apple-design`, and the rest of
+  github.com/emilkowalski/skills, commit 82d613b), MIT — `licenses/EMILKOWALSKI-MIT.txt`.
+- `impeccable` from github.com/pbakaus/impeccable (commit 509ebf4), Apache-2.0 — `licenses/IMPECCABLE-*`. Its launcher
+  downloads its engine on first run.
+- `design-taste-frontend` and `taste-copywriting` from github.com/Leonxlnx/taste-skill (commit bada7b7), MIT —
+  `licenses/TASTE-SKILL-MIT.txt`. The 112 MB `assets/` image library was left out of the repo; for the full skill run
+  `npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend`.
+- `taste` (design DNA extractor: `/taste <url>`) from github.com/senlindesign/taste-skill (commit 6dce223), MIT per its README;
+  it needs the Playwright MCP server.
+
+## MCP servers for development (`.mcp.json`)
+- `playwright`: `npx @playwright/mcp` — browser automation for `/taste`, `impeccable` checks and UI tests.
+- `figma`: Figma's remote MCP server (https://mcp.figma.com/mcp); Claude Code asks you to sign in to Figma on first use.

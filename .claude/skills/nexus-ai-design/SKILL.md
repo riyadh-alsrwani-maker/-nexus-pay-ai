@@ -21,20 +21,21 @@ NEXUS PAY AI is an Arabic-first AI commerce platform for the Gulf and Africa: it
 
 | token | dark | light | use |
 |---|---|---|---|
-| `--bg` | `#050b1d` | `#eef3f6` | page |
-| `--surface` | `#0a1430` | `#ffffff` | panels, cards |
-| `--surface-2` | `#0f1d40` | `#f4f8fa` | raised or nested |
-| `--line` | `#1d3364` | `#c2d0d9` | borders, grid |
-| `--ink` | `#e6f0ff` | `#13283a` | body text |
-| `--muted` | `#8fa8d0` | `#3e5664` | labels, captions |
-| `--accent` | `#4cc9ff` | `#086b8b` | primary action, AI/agents |
-| `--gold` | `#ffd166` | `#9a6a00` | gold price, highlights (sparingly) |
-| `--up` | `#22e39b` | `#18704d` | bullish, profit |
-| `--down` | `#ff4d6d` | `#a33744` | bearish, loss |
-| `--warn` | `#ffb020` | `#95600d` | veto, caution |
-| `--regime` | `#b38cff` | `#6a4aa8` | squeeze / HMM |
+| `--bg` | `#14100c` (espresso) | `#f7f3ee` (ivory) | page |
+| `--surface` | `#211a13` | `#ffffff` | panels, cards |
+| `--surface-2` | `#2b231a` | `#f2ece4` | raised or nested |
+| `--line` | `#4f4232` | `#ddd2c4` | borders, grid |
+| `--ink` | `#f9f3ec` | `#211a14` | body text |
+| `--muted` | `#c0b19f` | `#6b5d4f` | labels, captions |
+| `--accent` | `#d2aa79` (champagne) | `#7a5530` (bronze) | primary action, AI/agents |
+| `--gold` | `#e8c48a` | `#9a6a20` | money amounts, highlights (sparingly) |
+| `--up` | `#d9b27a` | `#7a5a2a` | increase (always with a + sign and text) |
+| `--down` | `#e0937e` (clay) | `#a2482f` | decrease, errors |
+| `--warn` | `#e5b45f` | `#8d5f12` | caution, demo data |
+| `--plum` | `#b48aa0` | `#6e4660` | secondary data series |
 
-Rules: one accent per screen; green and red mean only up/down or profit/loss, never decoration; gold only for gold itself; status always has a text label, never colour alone.
+2027 palette: warm "quiet luxury" (espresso, ivory, champagne, clay, plum). No blue and no green anywhere: recolour any
+blue/cyan/green value into this family. Rules: one accent per screen; up/down use sign and text, not colour alone; gold only for money amounts; status always has a text label, never colour alone.
 
 **Type:** Arabic-first sans: `"IBM Plex Sans Arabic", "Noto Sans Arabic", system-ui, sans-serif` (self-host fonts under `public/owner/vendor/fonts` or rely on the stack; no external CDNs). Titles 1.6-2.6rem, weight 700, line-height 1.15. Body 1rem/1.6. Labels .75-.85rem in `--muted`. Never below .72rem. All numbers: `font-variant-numeric: tabular-nums`; prices, P&L and percentages in `direction: ltr` inside RTL text.
 
@@ -64,6 +65,7 @@ Rules: one accent per screen; green and red mean only up/down or profit/loss, ne
 
 ## 5. 3D and motion
 
+- Also use the repo skills `impeccable`, `emil-design-eng` (motion), `design-taste-frontend` and `/taste <url>` (needs Playwright MCP from `.mcp.json`); Figma MCP is in `.mcp.json` too.
 - three.js is vendored in `public/owner/vendor` (no CDN; the CSP allows only same-origin scripts). ES modules, no inline scripts.
 - 3D supports the data, never replaces it: every 3D state is also in the HUD as text.
 - Pause rendering when off-screen or the tab is hidden; cap pixel ratio at 2; dispose geometries when redrawing.
