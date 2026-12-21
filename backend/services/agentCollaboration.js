@@ -62,7 +62,15 @@ const links = [
     ["PERFORMANCE_ANALYST", "MARKETING", "evidence"],
     ["COMPETITIVE_ANALYST", "LEAD_RESEARCHER", "evidence"],
     ["LEAD_RESEARCHER", "EMAIL_MARKETER", "evidence"],
-    ["LEAD_RESEARCHER", "MARKETING", "review"]
+    ["LEAD_RESEARCHER", "MARKETING", "review"],
+    // Sales team: leads become researched accounts, drafted outreach, prepared calls and reviewed deals.
+    ["LEAD_RESEARCHER", "ACCOUNT_RESEARCHER", "evidence"],
+    ["ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "evidence"],
+    ["ACCOUNT_RESEARCHER", "CALL_COACH", "evidence"],
+    ["OUTREACH_WRITER", "BRAND_GUARDIAN", "review"],
+    ["CALL_COACH", "DEAL_ANALYST", "evidence"],
+    ["DEAL_ANALYST", "SALES_LEAD", "evidence"],
+    ["SALES_LEAD", "MARKETING", "planning"]
 ];
 
 function buildAgentCollaborationGraph() {

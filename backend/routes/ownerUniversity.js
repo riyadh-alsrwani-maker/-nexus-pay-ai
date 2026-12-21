@@ -36,7 +36,7 @@ const baseTracks = {
     agent_design: { label: "هندسة الوكلاء", executor: "CENTRAL_ORCHESTRATOR", department: "AGENT_DESIGN", courses: ["nexus_agent_design", "security_policy", "operations"] }
 };
 const studyByEngine = {
-    store_studio: "commerce", marketing_team: "marketing", markets: "research", opportunities: "research", financial_analysis: "finance", enterprise: "engineering",
+    store_studio: "commerce", marketing_team: "marketing", sales_team: "marketing", markets: "research", opportunities: "research", financial_analysis: "finance", enterprise: "engineering",
     university: "agent_design", ai_research_innovation: "agent_design", software: "engineering",
     growth_marketing: "marketing", defensive_security: "cybersecurity", monitoring: "engineering"
 };

@@ -36,3 +36,9 @@ Apache-2.0). The shared notes it links to (`connector-neutrality.md`, `personal-
 (commit noted in the PR), each with its own `LICENSE.txt` (Apache-2.0). Useful here for: UI work (`frontend-design`,
 `theme-factory`), testing the portal with Playwright (`webapp-testing`), building MCP servers for Salla/Zid (`mcp-builder`),
 writing new project skills (`skill-creator`), Claude API integration for the agents (`claude-api`), reports (`xlsx`, `pdf`).
+
+## Sales team (Anthropic sales plugin)
+The 36 skills of Anthropic's `sales` plugin (knowledge-work-plugins, commit cda82fc, Apache-2.0, `licenses/SALES-APACHE-2.0.txt`)
+are copied unchanged (account-research, call-prep, draft-outreach, handle-objection, pipeline-review, forecast, ...).
+`.claude/SALES-CONNECTORS.md` is that plugin's connector notes. The MIRACLE sales agents (SALES_LEAD, ACCOUNT_RESEARCHER,
+OUTREACH_WRITER, CALL_COACH, DEAL_ANALYST) use condensed playbooks in `backend/agents/playbooks/sales-*.md`.
