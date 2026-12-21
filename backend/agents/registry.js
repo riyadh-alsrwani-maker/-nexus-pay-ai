@@ -43,6 +43,7 @@ const definitions = [
     ["COMPETITIVE_ANALYST", "Compare competitors from supplied public evidence: offers, prices, messages, gaps, opportunities and threats, with dated sources."],
     ["EMAIL_MARKETER", "Design opt-in email and WhatsApp sequences (welcome, abandoned cart, post-purchase, win-back) with timing, branches and tests. Drafts only."],
     ["SEO_SPECIALIST", "Audit Arabic and English search: keywords, on-page, content gaps, technical checks and a prioritised action list."],
+    ["OPPORTUNITY_SCOUT", "Find income opportunities for MIRACLE (own Gulf and African stores, merchant subscriptions, store-building and Salla/Zid services) from the supplied store analyses, order totals and market facts. Label every idea a hypothesis, cite the evidence used, propose a zero-cost validation test, and never promise revenue, spend money or contact anyone."],
     ["LEAD_RESEARCHER", "Find and rank businesses that fit the ideal customer profile, with a sourced reason and only their published business contact routes. Drafts only; no outreach."],
     ["PERFORMANCE_ANALYST", "Report store and campaign performance from supplied data only, separating observations from interpretation, with prioritised tests."],
     // Sales team (playbooks adapted from Anthropic's sales plugin, Apache-2.0): selling MIRACLE to merchants.

@@ -8,6 +8,7 @@ const ownerAuth = require("../security/ownerAuth");
 const { otpChannelEnabled, preferredOtpChannel } = require("../security/ownerSmsAuth");
 const { openAgentQueue } = require("../agents/queue");
 const { createProviders } = require("../agents/providers");
+const { agentById } = require("../agents/registry");
 const { createOrchestrator } = require("../agents/orchestrator");
 const { createMaster } = require("../agents/master");
 const { describeEngineProfiles } = require("../agents/engineProfiles");
@@ -129,9 +130,26 @@ router.post("/providers/:provider/test", async (req, res, next) => {
     }
 });
 
+// Automatic work (daily brief, opportunity hunter, university) runs on the local model, or on a cloud model only
+// when the owner names it in NEXUS_AI_AUTOMATION_PROVIDER and has enabled remote AI.
+const cloudAutomation = ["anthropic", "openai", "google"];
+function automationProvider() {
+    const name = process.env.NEXUS_AI_AUTOMATION_PROVIDER;
+    if (cloudAutomation.includes(name) && process.env.NEXUS_AI_REMOTE_ENABLED === "true" && providers[name]) return name;
+    return providers.local?.authenticated ? "local" : null;
+}
+const providerFor = agent => {
+    const name = automationProvider();
+    if (name && agentById.get(agent)?.allowedProviders.includes(name)) return name;
+    return providers.local?.authenticated ? "local" : null;
+};
 router.runOpportunityHunter = async (ownerId, input) => {
-    if (!providers.local?.authenticated) {
-        return { status: 503, message: "النموذج المحلي الموثّق غير متاح." };
+    const provider = automationProvider();
+    if (!provider) {
+        return { status: 503, message: "لا يوجد نموذج ذكاء اصطناعي مفعّل للأتمتة (محلي أو سحابي)." };
+    }
+    if (provider !== "local") {
+        return brain.dispatch(ownerId, { agent: "OPPORTUNITY_SCOUT", provider, input }, { uniqueActiveAgent: true });
     }
     const health = orchestrator.status(ownerId).providers.find(provider => provider.name === "local");
     const age = Date.now() - Date.parse(health?.checkedAt);
@@ -150,22 +168,26 @@ router.closeAgentQueue = () => {
 };
 router.growthRuntime = {
     activeOwnerId,
+    available: () => Boolean(automationProvider()),
     enqueue(ownerId, input, taskId) {
-        if (!providers.local?.authenticated || ownerId !== activeOwnerId()) return null;
-        const result = brain.dispatch(ownerId, { agent: "MARKETING", provider: "local", input }, taskId ? { taskId } : undefined);
+        const provider = automationProvider();
+        if (!provider || ownerId !== activeOwnerId()) return null;
+        const agent = provider === "local" ? "MARKETING" : "OPPORTUNITY_SCOUT";
+        const result = brain.dispatch(ownerId, { agent, provider, input }, taskId ? { taskId } : undefined);
         return result.status === 202 ? result.task.id : null;
     },
     history(ownerId, taskId) {
         const task = queue?.get(ownerId, taskId);
-        if (!task || task.input.agent !== "MARKETING") return null;
+        if (!task || !["MARKETING", "OPPORTUNITY_SCOUT"].includes(task.input.agent)) return null;
         return { status: task.status, text: task.result?.text ?? null };
     }
 };
 router.universityRuntime = {
     enqueueTraining(ownerId, agent, input, taskId) {
         if (ownerId === activeOwnerId() && queue?.get(ownerId, taskId)) return taskId;
-        if (!providers.local?.authenticated || ownerId !== activeOwnerId()) return null;
-        const result = brain.dispatch(ownerId, { agent, provider: "local", input }, { taskId });
+        const provider = providerFor(agent);
+        if (!provider || ownerId !== activeOwnerId()) return null;
+        const result = brain.dispatch(ownerId, { agent, provider, input }, { taskId });
         return result.status === 202 ? result.task.id : null;
     },
     reviewTask(ownerId, taskId) {

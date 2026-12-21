@@ -39,6 +39,8 @@ const links = [
     // Store studio: analysts feed the strategist; conversion and compliance review before anything reaches the owner.
     ["CENTRAL_ORCHESTRATOR", "STORE_STRATEGIST", "planning"],
     ["MARKET_INTELLIGENCE", "STORE_STRATEGIST", "evidence"],
+    ["MARKET_INTELLIGENCE", "OPPORTUNITY_SCOUT", "evidence"],
+    ["OPPORTUNITY_SCOUT", "STORE_STRATEGIST", "planning"],
     ["STORE_STRUCTURE_ANALYST", "STORE_STRATEGIST", "evidence"],
     ["OFFER_PRICING_ANALYST", "STORE_STRATEGIST", "evidence"],
     ["MENA_LOCALIZATION", "STORE_STRATEGIST", "evidence"],

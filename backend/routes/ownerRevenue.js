@@ -70,7 +70,7 @@ router.post("/hunter", async (req, res, next) => {
     const opportunity = id && (discovery().opportunities.find(entry => entry.id === id) ??
         tracking?.list(ownerId).find(entry => entry.id === id)?.opportunity);
     if (id && !opportunity) return res.status(404).json({ message: "Opportunity not found" });
-    const input = buildHunterMission(mode, opportunity, router.publicMarketEvidence());
+    const input = buildHunterMission(mode, opportunity, [...router.commerceEvidence(), ...router.publicMarketEvidence()]);
     if (!input) return res.status(400).json({ message: "Invalid research mode or missing opportunity" });
     try {
         const result = await req.app.locals.runOpportunityHunter(ownerId, input);
@@ -89,6 +89,7 @@ router.post("/opportunities/:id/stage", (req, res) => {
 });
 
 router.closeRevenue = () => { getReport.close(); market?.close(); tracking?.close(); };
+router.commerceEvidence = () => [];
 router.publicMarketEvidence = () => (market?.get()?.opportunities ?? [])
     .map(opportunity => opportunity.marketEvidence)
     .filter(evidence => evidence && !evidence.stale)

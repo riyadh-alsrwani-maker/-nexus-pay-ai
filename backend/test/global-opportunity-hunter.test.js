@@ -7,9 +7,9 @@ const { buildHunterMission } = require("../services/globalOpportunityHunter");
 test("Global Opportunity Hunter constrains discovery and review to supplied evidence", () => {
     assert.equal(buildHunterMission("execute", null, []), null);
     assert.equal(buildHunterMission("evaluate", null, []), null);
-    const candidates = ["ARE", "EGY", "USA", "CAN"].map(countryCode => ({ countryCode }));
+    const candidates = ["ARE", "EGY", "USA", "SAU", "KEN", "NGA", "CAN"].map(countryCode => ({ countryCode }));
     const discovery = buildHunterMission("discover", null, candidates);
-    assert.match(discovery, /NEXUS GLOBAL OPPORTUNITY HUNTER/);
+    assert.match(discovery, /MIRACLE OPPORTUNITY HUNTER/);
     assert.match(discovery, /Do not approve or execute/);
     assert.match(discovery, /"countryCode":"ARE"/);
     assert.doesNotMatch(discovery, /"countryCode":"CAN"/);

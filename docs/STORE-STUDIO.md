@@ -50,3 +50,13 @@ live on the Railway volume at `/railway-data` and survive restarts and redeploys
 28 kept) run at start and every 6 hours into `/railway-data/backups`; the service exits for a restart if the database stops
 answering. First start creates empty stores (no synthetic data). The owner registers once with `OWNER_SETUP_TOKEN`
 (Railway variable, 32+ characters, removed afterwards), then links an authenticator app.
+
+## Agents on the cloud model and the daily income-opportunity search
+- Set in Railway: `NEXUS_AI_REMOTE_ENABLED=true`, `NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT` (cap per day; 0 blocks all),
+  `NEXUS_AI_ANTHROPIC_URL=https://api.anthropic.com/v1/messages`, `NEXUS_AI_ANTHROPIC_MODEL`, `NEXUS_AI_ANTHROPIC_API_KEY`
+  and `NEXUS_AI_AUTOMATION_PROVIDER=anthropic` so automatic work (daily brief, opportunity hunter, university) uses it.
+- Agents marked private stay on the local model; the cloud model is used only by agents that allow it.
+- `OPPORTUNITY_SCOUT` writes the daily income-opportunity brief (Arabic) once a day when automatic growth is on in the portal.
+  Its evidence is compact and non-personal: counts of own store analyses by market and platform (30 days), own order totals by
+  currency and country (7 days), configured market facts (currency, VAT, payment methods) and World Bank indicators.
+- Everything is advisory: no spending, publishing, outreach or transfers; ideas are hypotheses with a zero-cost test.

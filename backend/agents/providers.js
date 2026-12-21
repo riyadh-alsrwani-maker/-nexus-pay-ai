@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const { readJson } = require("../services/boundedJson");
 
 const openaiCompatible = {
-    request: (model, prompt, key, maxTokens = 1024) => ({
+    request: (model, prompt, key, maxTokens = 2048) => ({
         headers: key ? { Authorization: `Bearer ${key}` } : {},
         body: { model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens }
     }),
@@ -22,14 +22,14 @@ const ollama = {
 const adapters = {
     openai: openaiCompatible,
     anthropic: {
-        request: (model, prompt, key, maxTokens = 1024) => ({
+        request: (model, prompt, key, maxTokens = 2048) => ({
             headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
             body: { model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }
         }),
         text: result => result?.content?.filter(part => part.type === "text").map(part => part.text).join("\n")
     },
     google: {
-        request: (model, prompt, key, maxTokens = 1024) => ({
+        request: (model, prompt, key, maxTokens = 2048) => ({
             headers: { "x-goog-api-key": key },
             body: {
                 contents: [{ parts: [{ text: prompt }] }],
@@ -107,7 +107,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
                 const request = adapter.request(model, prompt, key, probe ? 12 : undefined);
-                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : 15_000));
+                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : 90_000));
                 let response;
                 try {
                     response = await fetchImpl(endpoint, {
