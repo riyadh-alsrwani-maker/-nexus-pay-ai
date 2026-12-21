@@ -180,7 +180,30 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
             createdAt: o.created_at, city: pick(address.city?.name, address.city), country: pick(address.country?.code, address.country_code, address.country) }));
     });
 
-    return { owner, webhook };
+    // Compact, non-personal evidence for the agents: own analyses, own order totals and configured market facts.
+    const recentAnalyses = db.prepare("SELECT market, result FROM store_analyses WHERE created_at >= ? ORDER BY created_at DESC LIMIT 200");
+    const weekOrders = db.prepare(`SELECT currency, country, COUNT(*) n, ROUND(SUM(amount),2) total FROM store_orders
+        WHERE created_at >= ? GROUP BY currency, country ORDER BY n DESC LIMIT 12`);
+    function evidence() {
+        const now = clock(), day = 86_400_000, out = [];
+        const analyses = recentAnalyses.all(new Date(now - 30 * day).toISOString());
+        if (analyses.length) {
+            const byMarket = {}, platforms = {};
+            for (const row of analyses) {
+                byMarket[row.market] = (byMarket[row.market] ?? 0) + 1;
+                let platform = "unknown";
+                try { platform = JSON.parse(row.result).analysis?.platform ?? "unknown"; } catch { /* keep unknown */ }
+                platforms[platform] = (platforms[platform] ?? 0) + 1;
+            }
+            out.push({ type: "own_store_analyses_30d", count: analyses.length, byMarket, platforms });
+        }
+        const orders = weekOrders.all(new Date(now - 7 * day).toISOString());
+        if (orders.length) out.push({ type: "own_orders_7d", groups: orders.map(o => ({ currency: o.currency, country: o.country ?? null, orders: o.n, total: o.total })) });
+        out.push({ type: "configured_markets", markets: Object.entries(MARKETS).map(([code, m]) =>
+            ({ code, currency: m.currency, vat: m.vat, payments: m.payments.slice(0, 3) })) });
+        return out;
+    }
+    return { owner, webhook, evidence };
 }
 
 module.exports = { createStoreStudio, CENTROIDS };
