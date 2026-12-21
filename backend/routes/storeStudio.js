@@ -92,6 +92,22 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         res.json({ analyses: rows });
     });
 
+    // Connection status per platform: configured secret, last real order, orders in the last 24 hours.
+    owner.get("/connections", (req, res) => {
+        const host = String(req.get("host") ?? "");
+        const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+        const origin = (env.NEXUS_PUBLIC_ORIGIN || ((local ? "http://" : "https://") + host)).replace(/\/$/, "");
+        const since = new Date(clock() - 86_400_000).toISOString();
+        const stat = db.prepare("SELECT MAX(created_at) AS last, SUM(created_at >= ?) AS day FROM store_orders WHERE shop LIKE ?");
+        const platforms = [["salla", env.NEXUS_SALLA_WEBHOOK_SECRET, "NEXUS_SALLA_WEBHOOK_SECRET"], ["zid", env.NEXUS_ZID_WEBHOOK_TOKEN, "NEXUS_ZID_WEBHOOK_TOKEN"],
+            ["shopify", env.NEXUS_SHOPIFY_WEBHOOK_SECRET, "NEXUS_SHOPIFY_WEBHOOK_SECRET"]].map(([id, secret, variable]) => {
+            const row = stat.get(since, id + ":%");
+            return { id, configured: Boolean(secret), variable, webhookUrl: origin + "/api/webhooks/" + id + "/orders",
+                lastOrderAt: row.last ?? null, ordersLast24h: row.day ?? 0 };
+        });
+        res.json({ platforms });
+    });
+
     // Live view: only real orders received from connected stores.
     owner.get("/live", (_req, res) => {
         const now = clock();

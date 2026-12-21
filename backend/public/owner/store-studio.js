@@ -89,6 +89,62 @@ window.storeStudioUI = (() => {
         }
     };
 
+    const PLATFORM_STEPS = {
+        salla: { name: "سلة", steps: [
+            "أنشئ متجرك في سلة بالباقة المجانية (بيسك) من المتصفح.",
+            "سجّل حساب شريك مطوّر في بوابة شركاء سلة وأنشئ تطبيقًا خاصًا، ثم ثبّته على متجرك.",
+            "في إعدادات Webhooks للتطبيق: الحدث order.created، رابط البطاقة، والأمان Signature.",
+            "انسخ المفتاح السري وضعه في Railway باسم المتغير الظاهر في البطاقة.",
+            "عند تفعيل مدى والبطاقات رقِّ إلى باقة سلة بلس."] },
+        zid: { name: "زد", steps: [
+            "أنشئ متجرك في زد بالباقة المجانية (البداية).",
+            "سجّل حساب شريك في لوحة شركاء زد وأنشئ تطبيقًا خاصًا، ثم ثبّته على متجرك.",
+            "أضف Webhook للحدث order.create برابط البطاقة، مع رمز تفويض (Authorization) تختاره أنت.",
+            "ضع نفس الرمز في Railway باسم المتغير الظاهر في البطاقة.",
+            "عند تفعيل مدى والبطاقات (زد باي) رقِّ إلى باقة الانطلاقة."] },
+        shopify: { name: "Shopify", steps: [
+            "من Settings ثم Notifications ثم Webhooks أنشئ Webhook من نوع Order creation بصيغة JSON.",
+            "استخدم رابط البطاقة، وانسخ مفتاح التوقيع الظاهر في نفس الصفحة.",
+            "ضع المفتاح في Railway باسم المتغير الظاهر في البطاقة."] }
+    };
+    async function connections() {
+        try {
+            const { platforms } = await request("store-studio/connections");
+            $("connect-cards").replaceChildren(...platforms.map(p => {
+                const info = PLATFORM_STEPS[p.id];
+                const card = document.createElement("article");
+                card.className = "connect-card";
+                const head = document.createElement("header");
+                const h = document.createElement("h4"); h.textContent = info.name;
+                const badge = document.createElement("span");
+                badge.className = "connect-badge";
+                badge.textContent = !p.configured ? "غير مربوط" : p.lastOrderAt ? "مربوط · يستقبل الطلبات" : "مفعّل · بانتظار أول طلب";
+                badge.dataset.tone = !p.configured ? "muted" : p.lastOrderAt ? "good" : "warn";
+                head.append(h, badge);
+                const url = document.createElement("div"); url.className = "connect-url";
+                const code = document.createElement("code"); code.textContent = p.webhookUrl;
+                const copy = document.createElement("button"); copy.type = "button"; copy.textContent = "نسخ الرابط";
+                copy.onclick = async () => {
+                    try { await navigator.clipboard.writeText(p.webhookUrl); copy.textContent = "تم النسخ"; }
+                    catch { copy.textContent = "انسخه يدويًا"; }
+                    setTimeout(() => { copy.textContent = "نسخ الرابط"; }, 2000);
+                };
+                url.append(code, copy);
+                const variable = document.createElement("p"); variable.className = "connect-meta";
+                variable.textContent = "متغير Railway: " + p.variable;
+                variable.dir = "auto";
+                const meta = document.createElement("p"); meta.className = "connect-meta";
+                meta.textContent = p.lastOrderAt ? "آخر طلب: " + new Date(p.lastOrderAt).toLocaleString("ar-SA-u-nu-latn", { timeZone: "Asia/Riyadh" }) +
+                    " · طلبات آخر 24 ساعة: " + p.ordersLast24h : "لم يصل أي طلب بعد.";
+                const steps = document.createElement("ol");
+                steps.append(...info.steps.map(text => li(text)));
+                card.append(head, url, variable, meta, steps);
+                return card;
+            }));
+            $("connect-status").textContent = "";
+        } catch (error) { $("connect-status").textContent = "تعذّر قراءة حالة الربط: " + error.message; }
+    }
+
     async function history() {
         try {
             const { analyses } = await request("store-studio/history");
@@ -106,6 +162,7 @@ window.storeStudioUI = (() => {
             $("studio-market").replaceChildren(...markets.map(m => new Option(m.name + " · " + m.currency, m.code)));
         } catch { $("studio-market").replaceChildren(new Option("السعودية · SAR", "SA")); }
         history();
+        connections();
     }
     function clear() {
         started = false; last = null;
@@ -113,6 +170,8 @@ window.storeStudioUI = (() => {
         status.textContent = "";
         $("studio-result").hidden = true;
         $("studio-history").replaceChildren();
+        $("connect-cards").replaceChildren();
+        $("connect-status").textContent = "";
     }
     return { start, clear };
 })();
