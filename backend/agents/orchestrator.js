@@ -60,12 +60,11 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             health.set(name, { status: providers[name].authenticated ? "connected" : "reachable_unauthenticated", checkedAt: new Date().toISOString() });
             return text.slice(0, 16000);
         } catch (error) {
-            const diagnostic = name === "local" && options?.probe
-                ? /^local provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))$/.exec(error?.message)?.[0]
-                : undefined;
-            if (name === "local" && options?.probe) console.warn(diagnostic ?? "Local model probe failed");
+            // Only these fixed messages leave this function; raw provider errors may hold sensitive text.
+            const diagnostic = /^(?:(?:local|openai|anthropic|google|external) provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))|Provider request limit reached)$/.exec(error?.message)?.[0];
+            if (options?.probe) console.warn(diagnostic ?? "Model probe failed");
             health.set(name, { status: "failed", checkedAt: new Date().toISOString() });
-            throw new Error(diagnostic ?? "Provider request failed");
+            throw Object.assign(new Error(diagnostic ?? "Provider request failed"), { safe: true });
         }
     }
 
@@ -99,16 +98,16 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 let actualProvider = provider;
                 let text;
                 try {
-                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt);
+                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true });
                 } catch (error) {
-                    if (!localFallback || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
+                    if (!localFallback || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
                         !providers.local?.authenticated) throw error;
                     actualProvider = "local";
                     text = await generate(actualProvider, prompt);
                 }
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
-            } catch {
-                queue.fail(ownerId, task.id, task.leaseToken, "Task could not be completed");
+            } catch (error) {
+                queue.fail(ownerId, task.id, task.leaseToken, error?.safe ? error.message : "Task could not be completed");
             }
         } catch {
             workerStatus = "error";
@@ -147,7 +146,8 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (contextTaskId && completedContext(queue, ownerId, contextTaskId, provider, destinationId) === null) {
                 return { status: 422, message: "Context task is unavailable for this provider" };
             }
-            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId }, options);
+            const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId,
+                ...(options?.webSearch && providers[provider]?.webSearch ? { webSearch: true } : {}) }, options);
             if (!task) return { status: 409, message: "Agent already has active work" };
             void tick();
             return { status: 202, task: publicTask(task) };

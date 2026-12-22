@@ -18,6 +18,7 @@
 <script src="/owner/mena-land.js" defer></script>
 <script src="/owner/live-agents.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
+<script src="/owner/autopilot.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
 </head>
@@ -67,6 +68,7 @@
 <section id="private" hidden>
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة" id="workspace-tabs">
 <a href="#live-view">البث المباشر</a>
+<a href="#autopilot">البيع الآلي</a>
 <a href="#store-studio">استوديو المتاجر</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
@@ -106,6 +108,40 @@
 <p id="la-status" class="la-status" role="status"></p>
 <div id="la-teams" class="la-teams"></div>
 </div>
+</section>
+<section id="autopilot" class="workspace-section" aria-labelledby="ap-title">
+<header class="ap-head"><div><h2 id="ap-title" class="workspace-title">البيع الآلي · منتجات الموردين</h2>
+<p class="studio-lead">يبحث الوكلاء عن المنتجات المطلوبة، ويطابقونها مع قائمة موردك، ويسعّرونها ضمن هامشك، ويكتبون صفحتها، ثم يضعونها في متاجرك.</p></div>
+<button type="button" id="ap-toggle" class="ap-toggle" aria-pressed="false">تفعيل النظام</button></header>
+<p id="ap-state" class="ap-state" role="status"></p>
+<div class="studio-cards" id="ap-cards"></div>
+<div class="actions"><button type="button" id="ap-run">ابدأ دورة بحث الآن</button></div>
+<h3>المنتجات التي جهّزها الوكلاء</h3>
+<div id="ap-items" class="ap-items"></div>
+<h3>أفكار مطلوبة في السوق</h3>
+<ul id="ap-ideas" class="ap-ideas"></ul>
+<section class="connect" aria-labelledby="ap-import-title"><h3 id="ap-import-title">قائمة منتجات المورد</h3>
+<p class="studio-lead">الصق جدول المورد (CSV) بهذه الأعمدة: الرمز، الاسم، الفئة، التكلفة، الشحن، المخزون، الوزن (كجم)، رابط الصورة، رابط المنتج، المورد. الأسعار بالريال. أعد الاستيراد كلما تغيّر المخزون أو السعر.</p>
+<form id="ap-import" class="studio-form">
+<label class="team-brief">بيانات المنتجات<textarea name="csv" rows="6" required dir="auto" placeholder="الرمز,الاسم,الفئة,التكلفة,الشحن,المخزون,الوزن,رابط الصورة,رابط المنتج,المورد"></textarea></label>
+<label class="team-brief ap-check"><input type="checkbox" name="permission" required> المورد يسمح لي ببيع هذه المنتجات واستخدام صورها</label>
+<div class="actions"><button>استورد المنتجات</button></div></form>
+<p id="ap-import-status" role="status"></p></section>
+<section class="connect" aria-labelledby="ap-settings-title"><h3 id="ap-settings-title">إعدادات الربح والنشر</h3>
+<form id="ap-settings" class="studio-form">
+<label>أقل هامش ٪<input name="minMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
+<label>الهامش المستهدف ٪<input name="targetMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
+<label>أعلى هامش ٪<input name="maxMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
+<label>رسوم الدفع ٪<input name="feePercent" type="number" min="0" max="20" step="0.01" required dir="ltr"></label>
+<label>رسوم ثابتة لكل طلب (ريال)<input name="feeFixed" type="number" min="0" max="50" step="0.01" required dir="ltr"></label>
+<label>ضريبة القيمة المضافة ٪ (0 إن لم تكن مسجلًا)<input name="vatPercent" type="number" min="0" max="25" step="0.5" required dir="ltr"></label>
+<label>منتجات جديدة يوميًا<input name="dailyLimit" type="number" min="1" max="10" required dir="ltr"></label>
+<label>أقل مخزون للبيع<input name="minStock" type="number" min="1" max="1000" required dir="ltr"></label>
+<label>طريقة العمل<select name="mode"><option value="review">أراجع قبل الإضافة</option><option value="draft">أضف مخفيًا في المتجر</option><option value="publish">انشر تلقائيًا للعملاء</option></select></label>
+<fieldset class="team-brief ap-stores"><legend>المتاجر</legend><label><input type="checkbox" name="stores" value="salla"> سلة</label><label><input type="checkbox" name="stores" value="shopify"> Shopify</label></fieldset>
+<div class="actions"><button>احفظ الإعدادات</button></div></form>
+<p id="ap-settings-status" role="status"></p>
+<p class="connect-meta">الهامش بعد التكلفة والشحن ورسوم الدفع، وقبل الإعلانات والمرتجعات. الأدوية والمكملات والتبغ والسلع المقلدة مستبعدة، والعطور ومستحضرات التجميل وسلع الأطفال والكهربائيات تنتظر مراجعتك دائمًا.</p></section>
 </section>
 <section id="store-studio" class="workspace-section studio" aria-labelledby="studio-title">
 <header><h2 id="studio-title" class="workspace-title">استوديو المتاجر · محلّل المتجر الناجح</h2>

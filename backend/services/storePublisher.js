@@ -1,0 +1,103 @@
+"use strict";
+
+// Lists supplier products in the owner's own Salla and Shopify stores. Credentials come from environment variables only.
+// Both paths look the product up first (Salla by SKU, Shopify by handle), so a retry updates instead of duplicating.
+
+const { readJson } = require("./boundedJson");
+
+class PublishError extends Error {}
+const SHOPIFY_VERSION = "2026-10";
+
+function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
+    let shopifyToken = null;
+
+    async function call(store, url, { method = "GET", headers = {}, body } = {}) {
+        let response;
+        try {
+            response = await fetchImpl(url, { method, redirect: "error", signal: AbortSignal.timeout(timeoutMs),
+                headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+                body: body ? JSON.stringify(body) : undefined });
+        } catch { throw new PublishError(store + ": تعذّر الاتصال بالمتجر"); }
+        if (!response.ok) {
+            await response.body?.cancel().catch(() => {});
+            throw new PublishError(store + ": " + (response.status === 401 || response.status === 403 ? "رمز الربط غير صالح أو انتهت صلاحيته" :
+                response.status === 422 ? "رفض المتجر بيانات المنتج" : "رد المتجر HTTP " + response.status));
+        }
+        try { return await readJson(response); } catch { throw new PublishError(store + ": رد غير مفهوم من المتجر"); }
+    }
+
+    const salla = {
+        configured: () => Boolean(env.NEXUS_SALLA_ACCESS_TOKEN),
+        headers: () => ({ Authorization: "Bearer " + env.NEXUS_SALLA_ACCESS_TOKEN }),
+        async list(item, visible) {
+            const base = "https://api.salla.dev/admin/v2/products";
+            const found = await call("سلة", base + "?keyword=" + encodeURIComponent(item.sku), { headers: this.headers() });
+            const existing = (found.data ?? []).find(product => product.sku === item.sku);
+            const body = { name: item.title, price: item.price, cost_price: item.cost, quantity: item.stock, description: item.html, sku: item.sku,
+                status: visible ? "sale" : "hidden", require_shipping: true, weight: item.weight, weight_type: "kg" };
+            if (!existing) Object.assign(body, { product_type: "product", images: [{ original: item.image, thumbnail: item.image, alt: item.title, default: true, sort: 1 }] });
+            const result = await call("سلة", existing ? base + "/" + existing.id : base, { method: existing ? "PUT" : "POST", headers: this.headers(), body });
+            const id = result.data?.id ?? existing?.id;
+            if (!id) throw new PublishError("سلة: لم يؤكد المتجر إنشاء المنتج");
+            return { id: String(id), url: result.data?.urls?.customer ?? result.data?.url ?? null };
+        },
+        async hide(id) {
+            await call("سلة", "https://api.salla.dev/admin/v2/products/" + encodeURIComponent(id), { method: "PUT", headers: this.headers(), body: { status: "hidden" } });
+        }
+    };
+
+    const shopify = {
+        configured: () => /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(env.NEXUS_SHOPIFY_SHOP ?? "") && Boolean(env.NEXUS_SHOPIFY_CLIENT_ID && env.NEXUS_SHOPIFY_CLIENT_SECRET),
+        async token() {
+            if (shopifyToken && shopifyToken.until > clock()) return shopifyToken.value;
+            const result = await call("Shopify", "https://" + env.NEXUS_SHOPIFY_SHOP + "/admin/oauth/access_token", { method: "POST",
+                body: { client_id: env.NEXUS_SHOPIFY_CLIENT_ID, client_secret: env.NEXUS_SHOPIFY_CLIENT_SECRET, grant_type: "client_credentials" } });
+            if (!result.access_token) throw new PublishError("Shopify: لم يصدر رمز وصول");
+            shopifyToken = { value: result.access_token, until: clock() + Math.max(60, (Number(result.expires_in) || 3600) - 300) * 1000 };
+            return shopifyToken.value;
+        },
+        async graphql(query, variables) {
+            const result = await call("Shopify", "https://" + env.NEXUS_SHOPIFY_SHOP + "/admin/api/" + SHOPIFY_VERSION + "/graphql.json",
+                { method: "POST", headers: { "X-Shopify-Access-Token": await this.token() }, body: { query, variables } });
+            if (result.errors || !result.data) throw new PublishError("Shopify: رفض المتجر الطلب (تحقق من الصلاحيات)");
+            return result.data;
+        },
+        async list(item, visible) {
+            const handle = "miracle-" + item.sku.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            const { shop } = await this.graphql("query { shop { currencyCode } }");
+            if (shop?.currencyCode !== "SAR") throw new PublishError("Shopify: عملة المتجر ليست الريال، والأسعار محسوبة بالريال");
+            const { productSet } = await this.graphql(`mutation($identifier: ProductSetIdentifiers, $input: ProductSetInput!) {
+                productSet(identifier: $identifier, input: $input, synchronous: true) { product { id onlineStoreUrl } userErrors { field message } } }`,
+            { identifier: { handle }, input: { handle, title: item.title, descriptionHtml: item.html, vendor: "MIRACLE", status: visible ? "ACTIVE" : "DRAFT",
+                files: [{ originalSource: item.image, contentType: "IMAGE", alt: item.title }],
+                productOptions: [{ name: "Title", values: [{ name: "Default Title" }] }],
+                variants: [{ optionValues: [{ optionName: "Title", name: "Default Title" }], price: String(item.price), sku: item.sku,
+                    inventoryItem: { cost: String(item.cost), tracked: false, requiresShipping: true, measurement: { weight: { value: item.weight, unit: "KILOGRAMS" } } } }] } });
+            if (productSet?.userErrors?.length || !productSet?.product?.id) throw new PublishError("Shopify: رفض المتجر بيانات المنتج");
+            const id = productSet.product.id;
+            if (visible) {
+                const { publications } = await this.graphql("query { publications(first: 20) { nodes { id name } } }");
+                const online = publications?.nodes?.find(node => node.name === "Online Store");
+                if (!online) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
+                const { publishablePublish } = await this.graphql(`mutation($id: ID!, $input: [PublicationInput!]!) {
+                    publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: online.id }] });
+                if (publishablePublish?.userErrors?.length) throw new PublishError("Shopify: أُنشئ المنتج ولم يُنشر في القناة");
+            }
+            return { id, url: "https://" + env.NEXUS_SHOPIFY_SHOP + "/products/" + handle };
+        },
+        async hide(id) {
+            const { productUpdate } = await this.graphql("mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { userErrors { message } } }",
+                { product: { id, status: "DRAFT" } });
+            if (productUpdate?.userErrors?.length) throw new PublishError("Shopify: تعذّر إخفاء المنتج");
+        }
+    };
+
+    const stores = { salla, shopify };
+    return {
+        configured: id => Boolean(stores[id]?.configured()),
+        list: (id, item, visible) => stores[id].list(item, visible),
+        hide: (id, productId) => stores[id].hide(productId)
+    };
+}
+
+module.exports = { createPublisher, PublishError };
