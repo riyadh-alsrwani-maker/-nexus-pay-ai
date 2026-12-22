@@ -21,10 +21,11 @@ function run([command, file, ...rest]) {
         flags[name] = rest[i + 1];
     }
     const number = (name, fallback) => { const v = flags[name] === undefined ? fallback : Number(flags[name]); if (!Number.isFinite(v)) throw new RangeError("Missing or invalid --" + name); return v; };
-    if (!["read", "scan", "entry", "plan"].includes(command) || !file) throw new RangeError("Usage: day-trader.js read|scan|entry|plan <candles.json> [--flag value]");
+    if (!["read", "scan", "candles", "entry", "plan"].includes(command) || !file) throw new RangeError("Usage: day-trader.js read|scan|candles|entry|plan <candles.json> [--flag value]");
     const candles = readCandles(file), reading = E.readMarket(candles); // validates every candle
     if (command === "read") { const { ema20, ema50, ...rest2 } = reading; return round({ candles: candles.length, ...rest2 }); }
     if (command === "scan") return round({ candles: candles.length, setups: E.scanSetups(candles) });
+    if (command === "candles") return round({ candles: candles.length, found: candles.map((c, i) => ({ at: i, time: c.time, patterns: E.candlePatterns(candles, i).map(p => p.id) })).slice(-number("last", 20)).filter(x => x.patterns.length), note: "A pattern describes what happened. Our study found no reliable effect on what follows." });
     if (command === "entry") return round(E.entrySignal(candles, number("span", 20)));
     // plan: stop and target first, then the replay, then the size, then the gate
     const side = flags.side === "short" ? -1 : 1, entry = number("entry", reading.price), stop = number("stop", entry - side * 2 * reading.atr), target = number("target", entry + side * 2 * Math.abs(entry - stop));

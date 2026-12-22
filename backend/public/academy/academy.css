@@ -43,7 +43,7 @@ input[type=range] { width:100%; min-height:2.75rem; accent-color:var(--gold); di
 .lobes { inset:auto 0 0; display:grid; grid-template-columns:repeat(6,1fr); background:#140c07d9; border-block-start:1px solid var(--line) }
 .lobes button { border:0; border-radius:0; background:transparent; color:var(--ink); text-align:start; padding:.7rem clamp(.6rem,1.6vw,1.5rem); font-weight:400; min-height:6rem; border-inline-start:1px solid #54412f80 }
 .lobes button:first-child { border:0 } .lobes button:not([aria-pressed=true]):hover { background:#ffffff0d } .lobes [aria-pressed=true] { background:var(--tone,var(--gold)); color:#21170d }
-.lobes b { display:block } .lobes span { font-size:.875rem; display:block; line-height:1.5 } .crew { grid-template-columns:repeat(8,1fr) } .crew button { padding-inline:clamp(.4rem,1vw,1rem) } .crew b::before { content:""; display:inline-block; width:.6rem; height:.6rem; border-radius:50%; background:var(--tone); margin-inline-end:.45rem } .crew [aria-pressed=true] b::before { background:#21170d }
+.lobes b { display:block } .lobes span { font-size:.875rem; display:block; line-height:1.5 } .crew { grid-template-columns:repeat(9,1fr) } .crew button { padding-inline:clamp(.4rem,1vw,1rem) } .crew b::before { content:""; display:inline-block; width:.6rem; height:.6rem; border-radius:50%; background:var(--tone); margin-inline-end:.45rem } .crew [aria-pressed=true] b::before { background:#21170d }
 .meter { display:block; position:relative; height:.35rem; margin-block-start:.5rem; background:#8d755b55; border-radius:9px; direction:ltr } .meter i { position:absolute; inset-block:0; border-radius:9px; background:currentColor }
 .meter.mid::after { content:""; position:absolute; left:50%; inset-block:-3px; width:1px; background:currentColor }
 
@@ -54,6 +54,7 @@ input[type=range] { width:100%; min-height:2.75rem; accent-color:var(--gold); di
 
 .reading { background:var(--night) }
 .row { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:1rem 2rem; margin-block-end:1.5rem }
+.moves { margin-block:1.25rem } .moves header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.8rem } .moves h3 { margin:0 } .moves #candle-now { min-height:3.5em; margin:.6rem 0; font-weight:700; color:var(--gold) } .moves ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.9rem 2rem } .moves li span { color:var(--soft); font-size:.875rem; margin-inline-start:.6rem } .moves li small { display:block; font-size:.9rem; line-height:1.6 }
 .controls { display:flex; flex-wrap:wrap; gap:.8rem; align-items:end } .controls label { font-size:.875rem }
 .reading-grid { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(0,1fr); gap:clamp(1.5rem,3vw,3rem) }
 figure { margin:0 } .chart { position:relative; height:25rem; direction:ltr } .chart svg { width:100%; height:100%; display:block; touch-action:pan-y }
@@ -100,8 +101,8 @@ footer { background:var(--deep); color:var(--soft) } footer .wrap { padding-bloc
   .intro { width:auto; inset-inline:1rem; inset-block-start:3.8rem } .intro h1 { font-size:1.55rem } .intro p { font-size:.92rem; margin:0 }
   .modes { inset-block-start:9.6rem; inset-inline:1rem auto } .modes button { padding-inline:.8rem } .hud { inset-block-start:13.4rem; inset-inline:1rem auto }
   .stage[data-mode=professor] .modes { inset-block-start:4rem } .bubble { inset-inline:1rem; width:auto; inset-block-end:13rem } .bubble p { min-height:0 }
-  .lobes { grid-template-columns:repeat(3,1fr) } .lobes button { border-block-start:1px solid #54412f80; padding:.5rem .6rem } .crew button { min-height:5.4rem }
-  .crew { grid-template-columns:repeat(4,1fr) } .crew button { padding:.45rem .35rem } .crew span { font-size:.8rem }
+  .lobes { grid-template-columns:repeat(3,1fr) } .lobes button { border-block-start:1px solid #54412f80; padding:.5rem .6rem } .crew button { min-height:4.2rem }
+  .crew { grid-template-columns:repeat(3,1fr) } .crew button { padding:.45rem .35rem } .crew span { font-size:.8rem }
   .scene-tools { inset-inline:0; justify-content:center; inset-block-end:12.4rem } .scene-tools button { padding-inline:.7rem; font-size:.92rem } .subtitle { inset-block-end:16rem }
   .plan-list { grid-template-columns:minmax(0,1fr) } .plan { border:0; border-block-start:1px solid var(--line) } #lesson { min-height:0 } .chart,.training .chart { height:20rem }
 }
@@ -114,5 +115,7 @@ footer { background:var(--deep); color:var(--soft) } footer .wrap { padding-bloc
 html[dir=ltr] .subtitle b::after { content:": " }
 
 .learned { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1.5rem 3rem; margin-block-end:2rem }
+.audit { border-block:2px solid var(--rule,#6a533d); padding-block:1.5rem; margin-block-end:2rem } .audit header { margin-block-end:1rem } .audit h3 { margin:0 } .audit #audit-verdict { font-size:1.25rem; font-weight:700; margin:.35rem 0 0 } .audit[data-state=harmful] #audit-verdict { color:#8f2a1b }
+.audit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:1rem 2.5rem; margin-block-end:1.25rem } .audit h4 { margin:0 0 .4rem; font-size:1rem } .audit ul { margin:0; padding-inline-start:1.1rem } .audit li { margin-block-end:.45rem; line-height:1.7 }
 .proof-bar { height:.7rem; border-radius:9rem; background:#d9c8ad; overflow:hidden } .proof-bar i { display:block; height:100%; background:#b8402f; border-radius:9rem }
 .qr { display:block; width:11rem; margin-block:1rem .4rem; border-radius:.5rem; image-rendering:pixelated } .warn { color:#ffc9a8 }

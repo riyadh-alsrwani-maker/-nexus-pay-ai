@@ -210,13 +210,21 @@
 </section>
 <section id="trading-academy" class="workspace-section" aria-labelledby="pr-title">
 <header class="ap-head"><div><h2 id="pr-title" class="workspace-title">بروفيسور التداول · الاشتراكات</h2>
-<p class="studio-lead">غرفة تداول ثلاثية الأبعاد بستة وكلاء وبروفيسور. التداول فيها ورقي وتعليمي، ولا يتصل أي وكيل بوسيط حقيقي.</p></div>
+<p class="studio-lead">غرفة تداول ثلاثية الأبعاد بثمانية وكلاء وبروفيسور ومراجع. التداول فيها ورقي وتعليمي، ولا يتصل أي وكيل بوسيط حقيقي.</p></div>
 <a class="pr-open" href="/academy/" target="_blank" rel="noopener">افتح غرفة التداول</a></header>
 <p id="pr-state" class="ap-state" role="status"></p>
 <div class="studio-cards" id="pr-cards"></div>
+<section class="connect" aria-labelledby="pr-audit-title"><h3 id="pr-audit-title">المراجع الصادق</h3>
+<p class="studio-lead">يكتب تقريرًا كل أسبوع عن الغرفة الحية: ما نجح، وما فشل، وما يجب أن يتوقف. إذا ثبت الضرر أوقف الصفقات التجريبية الجديدة، ولا يستأنفها أحد غيرك.</p>
+<div id="pr-audits"></div>
+<form id="pr-claims" class="studio-form"><label class="team-brief">افحص نصًا تسويقيًا قبل نشره<textarea name="text" rows="4" minlength="10" maxlength="6000" required placeholder="الصق نص الإعلان أو وصف المنتج"></textarea></label><div class="actions"><button>افحص النص</button></div></form>
+<div id="pr-claims-result" role="status"></div></section>
 <section class="connect" aria-labelledby="pr-okx-title"><h3 id="pr-okx-title">OKX · الحساب التجريبي</h3>
 <p class="studio-lead">يحلّل الوكلاء ست عملات كل ساعة ويرسلون أوامر الشراء والبيع إلى حساب OKX التجريبي. الأموال وهمية، ولا يستطيع هذا الربط الوصول إلى حسابك الحقيقي.</p>
 <p id="pr-okx-state" role="status"></p><div class="actions"><button type="button" id="pr-okx-toggle" hidden></button></div><ul id="pr-okx-trades" class="pr-list"></ul></section>
+<section class="connect" aria-labelledby="pr-binance-title"><h3 id="pr-binance-title">Binance · الحساب التجريبي</h3>
+<p class="studio-lead">القرارات نفسها تُرسل إلى Binance Demo Trading. الأموال وهمية، ولا يعرف هذا الربط عنوان الحساب الحقيقي أصلًا.</p>
+<p id="pr-binance-state" role="status"></p><div class="actions"><button type="button" id="pr-binance-toggle" hidden></button></div><ul id="pr-binance-trades" class="pr-list"></ul></section>
 <section class="connect" aria-labelledby="pr-codes-title"><h3 id="pr-codes-title">رموز الاشتراك للبيع في المتاجر</h3>
 <p class="studio-lead">أنشئ دفعة رموز، ثم أضفها أكوادًا لمنتج رقمي في سلة أو زد. يصل الرمز للعميل بعد الدفع ويفعّله في صفحة الأكاديمية. تظهر الرموز هنا مرة واحدة فقط، فانسخها فورًا.</p>
 <form id="pr-codes" class="studio-form">

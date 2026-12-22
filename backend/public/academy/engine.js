@@ -217,6 +217,28 @@
             { id: "oversold_bounce", hit: r[n - 1] < 30 && closes[n] > closes[n - 1] }];
     }
 
+    // Candlestick patterns, read on closed candles only. Each has a written definition, so two readers always agree.
+    // `side` is the direction tradition gives it; whether that direction follows is a separate question (see candle-study.js).
+    const PATTERNS = { hammer: 1, shooting_star: -1, bullish_engulfing: 1, bearish_engulfing: -1, morning_star: 1, evening_star: -1, strong_up: 1, strong_down: -1, inside: 0, doji: 0 };
+    function candlePatterns(candles, i = candles.length - 1) {
+        if (i < 15) return [];
+        const [a, p, c] = [candles[i - 2], candles[i - 1], candles[i]], body = k => Math.abs(k.close - k.open), range = c.high - c.low;
+        if (!(range > 0)) return [];
+        const top = Math.max(c.open, c.close), low = Math.min(c.open, c.close), size = body(c), upper = c.high - top, lower = low - c.low, green = c.close > c.open, red = c.close < c.open;
+        let usual = 0; for (let k = i - 10; k < i; k++) usual += body(candles[k]) / 10;
+        const fell = p.close < candles[i - 6].close, rose = p.close > candles[i - 6].close; // where price came from decides the name
+        const found = {
+            hammer: fell && size > 0.1 * range && lower >= 2 * size && upper <= 0.15 * range,
+            shooting_star: rose && size > 0.1 * range && upper >= 2 * size && lower <= 0.15 * range,
+            bullish_engulfing: fell && green && p.close < p.open && c.open <= p.close && c.close >= p.open && size > body(p),
+            bearish_engulfing: rose && red && p.close > p.open && c.open >= p.close && c.close <= p.open && size > body(p),
+            morning_star: a.close < candles[i - 7].close && a.close < a.open && body(a) > usual && body(p) < 0.4 * body(a) && green && c.close > (a.open + a.close) / 2,
+            evening_star: a.close > candles[i - 7].close && a.close > a.open && body(a) > usual && body(p) < 0.4 * body(a) && red && c.close < (a.open + a.close) / 2,
+            strong_up: green && size >= 0.85 * range && size > 1.5 * usual, strong_down: red && size >= 0.85 * range && size > 1.5 * usual,
+            inside: c.high < p.high && c.low > p.low, doji: size <= 0.1 * range };
+        return Object.keys(PATTERNS).filter(id => found[id]).map(id => ({ id, side: PATTERNS[id] }));
+    }
+
     // Entry Timer: only a completed candle that closes above the highest close of the `span` candles before it counts.
     function entrySignal(candles, span = 20) {
         const closes = candles.map(c => c.close), level = Math.max(...closes.slice(-span - 1, -1)), last = closes[closes.length - 1];
@@ -249,5 +271,5 @@
         return { exit, reason, pnl, r: pnl / trade.riskMoney };
     }
 
-    return { MIN_CANDLES, simulate, ema, rsi, atr, macdHistogram, swings, readMarket, positionSize, timeMachine, entrySignal, scanSetups, gradePlan, stepTrade, closeTrade };
+    return { MIN_CANDLES, simulate, ema, rsi, atr, macdHistogram, swings, readMarket, positionSize, timeMachine, entrySignal, scanSetups, candlePatterns, PATTERNS, gradePlan, stepTrade, closeTrade };
 });

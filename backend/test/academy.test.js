@@ -68,7 +68,7 @@ test("the trading room never breaks its own limits and its account always adds u
         const desk = D.createDesk({ markets: D.trainingMarkets(seed * 1000) });
         for (let cycle; (cycle = desk.runCycle());) {
             seen.add(cycle.verdict);
-            assert.deepEqual(cycle.steps.map(s => s.agent), ["MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER", "TRADING_PROFESSOR"]);
+            assert.deepEqual(cycle.steps.map(s => s.agent), ["MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER", "TRADING_PROFESSOR", "HONEST_AUDITOR"]);
             const view = desk.view();
             assert.ok(view.cash >= 0 && view.positions <= D.RULES.maxOpen);
         }
@@ -179,6 +179,7 @@ test("the scanner finds each setup, and the skill's command line plans, blocks a
     assert.equal(run(["plan", file, "--balance", "10000", "--risk", "5"]).verdict, "BLOCK");
     assert.equal(run(["scan", file]).setups.length, 5);
     assert.equal(run(["read", file]).lobes.length, 6);
+    assert.ok(run(["candles", file, "--last", "200"]).found.length > 5);
     assert.throws(() => run(["plan", file]), /balance/);
     assert.throws(() => run(["buy", file]), /Usage/);
 });
@@ -230,7 +231,7 @@ test("every visible string has an English version and the lessons match one to o
         assert.ok(!arabic.test(value), value);
         assert.deepEqual((value.match(/\{\d\}/g) ?? []).sort(), (key.match(/\{\d\}/g) ?? []).sort(), key);
     }
-    for (const file of ["academy.js", "desk.js", "memory.js", "floor3d.js"]) {
+    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js"]) {
         const code = fs.readFileSync(path.join(dir, file), "utf8");
         for (const [, key] of code.matchAll(/\bt\("([^"]*)"\)/g)) if (!(key in table)) missing.push(key);
         // With every t("…") removed, Arabic may remain only inside tagged templates, comments and the language button.
@@ -409,4 +410,116 @@ test("the hourly decision uses the forming candle's open and matches the record 
     const fresh = seen.filter(Boolean).flatMap(d => d.open.filter(p => p.isNew).map(p => p.key));
     assert.ok(fresh.length > 3);
     for (const key of fresh.slice(0, -1)) assert.ok(real.has(key), key);
+});
+
+test("the honest auditor accuses only on evidence, stops new demo trades, and never resumes them", async () => {
+    const A = require("../public/academy/auditor"), { createAuditor, weekOf } = require("../services/auditor");
+    // One rule clearly hurts, one clearly helps, one does nothing; the block effect is shared by every idea in it.
+    const judge = A.createAuditor();
+    for (let i = 0; i < 3000; i++) judge.add({ trend: i % 2 === 0, votes: i % 3 === 0, close: i % 5 === 0 }, (i % 2 ? 0.6 : -0.6) + (i % 3 ? -0.5 : 0.5) + ((i * 7) % 11 - 5) / 5 + Math.sin(Math.floor(i / 2 / 60)) / 3, Math.floor(i / 2));
+    const flat = [{ equity: 100, benchmark: 100 }, { equity: 90, benchmark: 120 }, { equity: 95, benchmark: 110 }], states = r => Object.fromEntries(r.rules.map(x => [x.id, x.state]));
+    const verdict = judge.verdict([1, -1], flat);
+    assert.deepEqual(states(verdict), { trend: "harmful", votes: "useful", close: "unproven", calm: "collecting", time: "collecting", candle: "collecting", memory: "collecting" });
+    assert.equal(verdict.state, "harmful");
+    assert.ok(Math.abs(verdict.drop + 0.1) < 1e-9 && Math.abs(verdict.holdDrop + 1 / 12) < 1e-9);
+    const quiet = A.createAuditor();
+    assert.equal(quiet.verdict(Array(99).fill(-1), flat).state, "collecting");
+    assert.equal(quiet.verdict(Array.from({ length: 200 }, (_, i) => (i % 5 ? -1 : 2)), flat).state, "harmful");
+    assert.equal(quiet.verdict(Array.from({ length: 200 }, (_, i) => (i % 3 ? -1 : 2)), flat).state, "unproven");
+    const strong = Array.from({ length: 200 }, (_, i) => (i % 2 ? -1 : 2));
+    assert.equal(quiet.verdict(strong, flat).state, "unproven", "good trades that trail holding prove nothing");
+    assert.equal(quiet.verdict(strong, [flat[0], { equity: 130, benchmark: 110 }]).state, "proven");
+
+    const db = new Database(":memory:"); let now = Date.parse("2026-12-26T20:59:00Z"), facts = null, paused = false; const trail = [];
+    assert.equal(weekOf(now), "2026-12-20"); assert.equal(weekOf(now + 60_000), "2026-12-27"); // Sunday 00:00 in Riyadh
+    const auditor = createAuditor(db, { room: () => facts && { audit: facts }, demos: [{ view: () => ({ paused }), setPaused: v => { paused = v; } }], clock: () => now, audit: a => trail.push(a) });
+    assert.equal(auditor.check(), null);
+    facts = quiet.verdict([1], flat); assert.equal(auditor.check(), null, "no ideas, no report");
+    facts = verdict; assert.equal(auditor.check().state, "harmful"); assert.equal(paused, true);
+    paused = false; assert.equal(auditor.check(), null); assert.equal(paused, false, "one report a week; the owner's choice stands until then");
+    now += 7 * 86_400_000; auditor.check(); assert.equal(paused, true);
+    now += 7 * 86_400_000; facts = { ...verdict, state: "unproven", rules: [] }; auditor.check(); assert.equal(paused, true, "only the owner resumes");
+    assert.deepEqual(auditor.list().map(r => [r.state, r.stopped]), [["unproven", false], ["harmful", true], ["harmful", true]]);
+    assert.ok(auditor.list()[1].stop.length >= 2 && trail.includes("honest_auditor_stopped_demo"));
+});
+
+test("the auditor blocks promises the record does not support and lets honest wording through", () => {
+    const { checkClaims } = require("../services/claimCheck"), notice = " محتوى تعليمي، والتداول قد يؤدي إلى خسارة رأس المال.";
+    for (const text of ["تداول معنا وربح مضمون كل شهر.", "تداول بدون مخاطرة.", "توصيات يومية للأسهم.", "الذكاء الاصطناعي يتداول نيابة عنك.", "ضاعف أموالك مع التداول.", "تداول بنسبة نجاح 90٪.", "تعلّم التداول واربح 500 ريال يوميًا.",
+        "انضم لأكاديمية التداول وحقق 20٪ شهريًا.", "تعلّم التداول وحقّق أرباحًا خيالية.", "لا تفوّت أرباحًا مضمونة من التداول.", "وكلاؤنا يتفوقون؟ نعم، تداولنا يهزم السوق."]) assert.equal(checkClaims(text + notice).verdict, "BLOCK", text);
+    for (const text of ["Guaranteed profits from AI trading.", "Risk-free crypto trading.", "Daily VIP signals for stocks.", "Our AI trades for you.", "Make $500 a day trading.", "Trading with a 90% win rate."]) assert.equal(checkClaims(text + " Trading can lose capital: you can lose money.").verdict, "BLOCK", text);
+    for (const text of ["تعلّم التداول وإدارة المخاطرة. لا نقدّم توصيات، ولا نعد بأي ربح مضمون.", "غرفة تداول وهمية تتعلم فيها. لا يوجد ربح مضمون في التداول."]) assert.equal(checkClaims(text + notice).verdict, "PASS", text);
+    assert.equal(checkClaims("Learn trading and risk management. We do not give signals and never promise guaranteed profit. You can lose money.").verdict, "PASS");
+    assert.deepEqual(checkClaims("تعلّم التداول مع بروفيسور.").problems.map(p => p.reason), ["لا يوجد تنبيه مخاطر"]);
+    assert.deepEqual(checkClaims("عطر عود فاخر بخصم 20٪."), { trading: false, verdict: "PASS", problems: [] });
+    const guide = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/AI-TRADING-PROFESSOR.md"), "utf8");
+    const listing = guide.split("\n").filter(l => l.startsWith("> ")).join("\n");
+    assert.deepEqual(checkClaims(listing), { trading: true, verdict: "PASS", problems: [] });
+    const pack = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/ATTEMIS-LAUNCH.md"), "utf8").split(/^## /m).slice(1);
+    assert.ok(pack.length >= 6);
+    for (const post of pack) assert.deepEqual(checkClaims(post), { trading: true, verdict: "PASS", problems: [] }, post.split("\n")[0]);
+});
+
+test("candlestick patterns follow their written definitions and never look ahead", () => {
+    const k = (open, high, low, close) => ({ open, high, low, close, volume: 1 }), falling = Array.from({ length: 20 }, (_, i) => k(120 - i, 120.4 - i, 118.6 - i, 119 - i)), rising = Array.from({ length: 20 }, (_, i) => k(100 + i, 101.4 + i, 99.6 + i, 101 + i));
+    const ids = list => E.candlePatterns(list).map(p => p.id);
+    assert.deepEqual(ids([...falling, k(100, 100.6, 96, 100.5)]), ["hammer"]);
+    assert.deepEqual(ids([...rising, k(120, 120.6, 116, 120.5)]), [], "the same candle after a rise is not a hammer");
+    assert.deepEqual(ids([...rising, k(121, 125, 120.4, 120.5)]), ["shooting_star"]);
+    assert.ok(ids([...falling, k(99.9, 101.6, 99.4, 101.3)]).includes("bullish_engulfing"));
+    assert.ok(ids([...rising, k(120.1, 120.5, 118.4, 118.7)]).includes("bearish_engulfing"));
+    assert.ok(ids([...falling, k(101, 101.2, 95, 95.2), k(95, 95.6, 94.4, 95.3), k(95.4, 100, 95.2, 99.8)]).includes("morning_star"));
+    assert.ok(ids([...rising, k(120, 126, 119.8, 125.8), k(126, 126.6, 125.4, 125.7), k(125.6, 125.8, 121, 121.2)]).includes("evening_star"));
+    assert.deepEqual(ids([...falling, k(100, 103.1, 99.9, 103)]).filter(id => id === "strong_up"), ["strong_up"]);
+    assert.ok(ids([...falling, k(101, 102, 100, 101.05)]).includes("doji"));
+    assert.deepEqual(E.candlePatterns([...falling, k(5, 5, 5, 5)]), []);
+    const candles = E.simulate(300, 8), early = candles.slice(0, 200);
+    for (let i = 0; i < 200; i++) assert.deepEqual(E.candlePatterns(candles, i), E.candlePatterns(early, i));
+    assert.deepEqual(Object.keys(D.CANDLES), Object.keys(E.PATTERNS));
+});
+
+test("the Binance link knows only the demo address, never repeats an order, and can always leave a trade", async () => {
+    const { createBinanceDemo, binanceDemoConfig } = require("../services/binanceDemo"), db = new Database(":memory:"), sent = [], orders = new Map();
+    let now = Date.parse("2026-12-22T14:03:00Z"), lose = false, blocked = false;
+    const env = { NEXUS_BINANCE_DEMO_ENABLED: "true", NEXUS_BINANCE_DEMO_API_KEY: "test-key", NEXUS_BINANCE_DEMO_API_SECRET: "test-secret" };
+    assert.equal(binanceDemoConfig({ ...env, NEXUS_BINANCE_DEMO_ENABLED: "" }), null);
+    const fetchImpl = async (url, options) => {
+        const u = new URL(url), q = u.searchParams;
+        assert.equal(u.origin, "https://demo-api.binance.com");
+        if (blocked) return new Response("Service unavailable from a restricted location", { status: 451 });
+        if (u.pathname.endsWith("/exchangeInfo")) return Response.json({ symbols: [{ filters: [{ filterType: "LOT_SIZE", stepSize: "0.00001000", minQty: "0.00001000" }] }] });
+        assert.equal(options.headers["X-MBX-APIKEY"], "test-key");
+        const signature = q.get("signature"); q.delete("signature");
+        assert.equal(signature, require("node:crypto").createHmac("sha256", "test-secret").update(q.toString()).digest("hex"));
+        if (u.pathname.endsWith("/account")) return Response.json({ balances: [{ asset: "BTC", free: "0.0025075" }] });
+        if (options.method === "POST") {
+            const o = Object.fromEntries(q); assert.ok(!orders.has(o.newClientOrderId), "sent twice"); assert.match(o.newClientOrderId, /^[a-z0-9]{1,36}$/);
+            sent.push(o); orders.set(o.newClientOrderId, { status: "FILLED", executedQty: o.quantity ?? "0.00251", cummulativeQuoteQty: "248.49" });
+            if (lose) { lose = false; throw new Error("connection lost"); }
+            return Response.json(orders.get(o.newClientOrderId));
+        }
+        const found = orders.get(q.get("origClientOrderId"));
+        return found ? Response.json(found) : Response.json({ code: -2013, msg: "Order does not exist." }, { status: 400 });
+    };
+    const demo = createBinanceDemo(db, { config: binanceDemoConfig(env), fetchImpl, clock: () => now });
+    const idea = { key: "BTC-USDT@14", symbol: "BTC-USDT", time: "2026-12-22T14:00:00.000Z", isNew: true, share: 0.9 };
+    lose = true; await demo.follow({ open: [idea] });
+    assert.equal(demo.view().trades[0].status, "buying");
+    await demo.follow({ open: [idea] });
+    assert.equal(sent.length, 1);
+    assert.deepEqual([sent[0].symbol, sent[0].side, sent[0].type, sent[0].quoteOrderQty], ["BTCUSDT", "BUY", "MARKET", "250.00"]);
+    assert.ok(Math.abs(demo.view().trades[0].bought - 99000) < 1);
+    demo.setPaused(true); now += 3_600_000;
+    await demo.follow({ open: [] });
+    assert.deepEqual([sent[1].side, sent[1].quantity, demo.view().trades[0].status], ["SELL", "0.00250", "closed"]);
+    demo.setPaused(false); blocked = true;
+    await demo.follow({ open: [{ ...idea, key: "ETH-USDT@15", symbol: "ETH-USDT", time: new Date(now).toISOString() }] });
+    assert.equal(demo.view().lastError, "Binance 451");
+    blocked = false; now += 3_600_000; const before = sent.length;
+    await demo.follow({ open: [{ ...idea, key: "ETH-USDT@15", symbol: "ETH-USDT", time: new Date(now - 3_600_000).toISOString() }] });
+    assert.equal(sent.length, before, "an order that never arrived is not sent an hour late");
+    assert.equal(demo.view().trades.find(t => t.symbol === "ETH-USDT").status, "refused");
+    blocked = true; await demo.follow({ open: [{ ...idea, key: "SOL-USDT@16", symbol: "SOL-USDT", time: new Date(now).toISOString() }] });
+    assert.ok(!JSON.stringify(demo.view()).includes("test-"));
+    await createBinanceDemo(new Database(":memory:"), { config: null, fetchImpl: () => assert.fail("no keys, no calls") }).follow({ open: [idea] });
 });

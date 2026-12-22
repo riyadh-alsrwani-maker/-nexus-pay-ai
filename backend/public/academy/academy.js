@@ -7,6 +7,7 @@ const el = (tag, text, cls) => { const node = document.createElement(tag); if (t
 const num = (v, d = 2) => (v == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v));
 const pct = (v, d = 1) => (v == null ? "—" : num(v * 100, d) + t("٪"));
 const signed = (v, d = 2) => "\u2066" + (v > 0 ? "+" : "") + num(v, d) + "\u2069";
+const inR = (v, d = 2) => "\u2066" + (v > 0 ? "+" : "") + num(v, d) + "R\u2069";
 // Browser storage is a convenience: the page works without it.
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
@@ -70,15 +71,15 @@ $("listen").onclick = () => {
 /* Charts (SVG, left to right) */
 const NS = "http://www.w3.org/2000/svg";
 const svg = (tag, attrs, parent) => { const node = document.createElementNS(NS, tag); for (const k in attrs) node.setAttribute(k, attrs[k]); parent?.append(node); return node; };
-function drawChart(box, list, { ema20, ema50, levels = [], label = c => (typeof c.time === "string" ? c.time.slice(0, 10) : t("شمعة ") + (c.time + 1)) } = {}) {
+function drawChart(box, list, { ema20, ema50, levels = [], scale = list, slots = list.length, marks = [], label = c => (typeof c.time === "string" ? c.time.slice(0, 10) : t("شمعة ") + (c.time + 1)) } = {}) {
     box.replaceChildren();
     const W = box.clientWidth, H = box.clientHeight || 400;
     if (W < 50) return;
     const style = getComputedStyle(box), w = W - parseFloat(style.paddingLeft) * 2, h = H - parseFloat(style.paddingTop) * 2;
     const root = svg("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": t("رسم شموع") }, box);
     const right = 62, top = 8, bottom = 24, plot = w - right;
-    const values = [...list.flatMap(c => [c.high, c.low]), ...levels.map(l => l.price)];
-    const hi = Math.max(...values), lo = Math.min(...values), y = v => top + (hi - v) / (hi - lo || 1) * (h - top - bottom), step = plot / list.length, x = i => (i + 0.5) * step;
+    const values = [...scale.flatMap(c => [c.high, c.low]), ...levels.map(l => l.price)];
+    const hi = Math.max(...values), lo = Math.min(...values), y = v => top + (hi - v) / (hi - lo || 1) * (h - top - bottom), step = plot / slots, x = i => (i + 0.5) * step;
     for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; svg("line", { x1: 0, x2: plot, y1: y(v), y2: y(v), stroke: "#54412f", "stroke-width": 0.6 }, root); svg("text", { x: plot + 8, y: y(v) + 4 }, root).textContent = num(v, v > 1000 ? 0 : 2); }
     const bw = Math.max(1.5, Math.min(9, step - 2));
     list.forEach((c, i) => {
@@ -92,6 +93,7 @@ function drawChart(box, list, { ema20, ema50, levels = [], label = c => (typeof 
         svg("path", { d, fill: "none", "stroke-width": 2, ...attrs }, root);
     }
     for (const l of levels) { svg("line", { x1: 0, x2: plot, y1: y(l.price), y2: y(l.price), stroke: l.color, "stroke-width": 1.5, "stroke-dasharray": l.dash ?? "none" }, root); const mark = svg("text", { x: 6, y: y(l.price) - 5, style: "fill:#f8efe1;font-size:13px" }, root); mark.textContent = l.name; }
+    for (const m of marks) { const c = list[m.at], near = m.at / slots; if (!c) continue; svg("circle", { cx: x(m.at), cy: Math.max(4, y(c.high) - 9), r: 3.5, fill: "#e6bd6c" }, root); if (m.name) svg("text", { x: x(m.at), y: Math.max(14, y(c.high) - 18), "text-anchor": near < 0.2 ? "start" : near > 0.8 ? "end" : "middle", style: "fill:#f8efe1;font-size:14px;font-weight:700" }, root).textContent = m.name; }
     svg("text", { x: 0, y: h - 5 }, root).textContent = label(list[0]);
     svg("text", { x: plot, y: h - 5, "text-anchor": "end" }, root).textContent = label(list.at(-1));
     const cross = svg("line", { y1: top, y2: h - bottom, stroke: "#f8efe1", "stroke-width": 0.8, visibility: "hidden" }, root), tip = el("div", null, "tip"); tip.hidden = true; box.append(tip);
@@ -131,7 +133,7 @@ function renderChart() {
 function showReading() {
     reading = E.readMarket(candles);
     professor?.setCandles(candles, reading.ema20); professor?.setStrength(reading.lobes);
-    renderChart(); renderSetups();
+    stopCandles(); renderChart(); renderSetups(); renderCandles();
     const { similar, baseline, horizon } = reading.history;
     $("past").replaceChildren(...[[t("حالات مشابهة"), similar, "bar now"], [t("كل الفترات"), baseline, "bar"]].map(([name, data, cls]) => {
         const row = el("div", null, cls), head = el("div"), track = el("div", null, "track"), fill = el("i");
@@ -147,6 +149,41 @@ function showReading() {
     say(lead === "flat" ? t("قراءاتي الأربع لا تتفق على جهة في هذا الشارت. عدم الوضوح معلومة مهمة. اضغط أي منطقة من عقلي لأشرح دليلها.")
         : t`${votes === of ? t("قراءاتي الأربع كلها تصف") : t`${votes} من ${of} قراءات تصف`} حركة ${lead === "up" ? t("صاعدة") : t("هابطة")} سابقة. هذا وصف لما حدث، وليس توقعًا. اضغط أي منطقة من عقلي لأشرح دليلها.`);
 }
+/* Candle movement: each candle is drawn as it forms, and its pattern is named only after it closes */
+const SEEN = 36;
+// Ten sessions later on 468 US stocks: [times seen, share that went the pattern's way, share of all days]. From candle-study.js.
+const STUDY = { hammer: [9289, 0.547, 0.558], shooting_star: [9220, 0.439, 0.440], bullish_engulfing: [10907, 0.559, 0.558], bearish_engulfing: [15186, 0.452, 0.440], morning_star: [9505, 0.559, 0.558], evening_star: [9272, 0.448, 0.440], strong_up: [16259, 0.561, 0.558], strong_down: [14690, 0.420, 0.440], inside: [71373, 0.551, 0.558], doji: [62008, 0.558, 0.558] };
+const recentPatterns = () => Array.from({ length: SEEN }, (_, i) => candles.length - SEEN + i).map(i => ({ i, found: E.candlePatterns(candles, i) })).filter(x => x.found.length);
+let moving = 0;
+function renderCandles() {
+    const list = recentPatterns().slice(-4).reverse(), ago = i => candles.length - 1 - i;
+    $("candle-list").replaceChildren(...(list.length ? list.map(({ i, found }) => { const [name, rule] = D.CANDLES[found[0].id], li = el("li"); li.append(el("b", name), el("span", ago(i) ? t`قبل ${ago(i)} شمعة` : t("آخر شمعة")), el("small", rule)); return li; }) : [el("li", t("لا نمط معروف في الشموع الأخيرة."))]));
+    $("candle-study").replaceChildren(...Object.entries(STUDY).map(([id, [seen, after, usual]]) => { const tr = el("tr"); tr.append(el("td", D.CANDLES[id][0]), el("td", { "1": t("صعود"), "-1": t("هبوط"), "0": t("صعود") }[E.PATTERNS[id]]), el("td", num(seen)), el("td", pct(after)), el("td", pct(usual))); return tr; }));
+}
+function stopCandles() { if (!moving) return; cancelAnimationFrame(moving); moving = 0; $("candle-play").textContent = t("شغّل حركة الشموع"); $("candle-now").textContent = ""; }
+function playCandles() {
+    if (moving) { stopCandles(); return renderChart(); }
+    const list = candles.slice(-SEEN), first = candles.length - SEEN, quick = matchMedia("(prefers-reduced-motion: reduce)").matches, FORM = quick ? 1 : 620, REST = quick ? 700 : 130, NAMED = 1300;
+    let k = 0, began = performance.now(), painted = 0, marks = [];
+    $("candle-play").textContent = t("أوقف الحركة"); $("candle-now").textContent = "";
+    $("chart").scrollIntoView({ block: "nearest", behavior: quick ? "auto" : "smooth" });
+    const paint = part => drawChart($("chart"), [...list.slice(0, k), part], { scale: list, slots: SEEN, marks });
+    const frame = now => {
+        const c = list[k], time = now - began, found = E.candlePatterns(candles, first + k)[0];
+        if (time < FORM) {
+            // Only four prices are known, so the route between them is an illustration: the near end first, then the far one, then the close.
+            const route = c.close >= c.open ? [c.open, c.low, c.high, c.close] : [c.open, c.high, c.low, c.close], leg = Math.min(2, Math.floor(time / FORM * 3)), f = time / FORM * 3 - leg, close = route[leg] + (route[leg + 1] - route[leg]) * f, seen = [...route.slice(0, leg + 1), close];
+            if (now - painted > 30) { painted = now; paint({ ...c, close, high: Math.max(...seen), low: Math.min(...seen) }); }
+        } else if (marks.done !== k) {
+            marks = marks.map(m => ({ at: m.at })); if (found) { marks.push({ at: k, name: D.CANDLES[found.id][0] }); $("candle-now").textContent = D.CANDLES[found.id].join(": "); }
+            marks.done = k; paint(c);
+        }
+        if (time > FORM + (found ? NAMED : REST)) { k++; began = now; if (k === list.length) { moving = 0; stopCandles(); $("candle-play").textContent = t("أعد الحركة"); return; } }
+        moving = requestAnimationFrame(frame);
+    };
+    moving = requestAnimationFrame(frame);
+}
+$("candle-play").onclick = playCandles;
 let loading = 0;
 async function load() {
     const symbol = $("symbol").value, current = ++loading;
@@ -213,9 +250,9 @@ $("sim-replay").onclick = () => {
     const plan = simPlan(); let r;
     try { r = E.timeMachine(past(), sim.trade ? { side: sim.trade.side, entry: past().at(-1).close, stop: sim.trade.stop, target: sim.trade.target } : plan); }
     catch { return report(t("لا يمكن إعادة الخطة"), t("الوقف أو الهدف خارج نطاق السعر الحالي.")); }
-    report(t("آلة الزمن: ") + VERDICT[r.verdict], t`الهدف أولًا ${pct(r.target, 0)}، والوقف أولًا ${pct(r.stop, 0)}، ولا هذا ولا ذاك خلال ${r.horizon} شمعة ${pct(r.neither, 0)}. من الحالات المحسومة وصل الهدف أولًا في ${pct(r.share, 0)}، والتعادل قبل الرسوم عند ${pct(r.breakeven, 0)}. متوسط النتيجة ${signed(r.averageR)}R.`);
+    report(t("آلة الزمن: ") + VERDICT[r.verdict], t`الهدف أولًا ${pct(r.target, 0)}، والوقف أولًا ${pct(r.stop, 0)}، ولا هذا ولا ذاك خلال ${r.horizon} شمعة ${pct(r.neither, 0)}. من الحالات المحسومة وصل الهدف أولًا في ${pct(r.share, 0)}، والتعادل قبل الرسوم عند ${pct(r.breakeven, 0)}. متوسط النتيجة ${inR(r.averageR)}.`);
     const bar = el("div", null, "odds"); bar.setAttribute("aria-hidden", "true"); for (const [k, cls] of [["target", "t"], ["neither", "n"], ["stop", "s"]]) { const part = el("i", null, cls); part.style.width = r[k] * 100 + "%"; bar.append(part); }
-    $("sim-status").append(bar, el("p", t`محاكاة من ${r.sample} شمعة سابقة لهذا الشارت، البذرة ${r.seed}. ليست توقعًا.`, "note"));
+    $("sim-status").append(bar, el("p", t`محاكاة من ${r.sample} شمعة سابقة لهذا الشارت، البذرة ${r.seed}. ليست توقعًا.`, "note"), el("p", t("اختبرناها على 64,050 خطة لأسهم أمريكية: قالت إن الهدف يصل أولًا في 37٪، وحدث ذلك في 32٪. ولم تكن الخطط التي فضّلتها أفضل من غيرها. استخدمها لفهم المخاطرة، لا لاختيار الصفقة."), "note"));
 };
 function advance(steps) {
     for (let i = 0; i < steps; i++) {
@@ -229,7 +266,7 @@ function finish(done) {
     const quality = sim.quality.at(-1);
     sim.balance += done.pnl; sim.results.push(done.r); sim.trade = null;
     const win = done.pnl > 0;
-    report(`${done.reason === "stop" ? t("وصل السعر إلى الوقف") : done.reason === "target" ? t("وصل السعر إلى الهدف") : t("انتهت البيانات")}: ${signed(done.r)}R`,
+    report(`${done.reason === "stop" ? t("وصل السعر إلى الوقف") : done.reason === "target" ? t("وصل السعر إلى الهدف") : t("انتهت البيانات")}: ${inR(done.r)}`,
         quality >= 75 ? (win ? t("قرار منضبط ونتيجة جيدة. كرّر القرار ولا تتعلق بالنتيجة.") : t("قرار منضبط خسر، وهذا طبيعي. الخسارة بقيت ضمن ما خططت له.")) : (win ? t("ربحت بقرار ضعيف. الحظ يعلّم عادات مكلفة، فراجع الخطة.") : t("القرار نفسه يحتاج تحسينًا. راجع البند الأقل درجة قبل الصفقة التالية.")));
 }
 $("sim-next").onclick = () => advance(1); $("sim-skip").onclick = () => advance(10);
@@ -371,9 +408,10 @@ const SKILLS = {
     TIME_MACHINE: [t("آلة الزمن"), "timemachine", t("تعيد الخطة عشرة آلاف مرة على شموع السوق نفسه وتقارنها بنقطة التعادل.")],
     BUDGET_PLANNER: [t("المخطّط"), t("budget و rebalance"), t("يخاطر بـ 1٪ من الحساب، ولا يضع أكثر من ربعه في سوق واحد.")],
     RISK_GATEKEEPER: [t("الحارس"), "risk", t("أحد عشر بندًا، منها ذاكرة الأخطاء وحد الخسارة. فشل بند واحد يمنع الأمر.")],
-    PAPER_BROKER: [t("المنفّذ"), "broker", t("يكتب التذكرة وينفذها ورقيًا فقط، عند افتتاح الشمعة التالية.")]
+    PAPER_BROKER: [t("المنفّذ"), "broker", t("يكتب التذكرة وينفذها ورقيًا فقط، عند افتتاح الشمعة التالية.")],
+    HONEST_AUDITOR: [t("المراجع"), null, t("يقارن الغرفة بالاحتفاظ وبالدخول في أي وقت، ويوقف الصفقات التجريبية الجديدة إذا ثبت الضرر.")]
 };
-for (const [name, skill, rule] of Object.values(SKILLS)) { const tr = el("tr"); tr.append(el("td", name), el("td", "Trader " + skill), el("td", rule)); $("skills").append(tr); }
+for (const [name, skill, rule] of Object.values(SKILLS)) { const tr = el("tr"); tr.append(el("td", name), el("td", skill ? "Trader " + skill : "MIRACLE"), el("td", rule)); $("skills").append(tr); }
 const css = c => "#" + c.toString(16).padStart(6, "0");
 let desk, script = null, step = -1, phase = "work", elapsed = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function renderCrew(id) {
@@ -397,14 +435,18 @@ function renderRoom() {
         root.onpointermove = event => { const i = Math.round((event.clientX - root.getBoundingClientRect().left - 4) / (plot - 10) * (c.length - 1)); tip.hidden = !c[i]; if (c[i]) tip.textContent = t`الدورة ${i}: الغرفة ${num(c[i].equity, 0)} · الاحتفاظ ${num(c[i].benchmark, 0)}`; };
         root.onpointerleave = () => { tip.hidden = true; };
     }
-    const p = desk.proof(), range = t`${signed(p.low)}R إلى ${signed(p.high)}R`;
-    $("proof").textContent = p.state === "collecting" ? t`لا، ليس بعد. أغلقت ${p.trades} صفقة من ${p.needed} يحتاجها الحكم.` : p.state === "proven" ? t`نعم في هذه الجلسة: متوسط الصفقة ${signed(p.average)}R، ومداه المرجّح ${range}. تابعوا، فالأسواق تتغير.` : t`لا. بعد ${p.trades} صفقة، المدى المرجّح للمتوسط ${range}، وما زال يشمل الصفر.`;
+    const p = desk.proof(), range = t`${inR(p.low)} إلى ${inR(p.high)}`;
+    $("proof").textContent = p.state === "collecting" ? t`لا، ليس بعد. أغلقت ${p.trades} صفقة من ${p.needed} يحتاجها الحكم.` : p.state === "proven" ? t`نعم في هذه الجلسة: متوسط الصفقة ${inR(p.average)}، ومداه المرجّح ${range}. تابعوا، فالأسواق تتغير.` : t`لا. بعد ${p.trades} صفقة، المدى المرجّح للمتوسط ${range}، وما زال يشمل الصفر.`;
     $("proof-bar").style.width = Math.min(100, p.trades / p.needed * 100) + "%";
     const crew = Object.fromEntries(AGENTS.map(a => [a.id, a.name]));
     $("learned-count").textContent = t`${num(desk.memory.trades)} تجربة ورقية مغلقة، منها أفكار رفضها الفريق وتابع نتيجتها.` + " " + (desk.memory.trusted() ? t("أثبتت الذاكرة نفعها، فصار الحارس يمنع بها.") : t("لا يمنع الحارس بها قبل أن تثبت نفعها على 200 فكرة على الأقل."));
-    $("learned").replaceChildren(...(desk.memory.trades < D.RULES.mature ? [el("li", t`ما زالت الذاكرة تجمع التجارب. تبدأ بالتحذير بعد ${D.RULES.mature}.`)] : desk.memory.lessons().slice(0, 5).map(l => { const li = el("li"); li.append(el("span", `${crew[l.agent]}: ${l.situation}`), Object.assign(el("b", signed(l.effect) + "R"), { dir: "ltr" })); return li; })));
+    $("learned").replaceChildren(...(desk.memory.trades < D.RULES.mature ? [el("li", t`ما زالت الذاكرة تجمع التجارب. تبدأ بالتحذير بعد ${D.RULES.mature}.`)] : desk.memory.lessons().slice(0, 5).map(l => { const li = el("li"); li.append(el("span", `${crew[l.agent]}: ${l.situation}`), Object.assign(el("b", inR(l.effect)), { dir: "ltr" })); return li; })));
+    const audit = desk.audit(), report = window.AcademyAuditor.report(audit), RULE = { collecting: t("يجمع الدليل"), unproven: t("بلا أثر مثبت"), useful: t("نافع"), harmful: t("ضار") };
+    $("audit").dataset.state = audit.state; $("audit-verdict").textContent = report.verdict;
+    for (const part of ["worked", "failed", "stop"]) $("audit-" + part).replaceChildren(...(report[part].length ? report[part] : [t("لا شيء حتى الآن.")]).map(text => el("li", text)));
+    $("audit-rules").replaceChildren(...audit.rules.map(rule => { const tr = el("tr"); tr.append(el("td", rule.name), ...[["acceptedAverage", "accepted"], ["refusedAverage", "refused"]].map(([mean, count]) => el("td", rule[count] ? `${inR(rule[mean])} (${num(rule[count])})` : "—")), el("td", RULE[rule.state])); return tr; }));
     const word = { PASS: t("صفقة ورقية"), BLOCK: t("منعها الحارس"), WAIT: t("انتظار") };
-    $("room-log").replaceChildren(...(desk.log.length ? desk.log.slice(0, 7).map(l => { const li = el("li"); li.append(el("span", t`الدورة ${l.cycle}: ${l.name}`), el("b", word[l.verdict]), ...(l.detail || l.exits.length ? [el("small", [l.detail && t("البند: ") + l.detail, ...l.exits.map(x => t`أُغلق ${x.name} ${signed(x.r, 1)}R`)].filter(Boolean).join(" · "))] : [])); return li; }) : [el("li", t("تبدأ الدورة الأولى الآن."))]));
+    $("room-log").replaceChildren(...(desk.log.length ? desk.log.slice(0, 7).map(l => { const li = el("li"); li.append(el("span", t`الدورة ${l.cycle}: ${l.name}`), el("b", word[l.verdict]), ...(l.detail || l.exits.length ? [el("small", [l.detail && t("البند: ") + l.detail, ...l.exits.map(x => t`أُغلق ${x.name} ${inR(x.r, 1)}`)].filter(Boolean).join(" · "))] : [])); return li; }) : [el("li", t("تبدأ الدورة الأولى الآن."))]));
 }
 const isReal = () => $("room-markets").value === "real";
 const clockTime = time => new Date(time).toLocaleString(locale, { weekday: "long", hour: "2-digit", minute: "2-digit" });
@@ -416,10 +458,10 @@ function roomNote(problem = "") {
         t("تعمل الغرفة 24 ساعة، وتبدأ جلسة جديدة كل منتصف ليل بتوقيت الرياض. الأسواق خيالية وأسعارها مولّدة، واتجاهاتها أوضح من الواقع، فلا تقس عليها أي ربح. ")) + t("لا يتصل الوكلاء بأي وسيط ولا ينفذون أوامر حقيقية.");
 }
 // Bring the desk to this moment, keeping the latest passes for the show.
-function catchUp() {
+function catchUp(limit = Infinity) {
     const due = session.due?.() ?? Infinity;
     let fresh = 0;
-    while (desk.view().cycle < due) { const pass = desk.runCycle(); if (!pass) break; recent.push(pass); fresh++; if (recent.length > RECENT) recent.shift(); }
+    while (fresh < limit && desk.view().cycle < due) { const pass = desk.runCycle(); if (!pass) break; recent.push(pass); fresh++; if (recent.length > RECENT) recent.shift(); }
     return fresh;
 }
 async function openRoom() {
@@ -429,7 +471,10 @@ async function openRoom() {
         if (current !== opening) return;
         session = { ...live, loaded: Date.now() };
         desk = D.createDesk({ markets: live.markets.map(m => ({ ...m, name: t(m.name) })), start: live.start, bars: live.bars }); recent = [];
-        if (!catchUp()) throw new Error(t("بدأت الغرفة الحية للتو، وأول قرار بعد إغلاق الساعة الحالية."));
+        // A long season is replayed in slices, so the page stays responsive.
+        let passes = 0;
+        for (let n; (n = catchUp(20)); passes += n) { await new Promise(done => setTimeout(done)); if (current !== opening) return; }
+        if (!passes) throw new Error(t("بدأت الغرفة الحية للتو، وأول قرار بعد إغلاق الساعة الحالية."));
     } catch (error) { if (current !== opening) return; $("room-markets").value = "training"; problem = error.message + t(" نعرض الجلسة التدريبية الآن. "); }
     if (!isReal()) {
         const today = D.trainingSession(Date.now());
@@ -503,7 +548,7 @@ $("symbol").replaceChildren(new Option(t("شارت تدريبي"), "training"));
 newSeries(); renderRisk(); offerVoice(); await load(); renderSim(); await openRoom(); setPlaying(playing);
 report(t("جاهز للتدريب"), t("حدد الجهة والمخاطرة والوقف، ثم افتح الصفقة وتقدّم شمعة شمعة. المدخل هو افتتاح الشمعة التالية، والرسوم 0.1٪ لكل تنفيذ."));
 let size = innerWidth;
-addEventListener("resize", () => { if (size !== innerWidth) { size = innerWidth; renderChart(); renderSim(); renderRoom(); } });
+addEventListener("resize", () => { if (size !== innerWidth) { size = innerWidth; stopCandles(); renderChart(); renderSim(); renderRoom(); } });
 try {
     await refresh();
     for (const [id, name] of Object.entries(overview.market?.symbols ?? {})) $("symbol").append(new Option(t(name), id));

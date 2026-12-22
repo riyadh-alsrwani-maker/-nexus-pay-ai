@@ -1,4 +1,4 @@
-// The cinematic trading room (three.js): the professor, eight walking agents, a hologram table and a wall of live screens.
+// The cinematic trading room (three.js): the professor, nine walking agents, a hologram table and a wall of live screens.
 // It plays the steps the desk engine produced; it never decides anything itself.
 import * as THREE from "../owner/vendor/three.module.js";
 import { buildProfessor } from "./professor3d.js";
@@ -12,7 +12,8 @@ export const AGENTS = [
     { id: "TIME_MACHINE", name: t("آلة الزمن"), color: 0xb98ad6, desk: [4.1, 0.3] },
     { id: "BUDGET_PLANNER", name: t("المخطّط"), color: 0xd98cb0, desk: [5.2, 2.7] },
     { id: "RISK_GATEKEEPER", name: t("الحارس"), color: 0xe2412f, desk: [4.9, 5.2] },
-    { id: "PAPER_BROKER", name: t("المنفّذ"), color: 0xf7dfae, desk: [3.3, 7.2] }
+    { id: "PAPER_BROKER", name: t("المنفّذ"), color: 0xf7dfae, desk: [3.3, 7.2] },
+    { id: "HONEST_AUDITOR", name: t("المراجع"), color: 0xc07a48, desk: [2.8, -2.2] }
 ];
 const FLOOR = -0.78, TABLE = new THREE.Vector3(0, FLOOR, 3.9), UP = 0xe0a83a, DOWN = 0xc8452f;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -170,7 +171,9 @@ export function createTradingFloor(canvas) {
         }
         if (shot === "wide") { const s = Math.sin(t * 0.16) * 3.4; toEye.set(s, 3.3 - t * 0.06, 14.2 * far - Math.min(2, t * 0.25)); toAim.set(0, 0.9, 1.6); }
         else if (shot === "desk" && a) { // slow push past the agent's shoulder
-            const out = Math.sign(a.g.position.x), p = a.g.position; toEye.set(p.x - out * (2.5 - t * 0.08) * far, 1.25 + t * 0.03, p.z + (2.5 - t * 0.1) * far); toAim.set(p.x + out * 0.12, 0.52, p.z - 0.15); }
+            const out = Math.sign(a.g.position.x), p = a.g.position;
+            if (p.z < -1) { toEye.set(p.x - 0.35, 1.3 + t * 0.03, p.z + (3.3 - t * 0.1) * (narrow() ? 1.15 : 1)); toAim.set(p.x + 0.05, 0.5, p.z); return; } // beside the professor, not through him
+            toEye.set(p.x - out * (2.5 - t * 0.08) * far, 1.25 + t * 0.03, p.z + (2.5 - t * 0.1) * far); toAim.set(p.x + out * 0.12, 0.52, p.z - 0.15); }
         else if (shot === "walk" && a) { const p = a.g.position, out = Math.sign(a.desk[0]); toEye.set(p.x * 0.4 - out * 2.1, 0.85, p.z + 4 * far); toAim.set(p.x * 0.75, 0.5, (p.z + TABLE.z) / 2); }
         else if (shot === "table") { const r = 4.3 * far, w = 0.5 + t * 0.09; toEye.set(Math.sin(w) * r, 1.5, TABLE.z + Math.cos(w) * r); toAim.set(0, 0.72, TABLE.z - 0.5); }
         else if (shot === "mentor") { toEye.set(1.5 - t * 0.1, 1.65, 6.6 * far - t * 0.08); toAim.set(0.12, 1.25, 0); }
