@@ -107,7 +107,7 @@ app.use("/api/webhooks", storeStudio.webhook);
 ownerRevenue.commerceEvidence = storeStudio.evidence;
 const db = require("./database/db");
 const autopilot = require("./services/autopilot").createAutopilot(db, { runtime: ownerAgents.autopilotRuntime,
-    publisher: require("./services/storePublisher").createPublisher() });
+    publisher: require("./services/storePublisher").createPublisher(), supplier: require("./services/cjSupplier").createCjSupplier() });
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));

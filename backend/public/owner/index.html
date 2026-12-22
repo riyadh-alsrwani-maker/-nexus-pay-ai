@@ -114,8 +114,11 @@
 <p class="studio-lead">يبحث الوكلاء عن المنتجات المطلوبة، ويطابقونها مع قائمة موردك، ويسعّرونها ضمن هامشك، ويكتبون صفحتها، ثم يضعونها في متاجرك.</p></div>
 <button type="button" id="ap-toggle" class="ap-toggle" aria-pressed="false">تفعيل النظام</button></header>
 <p id="ap-state" class="ap-state" role="status"></p>
+<div class="ap-test"><p id="ap-test-text"></p><progress id="ap-test-bar" max="10" value="0" aria-labelledby="ap-test-text"></progress>
+<ul id="ap-links" class="ap-links" aria-label="حالة الربط"></ul></div>
 <div class="studio-cards" id="ap-cards"></div>
-<div class="actions"><button type="button" id="ap-run">ابدأ دورة بحث الآن</button></div>
+<div class="actions"><button type="button" id="ap-run">ابدأ دورة بحث الآن</button><button type="button" id="ap-source" aria-pressed="false">تفعيل المورد التلقائي</button></div>
+<p id="ap-source-note" class="studio-lead"></p>
 <h3>المنتجات التي جهّزها الوكلاء</h3>
 <div id="ap-items" class="ap-items"></div>
 <h3>أفكار مطلوبة في السوق</h3>
@@ -129,6 +132,8 @@
 <p id="ap-import-status" role="status"></p></section>
 <section class="connect" aria-labelledby="ap-settings-title"><h3 id="ap-settings-title">إعدادات الربح والنشر</h3>
 <form id="ap-settings" class="studio-form">
+<label>أقصى عدد منتجات في التجربة<input name="maxProducts" type="number" min="1" max="200" step="1" required dir="ltr"></label>
+<label>أقصى مدة توصيل (يوم)<input name="maxShipDays" type="number" min="3" max="30" step="1" required dir="ltr"></label>
 <label>أقل هامش ٪<input name="minMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
 <label>الهامش المستهدف ٪<input name="targetMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
 <label>أعلى هامش ٪<input name="maxMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
