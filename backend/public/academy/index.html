@@ -10,6 +10,7 @@
 <link rel="alternate" hreflang="en" href="/academy/?lang=en">
 <script src="/academy/i18n.js" defer></script>
 <script src="/academy/engine.js" defer></script>
+<script src="/academy/memory.js" defer></script>
 <script src="/academy/desk.js" defer></script>
 <script src="/academy/academy.js" type="module"></script>
 </head>
@@ -40,6 +41,8 @@
 <header class="row"><div><h2 id="journal-title">سجل غرفة التداول</h2><p id="journal-note" class="note"></p></div><label class="market-pick">الأسواق <select id="room-markets"><option value="training">جلسة تدريبية · 24 ساعة</option></select></label></header>
 <div class="reading-grid"><figure><div class="legend"><span class="line-room">حساب الغرفة</span><span class="line-hold">شراء متساوٍ واحتفاظ</span></div><div id="room-chart" class="chart"></div></figure>
 <div><h3>قرارات الدورات الأخيرة</h3><ol id="room-log" class="room-log"></ol></div></div>
+<div class="learned"><div><h3>هل أثبتت الغرفة قوتها؟</h3><p id="proof" role="status"></p><div class="proof-bar" aria-hidden="true"><i id="proof-bar"></i></div></div>
+<div><h3>ماذا تعلّم الوكلاء من نتائجهم؟</h3><p id="learned-count" class="note"></p><ul id="learned" class="room-log"></ul></div></div>
 <h3>مهارات الفريق</h3><div class="scroll"><table id="skills"><tr><th>الوكيل</th><th>المهارة</th><th>القاعدة التي يعمل بها</th></tr></table></div>
 </div>
 </section>
@@ -97,8 +100,8 @@
 <div class="pay">
 <form id="access"><h3>فعّل اشتراكك</h3><p id="access-text">أدخل الرمز الذي وصلك مع الطلب من المتجر. تبدأ المدة من أول استخدام، ولا يتجدد الاشتراك تلقائيًا.</p>
 <div><label for="code">رمز التفعيل</label><input id="code" name="code" dir="ltr" autocomplete="off" maxlength="40" required placeholder="MRC-XXXXX-XXXXX-XXXXX"><button>فعّل</button></div><p id="access-status" role="status"></p></form>
-<form id="transfer" hidden><h3>ادفع بتحويل بنكي</h3><p>اختر الاشتراك واكتب اسم صاحب الحساب المحوِّل. نعرض لك بيانات التحويل ورقمًا مرجعيًا، ويصدر رمزك بعد أن نتأكد من وصول المبلغ.</p>
-<div id="transfer-fields"><label>الاشتراك <select id="transfer-plan"><option value="trial">الأسبوع الأول · 75 ريالًا</option><option value="weekly">أسبوعي · 187.50 ريالًا</option></select></label><label>اسم صاحب الحساب المحوِّل <input id="transfer-payer" maxlength="80" required autocomplete="name"></label><button>اعرض بيانات التحويل</button></div>
+<form id="transfer" hidden><h3>ادفع بتحويل مباشر</h3><p>اختر الاشتراك واكتب اسم صاحب الحساب المحوِّل. نعرض لك بيانات الدفع، ويصدر رمزك بعد أن نتأكد من وصول المبلغ.</p>
+<div id="transfer-fields"><label>طريقة الدفع <select id="transfer-method"></select></label><label>الاشتراك <select id="transfer-plan"></select></label><label>اسم صاحب الحساب المحوِّل <input id="transfer-payer" maxlength="80" required autocomplete="name"></label><button>اعرض بيانات التحويل</button></div>
 <dl id="transfer-details"></dl><p id="transfer-status" role="status"></p></form></div></div>
 </section>
 </main>

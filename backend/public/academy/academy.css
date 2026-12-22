@@ -112,3 +112,7 @@ footer { background:var(--deep); color:var(--soft) } footer .wrap { padding-bloc
 .pay { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:2.5rem }
 #transfer label { display:block; margin-block-end:.7rem } #transfer-details div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.2rem 1rem; padding:.5rem 0; border-block-end:1px solid var(--line) } #transfer-details dd { overflow-wrap:anywhere } #transfer-details+p { margin-block-start:.8rem } #transfer-details button { margin-block-start:.6rem }
 html[dir=ltr] .subtitle b::after { content:": " }
+
+.learned { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:1.5rem 3rem; margin-block-end:2rem }
+.proof-bar { height:.7rem; border-radius:9rem; background:#d9c8ad; overflow:hidden } .proof-bar i { display:block; height:100%; background:#b8402f; border-radius:9rem }
+.qr { display:block; width:11rem; margin-block:1rem .4rem; border-radius:.5rem; image-rendering:pixelated } .warn { color:#ffc9a8 }

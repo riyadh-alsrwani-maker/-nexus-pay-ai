@@ -153,8 +153,8 @@ test("access codes open paid lessons, start on first use, expire, and meter ques
     now += 8 * 86_400_000;
     assert.equal((await api("/v/redeem", { body: { code } })).status, 401);
 
-    assert.equal((await api("/v/market?symbol=PAXGUSDT&interval=1d")).status, 200);
-    await api("/v/market?symbol=PAXGUSDT&interval=1d");
+    assert.equal((await api("/v/market?symbol=BTC-USDT&interval=1d")).status, 200);
+    await api("/v/market?symbol=BTC-USDT&interval=1d");
     assert.equal(calls, 1);
     assert.equal((await api("/v/market?symbol=__proto__&interval=1d")).status, 400);
 });
@@ -195,7 +195,7 @@ test("the room works around the clock: shared training session, and a live recor
     const { createTradingRoom } = require("../services/tradingRoom");
     const db = new Database(":memory:"), HOUR = 3_600_000, zero = Date.parse("2026-11-01T00:00:00Z");
     let now = zero + 700 * HOUR + 60_000, calls = 0, down = false;
-    const series = { PAXGUSDT: E.simulate(900, 1), BTCUSDT: E.simulate(900, 2), ETHUSDT: E.simulate(900, 4) };
+    const series = Object.fromEntries(Object.keys(require("../services/tradingRoom").SYMBOLS).map((id, i) => [id, E.simulate(900, i + 1)]));
     const fetchCandles = async ({ symbol, interval }) => {
         calls++; assert.equal(interval, "1h"); if (down) throw new Error("offline");
         return { candles: series[symbol].slice(0, Math.floor((now - zero) / HOUR)).map((c, i) => ({ ...c, time: new Date(zero + i * HOUR).toISOString() })) };
@@ -205,7 +205,7 @@ test("the room works around the clock: shared training session, and a live recor
     await room.refresh();
     assert.equal(room.summary().cycle, 0); // no credit for hours before it opened
     await room.refresh();
-    assert.equal(calls, 3); // nothing new to fetch inside the hour
+    assert.equal(calls, 6); // nothing new to fetch inside the hour
     now += 30 * HOUR;
     await room.refresh();
     const after = room.summary();
@@ -230,7 +230,7 @@ test("every visible string has an English version and the lessons match one to o
         assert.ok(!arabic.test(value), value);
         assert.deepEqual((value.match(/\{\d\}/g) ?? []).sort(), (key.match(/\{\d\}/g) ?? []).sort(), key);
     }
-    for (const file of ["academy.js", "desk.js", "floor3d.js"]) {
+    for (const file of ["academy.js", "desk.js", "memory.js", "floor3d.js"]) {
         const code = fs.readFileSync(path.join(dir, file), "utf8");
         for (const [, key] of code.matchAll(/\bt\("([^"]*)"\)/g)) if (!(key in table)) missing.push(key);
         // With every t("…") removed, Arabic may remain only inside tagged templates, comments and the language button.
@@ -278,4 +278,135 @@ test("bank transfers show the IBAN only on request, need the owner, and give one
     assert.throws(() => academy.transferStatus("0".repeat(48)), { status: 404 });
     assert.throws(() => createAcademy(db, { bank: null }).openTransfer({ plan: "trial", payer: "Sara Ali" }), { status: 503 });
     db.close();
+});
+
+test("memory learns a repeated mistake, ignores luck, never peeks ahead, and strength needs proof", () => {
+    const M = require("../public/academy/memory"), memory = M.createMemory();
+    const candles = E.simulate(400, 6), at = i => memory.note({ reading: E.readMarket(candles.slice(i - 260, i)), setups: E.scanSetups(candles.slice(i - 60, i)) });
+    const bad = at(300), good = [0, ...bad.slice(1).map((v, i) => { let first = 1; for (let k = 0; k < i; k++) first += M.NOTES[k][1]; return v === first ? first + 1 : first; })];
+    memory.learn(bad, -1);
+    assert.ok(Math.abs(memory.expect(bad) - memory.average) < 0.05, "one loss is not a lesson");
+    for (let i = 0; i < 600; i++) { memory.learn(bad, i % 10 ? -1 : 2); memory.learn(good, i % 2 ? 2 : -1); }
+    assert.ok(memory.expect(bad) < memory.average - 0.2 && memory.expect(good) > memory.average + 0.2);
+    assert.ok(memory.worst(bad).effect < 0 && memory.lessons()[0].situation);
+    const copy = M.createMemory({ state: JSON.parse(JSON.stringify(memory.save())) });
+    assert.equal(copy.expect(bad), memory.expect(bad)); assert.equal(copy.trades, memory.trades);
+
+    // Changing the future must not change any earlier decision or memory.
+    const markets = D.trainingMarkets(77), changed = markets.map(m => ({ ...m, candles: m.candles.map((c, i) => (i < 600 ? c : { ...c, open: c.open * 3, high: c.high * 3, low: c.low * 3, close: c.close * 3 })) }));
+    const run = list => { const desk = D.createDesk({ markets: list }), out = []; while (desk.view().at + D.RULES.bars <= 600) out.push(desk.runCycle().steps.map(s => s.text)); return { out, memory: desk.memory.save() }; };
+    assert.deepEqual(run(markets), run(changed));
+
+    assert.equal(M.proof(Array(50).fill(1)).state, "collecting");
+    assert.equal(M.proof(Array.from({ length: 200 }, (_, i) => (i % 3 ? -1 : 2))).state, "unproven");
+    assert.equal(M.proof(Array.from({ length: 200 }, (_, i) => (i % 2 ? -1 : 2))).state, "proven");
+});
+
+test("USDT payments need a valid Tron address, use a unique amount, and wait for the owner", () => {
+    const { academyUsdt } = require("../services/academy");
+    const contract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"; // the public USDT contract, used only as a well-known valid address
+    assert.equal(academyUsdt({ NEXUS_ACADEMY_USDT_TRC20_ADDRESS: contract }), null);
+    assert.equal(academyUsdt({ NEXUS_ACADEMY_USDT: "true", NEXUS_ACADEMY_USDT_TRC20_ADDRESS: contract.replace("7N", "7M") }), null);
+    const usdt = academyUsdt({ NEXUS_ACADEMY_USDT: "true", NEXUS_ACADEMY_USDT_TRC20_ADDRESS: contract });
+    assert.match(usdt.qr, /^data:image\//);
+    const db = new Database(":memory:"), academy = createAcademy(db, { bank: null, usdt });
+    assert.deepEqual(academy.overview(null).payments, ["usdt"]);
+    assert.ok(!JSON.stringify(academy.overview(null)).includes(contract));
+    assert.throws(() => academy.openTransfer({ plan: "trial", payer: "Sara Ali" }), { status: 503 });
+    const requests = Array.from({ length: 99 }, () => academy.openTransfer({ plan: "trial", payer: "Sara Ali", method: "usdt" }));
+    assert.equal(new Set(requests.map(r => r.amount)).size, 99);
+    assert.ok(requests.every(r => r.amount > 20 && r.amount < 21 && r.address === contract && r.currency === "USDT"));
+    assert.throws(() => academy.openTransfer({ plan: "trial", payer: "Sara Ali", method: "usdt" }), { status: 503 });
+    assert.throws(() => academy.claimTransfer(requests[0].id), { status: 409 });
+    const row = academy.ownerView(7).transfers.find(t => t.reference === requests[0].reference);
+    assert.equal(academy.decideTransfer(7, row.id, true), true);
+    assert.ok(academy.session(academy.claimTransfer(requests[0].id).token));
+    db.close();
+});
+
+test("the memory blocks only after it has proven useful", () => {
+    const M = require("../public/academy/memory"), memory = M.createMemory(), good = [0, 1], bad = [0, 2];
+    for (let i = 0; i < 300; i++) { memory.learn(good, i % 2 ? 2 : -1, true); memory.learn(bad, i % 5 ? -1 : 2, false); if (i === 50) assert.equal(memory.trusted(), false); }
+    assert.equal(memory.trusted(), true);
+    const useless = M.createMemory();
+    for (let i = 0; i < 600; i++) useless.learn(i % 2 ? good : bad, i % 3 ? -1 : 2, i % 2 === 0);
+    assert.equal(useless.trusted(), false);
+});
+
+test("OKX candles are paged, sorted and closed; the forming candle gives only its open", async () => {
+    const { fetchCandles, okxBase } = require("../services/okxMarketData"), HOUR = 3_600_000, last = Date.parse("2026-12-22T14:00:00Z"), urls = [];
+    const fetchImpl = async url => {
+        const u = new URL(url); urls.push(u);
+        const after = Number(u.searchParams.get("after")) || last + 1;
+        const data = Array.from({ length: 300 }, (_, i) => (Math.ceil(after / HOUR) - 1 - i) * HOUR).filter(ts => ts > last - 700 * HOUR).map(ts => [String(ts), "10", "12", "9", "11", "5", "0", "0", ts === last ? "0" : "1"]);
+        return Response.json({ code: "0", data });
+    };
+    const got = await fetchCandles({ symbol: "BTC-USDT", limit: 600 }, { fetchImpl, env: {} });
+    assert.equal(got.candles.length, 600);
+    assert.equal(got.candles.at(-1).time, new Date(last - HOUR).toISOString());
+    assert.deepEqual(got.forming, { time: new Date(last).toISOString(), open: 10 });
+    for (let i = 1; i < 600; i++) assert.equal(Date.parse(got.candles[i].time) - Date.parse(got.candles[i - 1].time), HOUR);
+    assert.ok(urls.every(u => u.hostname === "www.okx.com"));
+    await assert.rejects(fetchCandles({ symbol: "../x" }, { fetchImpl }), RangeError);
+    await assert.rejects(fetchCandles({ symbol: "BTC-USDT" }, { fetchImpl: async () => Response.json({ code: "51001", data: [] }), env: {} }));
+    assert.throws(() => okxBase({ NEXUS_OKX_BASE_URL: "https://okx.com.evil.test" }), RangeError);
+});
+
+test("the OKX link is demo only, never repeats an order, and can always leave a trade", async () => {
+    const { createOkxDemo, okxDemoConfig } = require("../services/okxDemo"), db = new Database(":memory:"), sent = [], orders = new Map();
+    let now = Date.parse("2026-12-22T14:03:00Z"), lose = false;
+    const env = { NEXUS_OKX_DEMO_ENABLED: "true", NEXUS_OKX_DEMO_API_KEY: "test-key", NEXUS_OKX_DEMO_API_SECRET: "test-secret", NEXUS_OKX_DEMO_PASSPHRASE: "test-pass" };
+    assert.equal(okxDemoConfig({ ...env, NEXUS_OKX_DEMO_ENABLED: "" }), null);
+    const fetchImpl = async (url, options) => {
+        assert.equal(options.headers["x-simulated-trading"], "1");
+        const u = new URL(url), expected = require("node:crypto").createHmac("sha256", "test-secret").update(options.headers["OK-ACCESS-TIMESTAMP"] + options.method + u.pathname + u.search + (options.body ?? "")).digest("base64");
+        assert.equal(options.headers["OK-ACCESS-SIGN"], expected);
+        if (options.method === "POST") {
+            const order = JSON.parse(options.body); assert.ok(!orders.has(order.clOrdId), "sent twice"); assert.match(order.clOrdId, /^[a-z0-9]{1,32}$/);
+            sent.push(order); orders.set(order.clOrdId, { state: "filled", accFillSz: order.side === "buy" ? "0.00251" : order.sz, avgPx: "99000" });
+            if (lose) { lose = false; throw new Error("connection lost"); }
+            return Response.json({ code: "0", data: [{ sCode: "0" }] });
+        }
+        if (u.pathname.endsWith("/trade/order")) { const found = orders.get(u.searchParams.get("clOrdId")); return Response.json(found ? { code: "0", data: [found] } : { code: "51603", data: [] }); }
+        if (u.pathname.endsWith("/balance")) return Response.json({ code: "0", data: [{ details: [{ ccy: "BTC", availBal: "0.0025075" }] }] });
+        return Response.json({ code: "0", data: [{ lotSz: "0.00001", minSz: "0.00001" }] });
+    };
+    const demo = createOkxDemo(db, { config: okxDemoConfig(env), fetchImpl, clock: () => now, env: {} });
+    const idea = { key: "BTC-USDT@14", symbol: "BTC-USDT", time: "2026-12-22T14:00:00.000Z", isNew: true, share: 0.9 };
+    lose = true;
+    await demo.follow({ open: [idea] }); // the answer is lost after OKX accepted the order
+    assert.equal(demo.view().trades[0].status, "buying");
+    await demo.follow({ open: [idea] });
+    assert.equal(sent.length, 1);
+    assert.deepEqual([sent[0].side, sent[0].sz, sent[0].tdMode, sent[0].tgtCcy], ["buy", "250.00", "cash", "quote_ccy"]); // capped at a quarter
+    assert.equal(demo.view().trades[0].status, "open");
+    demo.setPaused(true);
+    await demo.follow({ open: [idea, { ...idea, key: "ETH-USDT@14", symbol: "ETH-USDT" }] });
+    assert.equal(sent.length, 1);
+    now += 3_600_000;
+    await demo.follow({ open: [] });
+    assert.deepEqual([sent[1].side, sent[1].sz], ["sell", "0.00250"]);
+    assert.equal(demo.view().trades[0].status, "closed");
+    demo.setPaused(false);
+    await demo.follow({ open: [{ ...idea, key: "late" }] });
+    assert.equal(sent.length, 2, "an idea an hour old is not chased");
+    assert.ok(!JSON.stringify(demo.view()).includes("test-"));
+    await createOkxDemo(new Database(":memory:"), { config: null, fetchImpl: () => assert.fail("no keys, no calls") }).follow({ open: [idea] });
+});
+
+test("the hourly decision uses the forming candle's open and matches the record an hour later", async () => {
+    const { createTradingRoom, SYMBOLS } = require("../services/tradingRoom"), HOUR = 3_600_000, zero = Date.parse("2026-11-01T00:00:00Z"), seen = [];
+    const series = Object.fromEntries(Object.keys(SYMBOLS).map((id, i) => [id, E.simulate(900, 40 + i)])), at = i => new Date(zero + i * HOUR).toISOString();
+    let hour = 320;
+    const room = createTradingRoom(new Database(":memory:"), { enabled: () => true, clock: () => zero + hour * HOUR + 60_000, onHour: async d => { seen.push(d); },
+        fetchCandles: async ({ symbol }) => ({ candles: series[symbol].slice(0, hour).map((c, i) => ({ ...c, time: at(i) })), forming: { time: at(hour), open: series[symbol][hour].open } }) });
+    await new Promise(done => setTimeout(done, 20));
+    for (; hour < 520; hour++) await room.refresh();
+    room.close();
+    const view = room.view(), desk = D.createDesk({ markets: view.markets, start: view.start, bars: 1 });
+    while (desk.runCycle());
+    const real = new Set([...desk.open, ...desk.closed.map(c => ({ ...c, market: view.markets.find(m => m.name === c.name) }))].map(p => p.market.id + "@" + p.market.candles[p.opened].time));
+    const fresh = seen.filter(Boolean).flatMap(d => d.open.filter(p => p.isNew).map(p => p.key));
+    assert.ok(fresh.length > 3);
+    for (const key of fresh.slice(0, -1)) assert.ok(real.has(key), key);
 });

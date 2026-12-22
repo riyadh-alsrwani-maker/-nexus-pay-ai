@@ -112,10 +112,11 @@ const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, reso
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
-const { fetchKlines, marketDataEnabled } = require("./services/binanceMarketData");
-const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: fetchKlines, enabled: marketDataEnabled });
+const { marketDataEnabled } = require("./services/binanceMarketData");
+const okxDemo = require("./services/okxDemo").createOkxDemo(db);
+const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: require("./services/okxMarketData").fetchCandles, enabled: marketDataEnabled, onHour: okxDemo.follow });
 const auditAcademy = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'academy', ?)");
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom,
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, okx: okxDemo,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);

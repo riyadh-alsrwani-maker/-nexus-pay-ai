@@ -2,7 +2,8 @@
 
 const express = require("express");
 const { AcademyError } = require("../services/academy");
-const { fetchKlines, marketDataEnabled } = require("../services/binanceMarketData");
+const { marketDataEnabled } = require("../services/binanceMarketData");
+const { fetchCandles: fetchOkx } = require("../services/okxMarketData");
 
 const { SYMBOLS } = require("../services/tradingRoom");
 const INTERVALS = ["4h", "1d"];
@@ -17,8 +18,8 @@ const wrap = work => async (req, res, next) => {
 };
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
-function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchKlines,
-    marketEnabled = marketDataEnabled, room, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
+    marketEnabled = marketDataEnabled, room, okx, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -62,7 +63,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
 
     const owner = express.Router();
     owner.use(auth, noStore);
-    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null }));
+    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: okx?.view() ?? null }));
     owner.post("/codes", wrap(async (req, res) => {
         const codes = academy.issue(req.owner.id, req.body ?? {});
         audit(req.owner.id, "academy_codes_issued", { plan: req.body.plan, days: req.body.days, count: codes.length });
@@ -78,6 +79,12 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         if (!["approve", "reject"].includes(decision) || !academy.decideTransfer(req.owner.id, id, decision === "approve")) throw new AcademyError(404, "الطلب غير موجود أو حُسم من قبل.");
         audit(req.owner.id, "academy_transfer_" + decision, { id: Number(id) });
         res.json({ decided: true });
+    }));
+    owner.post("/okx/:command", wrap(async (req, res) => {
+        if (!okx || !["pause", "resume"].includes(req.params.command)) throw new AcademyError(404, "إجراء غير معروف.");
+        const paused = okx.setPaused(req.params.command === "pause");
+        audit(req.owner.id, "okx_demo_" + req.params.command, {});
+        res.json({ paused });
     }));
     owner.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ownerAsk(req.owner.id, req.body?.question))));
     owner.get("/questions/:id", wrap(async (req, res) => res.json(academy.ownerAnswer(req.owner.id, req.params.id))));

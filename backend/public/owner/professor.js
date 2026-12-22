@@ -13,9 +13,15 @@ window.professorUI = (() => {
             (data.storeUrl ? "" : "أضف رابط منتج الاشتراك في NEXUS_ACADEMY_STORE_URL ليظهر زر الشراء. ") + (data.market ? "" : "لعرض شموع حقيقية سابقة اضبط NEXUS_MARKET_DATA_ENABLED=true.");
         if (data.room) $("pr-state").textContent += ` الغرفة الحية تعمل: ${data.room.cycle} دورة، والحساب الوهمي ${Math.round(data.room.equity).toLocaleString("en-US")}.`;
         $("pr-cards").replaceChildren(...Object.entries(STATE).map(([id, name]) => summaryCard(name, [["عدد الرموز", String(data.counts[id])]])));
+        const okx = data.okx, OKX = { buying: "قيد الشراء", open: "مفتوحة", closed: "مغلقة", refused: "رفضتها المنصة" };
+        $("pr-okx-state").textContent = !okx?.configured ? "غير مربوط. أنشئ في OKX مفتاح API للتداول التجريبي (Demo Trading) بصلاحيتي القراءة والتداول دون السحب، ثم ضعه في Railway: NEXUS_OKX_DEMO_API_KEY وNEXUS_OKX_DEMO_API_SECRET وNEXUS_OKX_DEMO_PASSPHRASE، ثم NEXUS_OKX_DEMO_ENABLED=true وNEXUS_MARKET_DATA_ENABLED=true." :
+            (okx.paused ? "متوقف عن فتح صفقات جديدة، ويغلق المفتوحة فقط." : "يعمل كل ساعة.") + ` الميزانية التجريبية ${okx.budget} USDT.` + (okx.lastError ? ` آخر خطأ: ${okx.lastError}.` : "");
+        $("pr-okx-toggle").hidden = !okx?.configured; $("pr-okx-toggle").textContent = okx?.paused ? "استأنف الصفقات الجديدة" : "أوقف الصفقات الجديدة";
+        $("pr-okx-toggle").onclick = async () => { try { await request("academy/okx/" + (okx.paused ? "resume" : "pause"), { body: {} }); await refresh(); } catch (error) { $("pr-okx-state").textContent = error.message; } };
+        $("pr-okx-trades").replaceChildren(...(okx?.trades ?? []).map(trade => { const li = el("li"); li.append(el("b", trade.symbol), el("span", OKX[trade.status]), el("span", trade.spend + " USDT"), el("span", "شراء " + (trade.bought ?? "—")), el("span", "بيع " + (trade.sold ?? "—"))); return li; }));
         const TRANSFER = { pending: "بانتظار تأكيدك", approved: "معتمد، لم يستلم العميل الرمز بعد", claimed: "استلم العميل الرمز", rejected: "مرفوض" };
         $("pr-transfers").replaceChildren(...(data.transfers.length ? data.transfers.map(item => {
-            const li = el("li"); li.append(el("b", item.reference), el("span", item.payer), el("span", item.amount + " ريالًا"), el("span", PLAN[item.plan]), el("span", TRANSFER[item.status]));
+            const li = el("li"); li.append(el("b", item.reference), el("span", item.payer), el("span", item.amount + (item.method === "usdt" ? " USDT" : " ريالًا")), el("span", PLAN[item.plan]), el("span", TRANSFER[item.status]));
             if (item.status === "pending") for (const [decision, label] of [["approve", "وصل المبلغ، اعتمد"], ["reject", "ارفض"]]) {
                 const button = el("button", label); button.type = "button"; let sure = false;
                 button.onclick = async () => {
@@ -25,7 +31,7 @@ window.professorUI = (() => {
                 li.append(button);
             }
             return li;
-        }) : [el("li", data.bank ? "لا توجد تحويلات." : "التحويل البنكي غير مفعّل. أضف في Railway: NEXUS_OWNER_BANK_IBAN وNEXUS_OWNER_BANK_BENEFICIARY وNEXUS_OWNER_BANK_NAME، ثم NEXUS_ACADEMY_BANK_TRANSFER=true.")]));
+        }) : [el("li", "لا توجد تحويلات." + (data.payments.bank ? "" : " البنكي غير مفعّل: أضف في Railway NEXUS_OWNER_BANK_IBAN وNEXUS_OWNER_BANK_BENEFICIARY وNEXUS_OWNER_BANK_NAME ثم NEXUS_ACADEMY_BANK_TRANSFER=true.") + (data.payments.usdt ? "" : " USDT غير مفعّل: أضف NEXUS_ACADEMY_USDT_TRC20_ADDRESS ثم NEXUS_ACADEMY_USDT=true."))]));
         $("pr-list").replaceChildren(...data.codes.map(code => {
             const li = el("li"); li.append(el("b", "…" + code.hint), el("span", PLAN[code.plan] ?? code.plan), el("span", code.days + " يومًا"), el("span", STATE[code.state]));
             if (code.expiresAt) li.append(el("span", "ينتهي " + new Date(code.expiresAt).toLocaleDateString("ar-u-nu-latn-ca-gregory")));
@@ -68,6 +74,6 @@ window.professorUI = (() => {
     };
     return {
         start() { session++; refresh().catch(() => { $("pr-state").textContent = "تعذّر تحميل الأكاديمية. حدّث الصفحة."; }); },
-        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-reply"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); }
+        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-okx-trades", "pr-reply"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); }
     };
 })();

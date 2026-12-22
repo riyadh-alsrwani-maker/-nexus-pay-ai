@@ -5,11 +5,11 @@
 const E = require("../public/academy/engine");
 const D = require("../public/academy/desk");
 
-const SYMBOLS = Object.freeze({ PAXGUSDT: "الذهب (رمز PAXG)", BTCUSDT: "بيتكوين", ETHUSDT: "إيثيريوم" });
+const SYMBOLS = Object.freeze({ "BTC-USDT": "بيتكوين", "ETH-USDT": "إيثيريوم", "SOL-USDT": "سولانا", "XRP-USDT": "ريبل", "DOGE-USDT": "دوجكوين", "LTC-USDT": "لايتكوين" });
 const HOUR = 3_600_000;
 const SEASON = 60 * 24; // candles; then a new account starts and the old season stays in the table
 
-function createTradingRoom(db, { fetchCandles, enabled = () => false, clock = Date.now, pollMs = 5 * 60_000 } = {}) {
+function createTradingRoom(db, { fetchCandles, enabled = () => false, onHour, clock = Date.now, pollMs = 5 * 60_000 } = {}) {
     db.exec(`CREATE TABLE IF NOT EXISTS academy_room_candles (symbol TEXT NOT NULL, time TEXT NOT NULL, open REAL NOT NULL, high REAL NOT NULL,
             low REAL NOT NULL, close REAL NOT NULL, volume REAL NOT NULL, PRIMARY KEY(symbol, time));
         CREATE TABLE IF NOT EXISTS academy_room_seasons (id INTEGER PRIMARY KEY, opened TEXT NOT NULL);`);
@@ -17,7 +17,7 @@ function createTradingRoom(db, { fetchCandles, enabled = () => false, clock = Da
     const insert = db.prepare("INSERT OR IGNORE INTO academy_room_candles VALUES (?,?,?,?,?,?,?)");
     const latest = db.prepare("SELECT MAX(time) AS time FROM academy_room_candles WHERE symbol=?");
     const season = () => db.prepare("SELECT opened FROM academy_room_seasons ORDER BY id DESC LIMIT 1").get()?.opened;
-    let snapshot = null, busy = false, failure = null;
+    let snapshot = null, busy = false, failure = null, forming = {}, fresh = false;
 
     // Only hours every market has, oldest first: the warm-up window, then the season.
     function build() {
@@ -39,15 +39,28 @@ function createTradingRoom(db, { fetchCandles, enabled = () => false, clock = Da
         try {
             const hour = Math.floor(clock() / HOUR) * HOUR - HOUR; // open time of the last closed hour
             if (ids.some(id => !(Date.parse(latest.get(id).time) >= hour))) {
-                const data = await Promise.all(ids.map(symbol => fetchCandles({ symbol, interval: "1h", limit: 999 })));
+                const data = await Promise.all(ids.map(symbol => fetchCandles({ symbol, interval: "1h", limit: 600 })));
+                forming = Object.fromEntries(data.map((d, i) => [ids[i], d.forming ?? null])); fresh = true;
                 db.transaction(() => data.forEach((d, i) => { for (const c of d.candles) insert.run(ids[i], c.time, c.open, c.high, c.low, c.close, c.volume); })).immediate();
             }
             const opened = season(), newest = ids.map(id => latest.get(id).time).sort()[0];
             if (newest && (!opened || Date.parse(newest) - Date.parse(opened) > SEASON * HOUR)) db.prepare("INSERT INTO academy_room_seasons(opened) VALUES (?)").run(newest);
             snapshot = build();
             failure = null;
+            if (fresh && snapshot && onHour) { fresh = false; await onHour(decisions()); }
         } catch { failure = new Date(clock()).toISOString(); }
         finally { busy = false; }
+    }
+    // What the team holds at this moment. The candle now forming has a known open, so its decision can be acted on at once
+    // instead of an hour late; only that open is used, never where the candle has moved since.
+    function decisions() {
+        if (ids.some(id => !forming[id])) return null;
+        const markets = snapshot.markets.map(m => { const { time, open } = forming[m.id]; return { ...m, candles: [...m.candles, { time, open, high: open, low: open, close: open, volume: 0 }] }; });
+        if (new Set(markets.map(m => m.candles.at(-1).time)).size > 1 || Date.parse(markets[0].candles.at(-1).time) - Date.parse(markets[0].candles.at(-2).time) !== HOUR) return null;
+        const desk = D.createDesk({ markets, start: snapshot.start, bars: 1 }), { equity } = desk.view();
+        while (desk.runCycle());
+        const now = markets[0].candles.at(-1).time, total = desk.view().equity || equity;
+        return { now, proof: desk.proof(), open: desk.open.map(p => { const time = p.market.candles[p.opened].time; return { key: p.market.id + "@" + time, symbol: p.market.id, time, isNew: time === now, share: p.units * p.entry / total, entry: p.entry, stop: p.stop, target: p.target }; }) };
     }
     const timer = enabled() ? setInterval(refresh, pollMs) : null;
     timer?.unref();

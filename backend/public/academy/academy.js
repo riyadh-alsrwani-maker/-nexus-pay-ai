@@ -157,7 +157,7 @@ async function load() {
     try {
         const data = await api(`market?symbol=${symbol}&interval=${$("interval").value}`);
         if (current !== loading) return;
-        candles = data.candles; $("source").textContent = t`شموع مكتملة من بيانات Binance العامة، آخر إغلاق ${new Date(candles.at(-1).time).toLocaleDateString(locale)}. للتعليم فقط.`;
+        candles = data.candles; $("source").textContent = t`شموع مكتملة من بيانات OKX العامة، آخر إغلاق ${new Date(candles.at(-1).time).toLocaleDateString(locale)}. للتعليم فقط.`;
         showReading();
     } catch (error) { if (current === loading) { $("symbol").value = "training"; await load(); $("source").textContent = error.message + t(" هذه بيانات تدريب مولّدة."); } }
 }
@@ -284,8 +284,8 @@ function renderAccess() {
     const s = overview.session;
     $("session-link").textContent = s ? t("اشتراكي فعّال") : t("لدي رمز");
     $("access-status").textContent = s ? t`اشتراكك فعّال حتى ${new Date(s.expiresAt).toLocaleDateString(locale, { dateStyle: "long" })}.` : "";
-    $("ask").hidden = !s; $("transfer").hidden = !overview.transfer;
-    try { const saved = JSON.parse(store.get("academy-transfer")); if (saved && overview.transfer) showTransfer(saved); } catch { /* nothing saved */ }
+    $("ask").hidden = !s; $("transfer").hidden = !overview.payments.length; transferOptions();
+    try { const saved = JSON.parse(store.get("academy-transfer")); if (saved && overview.payments.length) showTransfer(saved); } catch { /* nothing saved */ }
     $("plan-list").replaceChildren(...overview.plans.map(p => {
         const box = el("article", null, "plan" + (p.id === "trial" ? " main" : "")), list = el("ul"); p.features.forEach(f => list.append(el("li", t(f))));
         const price = el("p"); price.append(el("strong", p.price ? "$" + p.price : t("مجاني")), p.price ? " " + t(p.period) : "");
@@ -314,13 +314,20 @@ $("ask-form").onsubmit = async event => {
     } catch (error) { out.textContent = error.message; } finally { button.disabled = false; professor?.speak(false); }
 };
 /* Bank transfer: details appear only for a request, and the code only after the owner confirms the money */
-const money = v => t`${num(v)} ريالًا`;
+const money = (v, method) => (method === "usdt" ? num(v) + " USDT" : t`${num(v)} ريالًا`), METHODS = { bank: t("تحويل بنكي بالريال"), usdt: "USDT · Tron (TRC20)" };
+function transferOptions() {
+    const method = $("transfer-method"), chosen = method.value, plan = $("transfer-plan").value;
+    method.replaceChildren(...overview.payments.map(id => new Option(METHODS[id], id))); if (overview.payments.includes(chosen)) method.value = chosen;
+    $("transfer-plan").replaceChildren(...overview.plans.filter(p => p.price).map(p => new Option(`${t(p.name)} · ${money(method.value === "usdt" ? p.price : p.price * 3.75, method.value)}`, p.id))); if (plan) $("transfer-plan").value = plan;
+}
+$("transfer-method").onchange = transferOptions;
+function qrImage(src) { const img = el("img"); img.src = /^data:image\//.test(src) ? src : ""; img.alt = t("رمز QR لعنوان المحفظة"); img.className = "qr"; return img; }
 function showTransfer(info) {
     $("transfer-fields").hidden = Boolean(info);
     if (!info) return $("transfer-details").replaceChildren();
-    const rows = [["المبلغ", money(info.amount)], ["المستفيد", info.beneficiary], ["البنك", info.bank], ["الآيبان", info.iban], ["الرقم المرجعي (اكتبه في الغرض)", info.reference]];
-    const copy = el("button", t("انسخ الآيبان"), "quiet"), check = el("button", t("تحقق من وصول التحويل")); copy.type = check.type = "button";
-    copy.onclick = async () => { try { await navigator.clipboard.writeText(info.iban); copy.textContent = t("نُسخ"); } catch { /* the number is on screen */ } };
+    const crypto = info.method === "usdt", rows = crypto ? [["المبلغ بالضبط", money(info.amount, "usdt")], ["الشبكة", info.network], ["عنوان المحفظة", info.address], ["الرقم المرجعي", info.reference]] : [["المبلغ", money(info.amount)], ["المستفيد", info.beneficiary], ["البنك", info.bank], ["الآيبان", info.iban], ["الرقم المرجعي (اكتبه في الغرض)", info.reference]];
+    const copy = el("button", crypto ? t("انسخ العنوان") : t("انسخ الآيبان"), "quiet"), check = el("button", t("تحقق من وصول التحويل")); copy.type = check.type = "button";
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(crypto ? info.address : info.iban); copy.textContent = t("نُسخ"); } catch { /* the number is on screen */ } };
     check.onclick = async () => {
         check.disabled = true;
         try {
@@ -333,12 +340,12 @@ function showTransfer(info) {
             }
         } catch (error) { $("transfer-status").textContent = error.message; } finally { check.disabled = false; }
     };
-    $("transfer-details").replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => { const row = el("div"), dd = el("dd"); dd.append(el("bdi", v)); row.append(el("dt", t(k)), dd); return row; }), copy, " ", check);
+    $("transfer-details").replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => { const row = el("div"), dd = el("dd"); dd.append(el("bdi", v)); row.append(el("dt", t(k)), dd); return row; }), ...(crypto ? [qrImage(info.qr), el("p", t("أرسل USDT على شبكة TRC20 فقط. أي شبكة أو عملة أخرى قد تضيع نهائيًا. يجب أن يصل المبلغ نفسه كاملًا بعد رسوم الشبكة، لأن كسوره هي ما يميّز دفعتك. لا يمكن التراجع عن التحويل."), "warn")] : []), copy, " ", check);
 }
 $("transfer").onsubmit = async event => {
     event.preventDefault();
     const button = event.target.querySelector("button"); button.disabled = true;
-    try { const info = await api("transfers", { plan: $("transfer-plan").value, payer: $("transfer-payer").value }); store.set("academy-transfer", JSON.stringify(info)); $("transfer-status").textContent = ""; showTransfer(info); }
+    try { const info = await api("transfers", { plan: $("transfer-plan").value, payer: $("transfer-payer").value, method: $("transfer-method").value }); store.set("academy-transfer", JSON.stringify(info)); $("transfer-status").textContent = ""; showTransfer(info); }
     catch (error) { $("transfer-status").textContent = error.message; } finally { button.disabled = false; }
 };
 $("lang").textContent = window.AcademyText.lang === "ar" ? "English" : "العربية"; $("lang").lang = window.AcademyText.lang === "ar" ? "en" : "ar";
@@ -363,7 +370,7 @@ const SKILLS = {
     MARKET_WATCHER: [t("الراصد"), t("exit و alerts"), t("يحدد الوقف والهدف قبل الدخول، وكل تنبيه يعمل مرة واحدة.")],
     TIME_MACHINE: [t("آلة الزمن"), "timemachine", t("تعيد الخطة عشرة آلاف مرة على شموع السوق نفسه وتقارنها بنقطة التعادل.")],
     BUDGET_PLANNER: [t("المخطّط"), t("budget و rebalance"), t("يخاطر بـ 1٪ من الحساب، ولا يضع أكثر من ربعه في سوق واحد.")],
-    RISK_GATEKEEPER: [t("الحارس"), "risk", t("عشرة بنود، منها حد للخسارة وعدد الصفقات. فشل بند واحد يمنع الأمر.")],
+    RISK_GATEKEEPER: [t("الحارس"), "risk", t("أحد عشر بندًا، منها ذاكرة الأخطاء وحد الخسارة. فشل بند واحد يمنع الأمر.")],
     PAPER_BROKER: [t("المنفّذ"), "broker", t("يكتب التذكرة وينفذها ورقيًا فقط، عند افتتاح الشمعة التالية.")]
 };
 for (const [name, skill, rule] of Object.values(SKILLS)) { const tr = el("tr"); tr.append(el("td", name), el("td", "Trader " + skill), el("td", rule)); $("skills").append(tr); }
@@ -390,6 +397,12 @@ function renderRoom() {
         root.onpointermove = event => { const i = Math.round((event.clientX - root.getBoundingClientRect().left - 4) / (plot - 10) * (c.length - 1)); tip.hidden = !c[i]; if (c[i]) tip.textContent = t`الدورة ${i}: الغرفة ${num(c[i].equity, 0)} · الاحتفاظ ${num(c[i].benchmark, 0)}`; };
         root.onpointerleave = () => { tip.hidden = true; };
     }
+    const p = desk.proof(), range = t`${signed(p.low)}R إلى ${signed(p.high)}R`;
+    $("proof").textContent = p.state === "collecting" ? t`لا، ليس بعد. أغلقت ${p.trades} صفقة من ${p.needed} يحتاجها الحكم.` : p.state === "proven" ? t`نعم في هذه الجلسة: متوسط الصفقة ${signed(p.average)}R، ومداه المرجّح ${range}. تابعوا، فالأسواق تتغير.` : t`لا. بعد ${p.trades} صفقة، المدى المرجّح للمتوسط ${range}، وما زال يشمل الصفر.`;
+    $("proof-bar").style.width = Math.min(100, p.trades / p.needed * 100) + "%";
+    const crew = Object.fromEntries(AGENTS.map(a => [a.id, a.name]));
+    $("learned-count").textContent = t`${num(desk.memory.trades)} تجربة ورقية مغلقة، منها أفكار رفضها الفريق وتابع نتيجتها.` + " " + (desk.memory.trusted() ? t("أثبتت الذاكرة نفعها، فصار الحارس يمنع بها.") : t("لا يمنع الحارس بها قبل أن تثبت نفعها على 200 فكرة على الأقل."));
+    $("learned").replaceChildren(...(desk.memory.trades < D.RULES.mature ? [el("li", t`ما زالت الذاكرة تجمع التجارب. تبدأ بالتحذير بعد ${D.RULES.mature}.`)] : desk.memory.lessons().slice(0, 5).map(l => { const li = el("li"); li.append(el("span", `${crew[l.agent]}: ${l.situation}`), Object.assign(el("b", signed(l.effect) + "R"), { dir: "ltr" })); return li; })));
     const word = { PASS: t("صفقة ورقية"), BLOCK: t("منعها الحارس"), WAIT: t("انتظار") };
     $("room-log").replaceChildren(...(desk.log.length ? desk.log.slice(0, 7).map(l => { const li = el("li"); li.append(el("span", t`الدورة ${l.cycle}: ${l.name}`), el("b", word[l.verdict]), ...(l.detail || l.exits.length ? [el("small", [l.detail && t("البند: ") + l.detail, ...l.exits.map(x => t`أُغلق ${x.name} ${signed(x.r, 1)}R`)].filter(Boolean).join(" · "))] : [])); return li; }) : [el("li", t("تبدأ الدورة الأولى الآن."))]));
 }
@@ -399,7 +412,7 @@ const RECENT = 6;
 let session = null, recent = [], replay = 0, opening = 0;
 function roomNote(problem = "") {
     $("hud-kind").textContent = isReal() ? t("أسعار حقيقية") : t("أسعار مولّدة");
-    $("journal-note").textContent = problem + (isReal() ? t`تعمل الغرفة 24 ساعة على شموع الساعة المكتملة من بيانات Binance العامة، بحساب وهمي بدأ ${clockTime(session.opened)} ورسوم 0.1٪. ` :
+    $("journal-note").textContent = problem + (isReal() ? t`تعمل الغرفة 24 ساعة على شموع الساعة المكتملة من بيانات OKX العامة، بحساب وهمي بدأ ${clockTime(session.opened)} ورسوم 0.1٪. ` :
         t("تعمل الغرفة 24 ساعة، وتبدأ جلسة جديدة كل منتصف ليل بتوقيت الرياض. الأسواق خيالية وأسعارها مولّدة، واتجاهاتها أوضح من الواقع، فلا تقس عليها أي ربح. ")) + t("لا يتصل الوكلاء بأي وسيط ولا ينفذون أوامر حقيقية.");
 }
 // Bring the desk to this moment, keeping the latest passes for the show.
