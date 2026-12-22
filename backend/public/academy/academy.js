@@ -422,7 +422,7 @@ function renderCrew(id) {
     }));
 }
 function renderRoom() {
-    const v = desk.view();
+    const v = desk.view(); renderCity();
     $("hud-equity").textContent = num(v.equity, 0); $("hud-open").textContent = v.positions;
     const box = $("room-chart"), W = box.clientWidth, H = box.clientHeight, c = desk.curve; box.replaceChildren();
     if (W > 50) {
@@ -481,7 +481,7 @@ async function openRoom() {
         session = { day: today.day, due: () => D.trainingSession(Date.now()).due };
         desk = D.createDesk({ markets: today.markets }); recent = []; catchUp();
     }
-    roomNote(problem); renderRoom(); play(recent.length - 1);
+    roomNote(problem); renderRoom(); chooseStyle(store.get("academy-city") === "north" ? "north" : "gulf"); play(recent.length - 1);
 }
 function play(index) {
     replay = index; script = recent[index]; step = -1;
@@ -524,7 +524,7 @@ setInterval(() => {
     const now = performance.now(), passedTime = Math.min(1, (now - beat) / 1000); beat = now;
     if (playing && stageVisible && !document.hidden && script?.steps[step] && $("stage").dataset.mode === "cinema") { elapsed += passedTime; progress(); }
 }, 100);
-function setPlaying(on) { playing = on; $("play").textContent = on ? t("إيقاف العرض") : t("تشغيل العرض"); floor?.setRunning(on || $("stage").dataset.mode === "professor"); }
+function setPlaying(on) { playing = on; $("play").textContent = on ? t("إيقاف العرض") : t("تشغيل العرض"); floor?.setRunning(on || $("stage").dataset.mode !== "cinema"); }
 $("play").onclick = () => setPlaying(!playing);
 $("next").onclick = () => { stageStep(); floor?.redraw(); };
 $("room-markets").onchange = () => void openRoom();
@@ -533,15 +533,37 @@ $("full").onclick = () => { (document.fullscreenElement ? document.exitFullscree
 document.addEventListener("fullscreenchange", () => { $("full").textContent = document.fullscreenElement ? t("خروج") : t("ملء الشاشة"); });
 function setMode(mode) {
     $("stage").dataset.mode = mode;
-    for (const m of ["cinema", "professor"]) $("mode-" + m).setAttribute("aria-pressed", String(m === mode));
-    floor?.setMode(mode); floor?.setRunning(playing || mode === "professor");
-    if (mode === "professor") choose(chosen); else { window.speechSynthesis?.cancel(); showScene(); }
+    for (const m of ["cinema", "professor", "city"]) $("mode-" + m).setAttribute("aria-pressed", String(m === mode));
+    floor?.setMode(mode); floor?.setRunning(playing || mode !== "cinema");
+    if (mode === "professor") choose(chosen); else if (mode === "city") { window.speechSynthesis?.cancel(); chooseTower(towerId); } else { window.speechSynthesis?.cancel(); showScene(); }
 }
-$("mode-cinema").onclick = () => setMode("cinema"); $("mode-professor").onclick = () => setMode("professor");
+$("mode-cinema").onclick = () => setMode("cinema"); $("mode-professor").onclick = () => setMode("professor"); $("mode-city").onclick = () => setMode("city");
+/* Market city: one tower for each market, the room's own in the middle */
+let towerId = "room";
+function renderCity() {
+    if (!floor) return;
+    const v = desk.view(), start = desk.curve[0].at; floor.city.setMarkets(desk.markets, v.at, start, v.equity / desk.curve[0].equity - 1); chooseTower(towerId);
+}
+function chooseStyle(id) {
+    floor?.city.setStyle(id); store.set("academy-city", id);
+    for (const s of ["gulf", "north"]) $("style-" + s).setAttribute("aria-pressed", String(s === id));
+    chooseTower(towerId);
+}
+for (const s of ["gulf", "north"]) $("style-" + s).onclick = () => chooseStyle(s);
+function chooseTower(id) {
+    towerId = id; floor?.city.choose(id);
+    const list = floor?.city.info() ?? [], tw = list.find(x => x.id === id); if (!tw) return;
+    $("towers").replaceChildren(...list.map(x => { const b = el("button"); b.type = "button"; b.style.setProperty("--tone", x.gain ? "#f0b64a" : "#e8836a"); b.setAttribute("aria-pressed", String(x.id === id)); b.append(el("b", x.name), Object.assign(el("span", (x.gain ? "▲ " : "▼ ") + num(Math.abs(x.change) * 100, 1) + "%"), { dir: "ltr" })); b.onclick = () => chooseTower(x.id); return b; }));
+    const move = "\u2066" + num(Math.abs(tw.change) * 100, 1) + "%\u2069";
+    $("tower-text").textContent = id === "room" ? (tw.gain ? t`برج MIRACLE هو حساب الغرفة الوهمي. ارتفع ${move} منذ بداية الجلسة.` : t`برج MIRACLE هو حساب الغرفة الوهمي. نزل ${move} منذ بداية الجلسة.`)
+        : tw.gain ? t`${tw.design} يمثل ${tw.name}. ارتفع سعره ${move} منذ بداية الجلسة، فزادت طوابقه.` : t`${tw.design} يمثل ${tw.name}. انخفض سعره ${move} منذ بداية الجلسة، فنقصت طوابقه.`;
+    floor?.redraw();
+}
 
 /* Start: everything that needs no server works first */
 floor = createTradingFloor($("professor")); professor = floor?.professor ?? null; window.academyFloor = floor;
 $("professor").addEventListener("region", event => { setMode("professor"); choose(event.detail); });
+$("professor").addEventListener("tower", event => chooseTower(event.detail));
 $("professor").addEventListener("agent", event => jump(event.detail));
 if (!floor) $("professor").hidden = true;
 $("symbol").replaceChildren(new Option(t("شارت تدريبي"), "training"));
