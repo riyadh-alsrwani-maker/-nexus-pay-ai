@@ -2,7 +2,7 @@
 
 // Trading academy: access codes sold as digital products, server-side lesson access, and questions to the AI professor.
 // Codes and session tokens are stored as SHA-256 digests; a code is shown to the owner once, when it is created.
-const { createHash, randomBytes, randomInt, randomUUID } = require("node:crypto");
+const { createHash, randomBytes, randomUUID } = require("node:crypto");
 const { plans, lessons, english } = require("./academyCurriculum");
 const makeQrCode = require("qrcode-generator");
 const { normalizeSaudiIban } = require("./ownerBank");
@@ -14,7 +14,7 @@ const QUESTIONS_PER_DAY = 10;
 const DEVICES = 3;
 const digest = value => createHash("sha256").update(value).digest("hex");
 const SAR_PER_USD = 3.75; // official peg
-const PAID = plans.filter(plan => plan.price > 0).map(plan => plan.id);
+const PAID = [...plans.filter(plan => plan.price > 0).map(plan => plan.id), "weekly"]; // weekly is no longer sold; a request opened before still gets its code
 
 class AcademyError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -133,9 +133,9 @@ function createAcademy(db, { runtime, clock = Date.now, bank = academyBank(), us
     // Tron transfers carry no note, so each open request gets its own cents; that amount is how the owner recognises it.
     function usdtAmount(price) {
         const taken = new Set(db.prepare("SELECT amount FROM academy_transfers WHERE method='usdt' AND created_at>?").all(clock() - 14 * DAY).map(row => Math.round(row.amount * 100)));
-        const free = Array.from({ length: 99 }, (_, i) => price * 100 + i + 1).filter(cents => !taken.has(cents));
-        if (!free.length) throw new AcademyError(503, "طريقة الدفع هذه غير متاحة الآن.");
-        return free[randomInt(free.length)] / 100;
+        const base = Math.ceil(price / SAR_PER_USD * 100), cents = Array.from({ length: 99 }, (_, i) => base + i).find(value => !taken.has(value));
+        if (!cents) throw new AcademyError(503, "طريقة الدفع هذه غير متاحة الآن.");
+        return cents / 100;
     }
     function openTransfer({ plan, payer, method = "bank" } = {}) {
         if (!(method === "bank" ? bank : method === "usdt" && usdt)) throw new AcademyError(503, "طريقة الدفع هذه غير متاحة الآن.");
@@ -143,7 +143,7 @@ function createAcademy(db, { runtime, clock = Date.now, bank = academyBank(), us
         if (!chosen || typeof payer !== "string" || payer.trim().length < 3 || payer.length > 80) throw new AcademyError(400, "اكتب اسم صاحب الحساب واختر الاشتراك.");
         db.prepare("DELETE FROM academy_transfers WHERE status='pending' AND created_at<?").run(clock() - 14 * DAY);
         if (db.prepare("SELECT COUNT(*) AS n FROM academy_transfers WHERE status='pending'").get().n >= 200) throw new AcademyError(503, "طريقة الدفع هذه غير متاحة الآن.");
-        const id = randomBytes(24).toString("hex"), reference = "MRC" + newCode().slice(4, 9) + newCode().slice(4, 6), amount = method === "bank" ? chosen.price * SAR_PER_USD : usdtAmount(chosen.price);
+        const id = randomBytes(24).toString("hex"), reference = "MRC" + newCode().slice(4, 9) + newCode().slice(4, 6), amount = method === "bank" ? chosen.price : usdtAmount(chosen.price);
         db.prepare("INSERT INTO academy_transfers(hash,reference,plan,method,amount,payer,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)").run(digest(id), reference, plan, method, amount, payer.trim(), clock());
         return { id, reference, method, amount, ...(method === "bank" ? { currency: "SAR", ...bank } : { currency: "USDT", ...usdt }) };
     }
@@ -157,7 +157,7 @@ function createAcademy(db, { runtime, clock = Date.now, bank = academyBank(), us
             const row = secretRow(secret);
             if (!row) throw new AcademyError(404, "طلب التحويل غير موجود.");
             if (row.status !== "approved") throw new AcademyError(409, row.status === "claimed" ? "صدر رمز هذا التحويل من قبل." : "لم نؤكد وصول المبلغ بعد. عُد إلى هذه الصفحة من المتصفح نفسه.");
-            const [code] = issue(row.owner_id, { plan: row.plan, days: 7, count: 1, note: "دفعة " + row.reference });
+            const [code] = issue(row.owner_id, { plan: row.plan, days: plans.find(item => item.id === row.plan)?.days ?? 7, count: 1, note: "دفعة " + row.reference });
             db.prepare("UPDATE academy_transfers SET status='claimed' WHERE id=?").run(row.id);
             return { code, ...redeem(code) };
         })();

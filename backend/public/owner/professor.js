@@ -3,14 +3,14 @@
 // Owner tab for the trading academy: access codes, their status, and a trial question to the professor.
 window.professorUI = (() => {
     const $ = id => document.getElementById(id);
-    const STATE = { unused: "لم يُستخدم", active: "فعّال", expired: "انتهى", revoked: "ملغى" }, PLAN = { trial: "الأسبوع الأول", weekly: "أسبوعي" };
+    const STATE = { unused: "لم يُستخدم", active: "فعّال", expired: "انتهى", revoked: "ملغى" }, PLAN = { trial: "الأسبوع الأول", monthly: "شهر", weekly: "أسبوعي (سابق)" };
     const el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
     let session = 0;
     async function refresh() {
         const current = session, data = await request("academy");
         if (current !== session) return;
         $("pr-state").textContent = (data.ready ? "البروفيسور جاهز للإجابة عن الأسئلة. " : "الدروس والغرفة تعمل. أسئلة البروفيسور تنتظر ربط نموذج ذكاء اصطناعي في Railway. ") +
-            (data.storeUrl ? "" : "أضف رابط منتج الاشتراك في NEXUS_ACADEMY_STORE_URL ليظهر زر الشراء. ") + (data.market ? "" : "لعرض شموع حقيقية سابقة اضبط NEXUS_MARKET_DATA_ENABLED=true.");
+            (data.storeUrl ? "" : "أضف رابط منتج الاشتراك في NEXUS_ACADEMY_STORE_URL ليظهر زر الشراء. ") + (data.market ? "" : "لتشغيل الغرفة الحية لك وحدك اضبط NEXUS_MARKET_DATA_ENABLED=true. عرضها للعملاء يحتاج موافقة OKX المكتوبة.");
         if (data.room) $("pr-state").textContent += ` الغرفة الحية تعمل: ${data.room.cycle} دورة، والحساب الوهمي ${Math.round(data.room.equity).toLocaleString("en-US")}.`;
         $("pr-cards").replaceChildren(...Object.entries(STATE).map(([id, name]) => summaryCard(name, [["عدد الرموز", String(data.counts[id])]])));
         const STATUS = { buying: "قيد الشراء", open: "مفتوحة", closed: "مغلقة", refused: "رفضتها المنصة" };

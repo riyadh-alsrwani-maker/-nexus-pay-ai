@@ -89,7 +89,7 @@ test("the professor's rules survive the prompt limit and every room agent has it
 });
 
 test("access codes open paid lessons, start on first use, expire, and meter questions", async t => {
-    assert.deepEqual(plans.map(p => [p.id, p.price]), [["free", 0], ["trial", 20], ["weekly", 50]]);
+    assert.deepEqual(plans.map(p => [p.id, p.price]), [["free", 0], ["trial", 20], ["monthly", 99]]);
     for (const l of lessons) assert.ok(l.quiz.options[l.quiz.answer] && l.quiz.why && l.body.length >= 3);
     const db = new Database(":memory:");
     let now = Date.parse("2026-12-22T10:00:00Z"), ready = true;
@@ -97,9 +97,9 @@ test("access codes open paid lessons, start on first use, expire, and meter ques
     const runtime = { ready: () => ready, activeOwnerId: () => 7, submit: (owner, agent, input) => { sent.push({ owner, agent, input }); return "task-" + sent.length; },
         result: (owner, id) => (owner === 7 ? { status: "completed", text: "شرح " + id } : null) };
     const academy = createAcademy(db, { runtime, clock: () => now });
-    let calls = 0;
+    let calls = 0, licensed = false;
     const routers = createAcademyRouters(academy, { auth: (req, res, next) => (req.get("x-owner") ? (req.owner = { id: 7 }, next()) : res.sendStatus(401)),
-        marketEnabled: () => true, storeUrl: "javascript:alert(1)", clock: () => now, fetchCandles: async () => { calls++; return { candles: [] }; } });
+        displayLicensed: () => licensed, storeUrl: "javascript:alert(1)", clock: () => now, fetchCandles: async () => { calls++; return { candles: [] }; } });
     const app = express(); app.use(express.json()); app.use("/v", routers.visitor); app.use("/o", routers.owner);
     const server = await new Promise(done => { const s = app.listen(0, "127.0.0.1", () => done(s)); });
     t.after(() => { server.close(); db.close(); });
@@ -153,6 +153,8 @@ test("access codes open paid lessons, start on first use, expire, and meter ques
     now += 8 * 86_400_000;
     assert.equal((await api("/v/redeem", { body: { code } })).status, 401);
 
+    assert.equal((await api("/v/market?symbol=BTC-USDT&interval=1d")).status, 503); assert.equal(calls, 0); assert.equal((await api("/v/overview")).body.market, null); // no exchange prices without a licence
+    licensed = true;
     assert.equal((await api("/v/market?symbol=BTC-USDT&interval=1d")).status, 200);
     await api("/v/market?symbol=BTC-USDT&interval=1d");
     assert.equal(calls, 1);
@@ -264,8 +266,8 @@ test("bank transfers show the IBAN only on request, need the owner, and give one
     assert.ok(!JSON.stringify(academy.overview(null)).includes("SA03"));
     assert.throws(() => academy.openTransfer({ plan: "free", payer: "Sara Ali" }), /الاشتراك/);
     const request = academy.openTransfer({ plan: "trial", payer: "Sara Ali" });
-    assert.equal(request.amount, 75);
-    assert.equal(academy.openTransfer({ plan: "weekly", payer: "Omar" }).amount, 187.5);
+    assert.equal(request.amount, 20);
+    assert.equal(academy.openTransfer({ plan: "monthly", payer: "Omar" }).amount, 99);
     assert.ok(!JSON.stringify(db.prepare("SELECT * FROM academy_transfers").all()).includes(request.id));
     assert.equal(academy.transferStatus(request.id).status, "pending");
     assert.throws(() => academy.claimTransfer(request.id), { status: 409 });
@@ -275,6 +277,8 @@ test("bank transfers show the IBAN only on request, need the owner, and give one
     const claimed = academy.claimTransfer(request.id);
     assert.ok(academy.session(claimed.token));
     assert.equal(academy.redeem(claimed.code).plan, "trial");
+    const month = academy.openTransfer({ plan: "monthly", payer: "Omar" }); academy.decideTransfer(7, academy.ownerView(7).transfers.find(t => t.reference === month.reference).id, true);
+    assert.ok(Math.abs(Date.parse(academy.claimTransfer(month.id).expiresAt) - Date.now() - 30 * 86_400_000) < 60_000);
     assert.throws(() => academy.claimTransfer(request.id), { status: 409 });
     assert.throws(() => academy.transferStatus("0".repeat(48)), { status: 404 });
     assert.throws(() => createAcademy(db, { bank: null }).openTransfer({ plan: "trial", payer: "Sara Ali" }), { status: 503 });
@@ -316,7 +320,7 @@ test("USDT payments need a valid Tron address, use a unique amount, and wait for
     assert.throws(() => academy.openTransfer({ plan: "trial", payer: "Sara Ali" }), { status: 503 });
     const requests = Array.from({ length: 99 }, () => academy.openTransfer({ plan: "trial", payer: "Sara Ali", method: "usdt" }));
     assert.equal(new Set(requests.map(r => r.amount)).size, 99);
-    assert.ok(requests.every(r => r.amount > 20 && r.amount < 21 && r.address === contract && r.currency === "USDT"));
+    assert.ok(requests.every(r => r.amount >= 5.34 && r.amount < 6.33 && r.address === contract && r.currency === "USDT"));
     assert.throws(() => academy.openTransfer({ plan: "trial", payer: "Sara Ali", method: "usdt" }), { status: 503 });
     assert.throws(() => academy.claimTransfer(requests[0].id), { status: 409 });
     const row = academy.ownerView(7).transfers.find(t => t.reference === requests[0].reference);

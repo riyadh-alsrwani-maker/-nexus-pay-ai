@@ -325,9 +325,11 @@ function renderAccess() {
     try { const saved = JSON.parse(store.get("academy-transfer")); if (saved && overview.payments.length) showTransfer(saved); } catch { /* nothing saved */ }
     $("plan-list").replaceChildren(...overview.plans.map(p => {
         const box = el("article", null, "plan" + (p.id === "trial" ? " main" : "")), list = el("ul"); p.features.forEach(f => list.append(el("li", t(f))));
-        const price = el("p"); price.append(el("strong", p.price ? "$" + p.price : t("مجاني")), p.price ? " " + t(p.period) : "");
+        const price = el("p"); price.append(el("strong", p.price ? money(p.price) : t("مجاني")), p.price ? " " + t(p.period) : "");
         box.append(el("h3", t(p.name)), price, list);
-        if (p.price && overview.storeUrl) { const a = el("a", t("اشترك من المتجر"), "link"); a.href = overview.storeUrl; a.style.color = "inherit"; box.append(a); } else if (p.price) box.append(el("p", t("البيع عبر المتجر قريبًا.")));
+        if (p.price && overview.storeUrl) { const a = el("a", t("اشترك من المتجر"), "link"); a.href = overview.storeUrl; a.style.color = "inherit"; box.append(a); } else if (p.price && overview.payments.length) {
+            const b = el("button", t("اشترك الآن")); b.type = "button"; b.onclick = () => { $("transfer-plan").value = p.id; $("transfer").scrollIntoView({ block: "center" }); $("transfer-payer").focus({ preventScroll: true }); }; box.append(b);
+        } else if (p.price) box.append(el("p", t("البيع عبر المتجر قريبًا.")));
         return box;
     }));
 }
@@ -355,7 +357,7 @@ const money = (v, method) => (method === "usdt" ? num(v) + " USDT" : t`${num(v)}
 function transferOptions() {
     const method = $("transfer-method"), chosen = method.value, plan = $("transfer-plan").value;
     method.replaceChildren(...overview.payments.map(id => new Option(METHODS[id], id))); if (overview.payments.includes(chosen)) method.value = chosen;
-    $("transfer-plan").replaceChildren(...overview.plans.filter(p => p.price).map(p => new Option(`${t(p.name)} · ${money(method.value === "usdt" ? p.price : p.price * 3.75, method.value)}`, p.id))); if (plan) $("transfer-plan").value = plan;
+    $("transfer-plan").replaceChildren(...overview.plans.filter(p => p.price).map(p => new Option(`${t(p.name)} · ${money(method.value === "usdt" ? Math.ceil(p.price / 3.75 * 100) / 100 : p.price, method.value)}`, p.id))); if (plan) $("transfer-plan").value = plan;
 }
 $("transfer-method").onchange = transferOptions;
 function qrImage(src) { const img = el("img"); img.src = /^data:image\//.test(src) ? src : ""; img.alt = t("رمز QR لعنوان المحفظة"); img.className = "qr"; return img; }

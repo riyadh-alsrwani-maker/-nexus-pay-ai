@@ -14,6 +14,12 @@ function marketDataEnabled(env = process.env) {
     return env.NEXUS_MARKET_DATA_ENABLED === "true";
 }
 
+// Exchanges forbid showing their prices to other people without written consent. Enabling the data only feeds the owner's own room;
+// visitors see real prices once the owner states that display is licensed.
+function marketDisplayLicensed(env = process.env) {
+    return marketDataEnabled(env) && env.NEXUS_MARKET_DISPLAY_LICENSED === "true";
+}
+
 async function fetchKlines({ symbol, interval = "1h", limit = 300 } = {}, { fetchImpl = globalThis.fetch, now = Date.now } = {}) {
     const pair = typeof symbol === "string" ? symbol.trim().toUpperCase() : "";
     if (!/^[A-Z0-9]{5,20}$/.test(pair)) throw new RangeError("Use a Binance spot symbol such as BTCUSDT");
@@ -56,4 +62,4 @@ async function fetchKlines({ symbol, interval = "1h", limit = 300 } = {}, { fetc
         candles: candles.slice(-limit) };
 }
 
-module.exports = { fetchKlines, marketDataEnabled, UpstreamError, INTERVALS };
+module.exports = { fetchKlines, marketDataEnabled, marketDisplayLicensed, UpstreamError, INTERVALS };

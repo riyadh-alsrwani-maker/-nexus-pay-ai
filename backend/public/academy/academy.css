@@ -122,3 +122,4 @@ html[dir=ltr] .subtitle b::after { content:": " }
 .audit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:1rem 2.5rem; margin-block-end:1.25rem } .audit h4 { margin:0 0 .4rem; font-size:1rem } .audit ul { margin:0; padding-inline-start:1.1rem } .audit li { margin-block-end:.45rem; line-height:1.7 }
 .proof-bar { height:.7rem; border-radius:9rem; background:#d9c8ad; overflow:hidden } .proof-bar i { display:block; height:100%; background:#b8402f; border-radius:9rem }
 .qr { display:block; width:11rem; margin-block:1rem .4rem; border-radius:.5rem; image-rendering:pixelated } .warn { color:#ffc9a8 }
+.plan.main button { background:#21170d; border-color:#21170d; color:var(--ivory) }
