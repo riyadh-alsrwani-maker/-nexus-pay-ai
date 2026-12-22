@@ -4,6 +4,7 @@
 // "Luck" buys at random and "Patient" only holds Bitcoin: a player who cannot beat both has shown no skill.
 // The module reads prices and keeps a ledger; it knows no key and has no way to send an order anywhere.
 const E = require("../public/academy/engine");
+const { createDiary } = require("./arenaDiary");
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, START = 1000, FEE = 0.001, MAX_OPEN = 4, ASK_EVERY = 6 * HOUR, YOUNG = 45;
 const last = list => list.at(-1), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
@@ -35,6 +36,8 @@ function createArena(db, { market, runtime, enabled = () => false, random = Math
     const equityOf = id => cashOf(id) + openOf(id).reduce((sum, t) => sum + t.units * (priceOf(t.symbol) ?? t.entry) * (1 - FEE), 0);
     const slip = young => (young ? 0.003 : 0.0005); // a thin new market costs more to enter and leave
     let busy = false, failure = null;
+    const diary = createDiary(db, { clock });
+    const equityAt = (id, time) => db.prepare("SELECT equity FROM arena_equity WHERE player=? AND time<=? ORDER BY time DESC LIMIT 1").get(id, time)?.equity ?? START;
 
     function close(trade, price, ended, at) { db.prepare("UPDATE arena_trades SET exit=?,got=?,ended=?,closed=? WHERE id=?").run(price, trade.units * price * (1 - FEE), ended, at, trade.id); }
     // Hour by hour since the last look, the stop is counted first; a gap below the stop is paid in full.
@@ -123,10 +126,10 @@ function createArena(db, { market, runtime, enabled = () => false, random = Math
         }).sort((a, b) => b.equity - a.equity);
         const luck = players.find(p => p.id === "luck").equity, patient = players.find(p => p.id === "patient").equity;
         for (const p of players) p.judged = p.control ? null : days < 60 || p.closed < 50 ? "early" : p.equity > Math.max(luck, patient, START) ? "ahead" : "behind";
-        return { enabled: enabled(), started: s.started, days, start: START, lastHour: s.hour * HOUR || null, failure, players,
+        return { enabled: enabled(), started: s.started, days, start: START, lastHour: s.hour * HOUR || null, failure, players, diary: diary.view(players, equityAt),
             trades: db.prepare("SELECT player,symbol,young,why,ended,got/paid-1 AS gain,closed FROM arena_trades WHERE closed IS NOT NULL ORDER BY closed DESC, id DESC LIMIT 15").all().map(t => ({ ...t, young: Boolean(t.young) })) };
     }
     const timer = setInterval(round, pollMs); timer.unref(); const first = setTimeout(round, 20_000); first.unref();
-    return { round, view, close: () => { clearInterval(timer); clearTimeout(first); } };
+    return { round, view, diary, close: () => { clearInterval(timer); clearTimeout(first); } };
 }
 module.exports = { createArena, PLAYERS };

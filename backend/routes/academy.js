@@ -3,6 +3,7 @@
 const express = require("express");
 const { AcademyError } = require("../services/academy");
 const { AdError } = require("../services/adTeam");
+const { DiaryError } = require("../services/arenaDiary");
 const { marketDataEnabled, marketDisplayLicensed } = require("../services/binanceMarketData");
 const { fetchCandles: fetchOkx } = require("../services/okxMarketData");
 
@@ -14,7 +15,7 @@ const CACHE_MS = 10 * 60_000;
 const wrap = work => async (req, res, next) => {
     try { await work(req, res); }
     catch (error) {
-        if (error instanceof AcademyError || error instanceof AdError) return res.status(error.status).json({ message: error.message });
+        if (error instanceof AcademyError || error instanceof AdError || error instanceof DiaryError) return res.status(error.status).json({ message: error.message });
         next(error);
     }
 };
@@ -69,7 +70,14 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     owner.use(auth, noStore);
     owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [],
         exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
-    if (arena) owner.get("/arena", (_req, res) => res.json(arena.view()));
+    if (arena) {
+        owner.get("/arena", (_req, res) => res.json(arena.view()));
+        owner.post("/arena/diary", wrap(async (req, res) => { arena.diary.buy(req.body); res.status(201).json({ saved: true }); }));
+        owner.post("/arena/diary/:id/:step", wrap(async (req, res) => {
+            const { id, step } = req.params; if (!["sell", "remove"].includes(step)) throw new AcademyError(404, "إجراء غير معروف.");
+            arena.diary[step](id, req.body); res.json({ saved: true });
+        }));
+    }
     if (ads) {
         owner.get("/ads", (_req, res) => res.json(ads.view()));
         owner.post("/ads", wrap(async (req, res) => { const id = ads.create(); audit(req.owner.id, "ad_prepared", { id: Number(id) }); res.status(201).json({ id: Number(id) }); }));
