@@ -3,6 +3,7 @@
 // Follows the room's decisions on a DEMO account. The exchange module supplies buy, sell and sellable, and is the only place
 // that knows an address or a key; each one fixes its demo address in code, so nothing here can reach a live account.
 const { createHash } = require("node:crypto");
+const { readiness } = require("./readiness");
 
 const orderId = (key, side) => side + createHash("sha256").update(key).digest("hex").slice(0, 30);
 
@@ -46,6 +47,8 @@ function createDemoFollower(db, { name, config, clock = Date.now, buy, sell, sel
     }
     return {
         follow,
+        exam: audits => (config ? readiness({ budget: config.budget, audits, clock,
+            trades: db.prepare(`SELECT status,spend,bought,sold,opened_at AS openedAt,closed_at AS closedAt FROM ${T}`).all() }) : null),
         setPaused: value => { db.prepare(`UPDATE ${S} SET paused=?`).run(Number(value)); return paused(); },
         view: () => ({ configured: Boolean(config), mode: "demo", budget: config?.budget ?? null, paused: paused(), lastRun, lastError,
             trades: db.prepare(`SELECT symbol,status,spend,bought,sold,opened_at AS openedAt,closed_at AS closedAt FROM ${T} ORDER BY opened_at DESC LIMIT 20`).all() })
