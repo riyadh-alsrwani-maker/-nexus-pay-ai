@@ -2,6 +2,7 @@
 
 const express = require("express");
 const { AcademyError } = require("../services/academy");
+const { AdError } = require("../services/adTeam");
 const { marketDataEnabled, marketDisplayLicensed } = require("../services/binanceMarketData");
 const { fetchCandles: fetchOkx } = require("../services/okxMarketData");
 
@@ -13,14 +14,14 @@ const CACHE_MS = 10 * 60_000;
 const wrap = work => async (req, res, next) => {
     try { await work(req, res); }
     catch (error) {
-        if (error instanceof AcademyError) return res.status(error.status).json({ message: error.message });
+        if (error instanceof AcademyError || error instanceof AdError) return res.status(error.status).json({ message: error.message });
         next(error);
     }
 };
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
-    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, ads, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -30,9 +31,11 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         req.student = academy.session(/^Bearer (\S+)$/.exec(req.get("Authorization") ?? "")?.[1]);
         next();
     });
-    visitor.get("/overview", (req, res) => res.json({ ...academy.overview(req.student, req.query.lang), storeUrl: shop,
-        market: displayLicensed() ? { symbols: SYMBOLS, intervals: INTERVALS } : null }));
-    visitor.get("/lessons/:id", wrap(async (req, res) => res.json(academy.lesson(req.params.id, req.student, req.query.lang))));
+    // Counts only: a source name and a day, nothing about the person.
+    const count = (req, event) => { try { ads?.visit(req.query.from, event); } catch (error) { console.error("Visit was not counted:", error.message); } };
+    visitor.get("/overview", (req, res) => { if (req.query.visit === "1") count(req, "visit"); res.json({ ...academy.overview(req.student, req.query.lang), storeUrl: shop,
+        market: displayLicensed() ? { symbols: SYMBOLS, intervals: INTERVALS } : null }); });
+    visitor.get("/lessons/:id", wrap(async (req, res) => { const lesson = academy.lesson(req.params.id, req.student, req.query.lang); count(req, "lesson"); res.json(lesson); }));
     visitor.post("/redeem", wrap(async (req, res) => res.json(academy.redeem(req.body?.code))));
     visitor.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ask(req.student, req.body?.question))));
     visitor.get("/questions/:id", wrap(async (req, res) => res.json(academy.answer(req.student, req.params.id))));
@@ -65,6 +68,21 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     const owner = express.Router();
     owner.use(auth, noStore);
     owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [] }));
+    if (ads) {
+        owner.get("/ads", (_req, res) => res.json(ads.view()));
+        owner.post("/ads", wrap(async (req, res) => { const id = ads.create(); audit(req.owner.id, "ad_prepared", { id: Number(id) }); res.status(201).json({ id: Number(id) }); }));
+        owner.post("/ads/automatic", wrap(async (req, res) => {
+            if (typeof req.body?.on !== "boolean") throw new AcademyError(400, "إجراء غير معروف.");
+            ads.setAutomatic(req.body.on); audit(req.owner.id, "ad_automatic", { on: req.body.on }); res.json({ automatic: req.body.on });
+        }));
+        owner.post("/ads/:id/decision", wrap(async (req, res) => {
+            const { pending } = ads.decide(req.params.id, req.body ?? {});
+            audit(req.owner.id, req.body.approve === true ? "ad_approved" : "ad_rejected", { id: Number(req.params.id), channels: req.body.channels ?? [] });
+            pending?.catch(error => console.error("Ad could not be recorded:", error.message));
+            res.json({ decided: true });
+        }));
+        owner.post("/ads/:id/shared", wrap(async (req, res) => { ads.shared(req.params.id, req.body?.channel); res.json({ recorded: true }); }));
+    }
     owner.post("/claims", wrap(async (req, res) => {
         const { text } = req.body ?? {};
         if (typeof text !== "string" || text.trim().length < 10 || text.length > 6000) throw new AcademyError(400, "الصق نصًا من 10 إلى 6000 حرف.");

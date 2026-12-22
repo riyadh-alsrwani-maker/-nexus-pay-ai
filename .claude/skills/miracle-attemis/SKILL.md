@@ -17,7 +17,7 @@ who says when the room fails. Lead with that. A promise of profit is both untrue
    ```bash
    node backend/scripts/check-claims.js post.txt
    ```
-6. **Hand over.** The owner publishes, or approves each post. Paid ads only on the owner's explicit order, with a spending cap.
+6. **Hand over.** The owner publishes, or approves each post, in the portal's ad team (`docs/AD-TEAM.md`): it pairs each text with its film and counts visits by platform. Paid ads only on the owner's explicit order, with a spending cap.
 7. **Measure weekly.** Room visits, first lessons opened, codes activated, renewals. Keep what brought activations; drop the rest. Missing numbers are reported as missing.
 
 ## Weekly rhythm
