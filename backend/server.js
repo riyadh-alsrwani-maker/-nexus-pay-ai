@@ -105,7 +105,13 @@ const storeStudio = require("./routes/storeStudio").createStoreStudio(require(".
 app.use("/api/owner/store-studio", storeStudio.owner);
 app.use("/api/webhooks", storeStudio.webhook);
 ownerRevenue.commerceEvidence = storeStudio.evidence;
-app.locals.closeAgentQueue = ownerAgents.closeAgentQueue;
+const db = require("./database/db");
+const autopilot = require("./services/autopilot").createAutopilot(db, { runtime: ownerAgents.autopilotRuntime,
+    publisher: require("./services/storePublisher").createPublisher() });
+const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
+app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
+    audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
+app.locals.closeAgentQueue = () => { autopilot.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

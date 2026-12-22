@@ -1,0 +1,80 @@
+"use strict";
+
+// Deterministic rules for the reseller autopilot. Prices, margins and publishing gates are computed here, never by a model.
+
+const DEFAULTS = Object.freeze({
+    enabled: false, mode: "review", minMargin: 20, targetMargin: 25, maxMargin: 30, feePercent: 3, feeFixed: 1, vatPercent: 0,
+    dailyLimit: 3, minStock: 5, stores: ["salla"]
+});
+const MODES = ["review", "draft", "publish"];
+const STORES = ["salla", "shopify"];
+const round = value => Math.round(value * 100) / 100;
+
+// Share of the price the shopper pays (excluding VAT) left after product cost, shipping and payment fees. Ads are not included.
+function margin(price, item, s) {
+    const net = price / (1 + s.vatPercent / 100);
+    const profit = net - item.cost - item.shipping - s.feeFixed - price * s.feePercent / 100;
+    return { profit: round(profit), percent: round(profit / net * 100) };
+}
+
+// Picks a price inside the owner's margin range, preferring one that ends in 9. Returns null when none exists.
+function priceFor(item, s) {
+    const share = (1 - s.targetMargin / 100) / (1 + s.vatPercent / 100) - s.feePercent / 100;
+    if (!(share > 0) || !(item.cost > 0)) return null;
+    const target = (item.cost + item.shipping + s.feeFixed) / share;
+    const fits = price => { const m = margin(price, item, s).percent; return m >= s.minMargin && m <= s.maxMargin; };
+    const base = Math.floor(target / 10) * 10;
+    const nines = [base - 1, base + 9, base + 19].filter(price => price > 0 && fits(price)).sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    const price = nines[0] ?? [Math.ceil(target), round(target)].find(fits);
+    return price === undefined ? null : { price, ...margin(price, item, s) };
+}
+
+// Never sold by the autopilot.
+const BLOCKED = /سلاح|أسلحة|ذخير|خمر|كحولي|تبغ|سجائر|سيجارة|معسل|فيب|شيشة|دواء|أدوية|منشط|تخسيس|مكمل|جنسي|مخدر|تقليد|كوبي ون|هاي كوبي|\b(weapon|firearm|ammo|alcohol|tobacco|cigarette|vape|hookah|medicine|drug|steroid|supplement|weight loss|replica|first copy|adult toy)/i;
+// Needs the owner's eyes (licences, safety or brand rights), whatever the mode.
+const REVIEW = /عطر|عطور|بخور|كريم|سيروم|بشرة|مكياج|تجميل|شامبو|طفل|أطفال|رضيع|غذا|طعام|شاحن|بطارية|كهربا|\b(perfume|fragrance|cream|serum|skin|cosmetic|makeup|shampoo|baby|kids|toy|food|charger|battery|electric|nike|adidas|gucci|chanel|dior|apple|samsung|louis vuitton|rolex)/i;
+const CLAIMS = /يعالج|علاج|يشفي|مضمون 100|مضمونة 100|الأفضل في العالم|رقم 1|معتمد من|بدون أي آثار|النتيجة مضمونة|آخر قطعة|ينتهي العرض|\b(cures?|treats|clinically|guaranteed|best in the world|fda|sfda|only \d+ left)\b/i;
+
+const itemText = item => [item.name, item.category].join(" ");
+const blocked = item => BLOCKED.test(itemText(item));
+const needsReview = item => REVIEW.test(itemText(item));
+const riskyClaim = text => CLAIMS.exec(String(text))?.[0] ?? null;
+
+function cleanSettings(input, current = DEFAULTS) {
+    const s = { ...current };
+    const number = (key, min, max, whole) => {
+        if (input[key] === undefined) return;
+        const value = Number(input[key]);
+        if (input[key] === "" || !Number.isFinite(value) || value < min || value > max || (whole && !Number.isInteger(value))) throw new RangeError(key);
+        s[key] = value;
+    };
+    number("minMargin", 5, 80); number("targetMargin", 5, 80); number("maxMargin", 5, 80);
+    number("feePercent", 0, 20); number("feeFixed", 0, 50); number("vatPercent", 0, 25);
+    number("dailyLimit", 1, 10, true); number("minStock", 1, 1000, true);
+    if (input.enabled !== undefined) { if (typeof input.enabled !== "boolean") throw new RangeError("enabled"); s.enabled = input.enabled; }
+    if (input.mode !== undefined) { if (!MODES.includes(input.mode)) throw new RangeError("mode"); s.mode = input.mode; }
+    if (input.stores !== undefined) {
+        if (!Array.isArray(input.stores) || !input.stores.length || input.stores.some(id => !STORES.includes(id))) throw new RangeError("stores");
+        s.stores = [...new Set(input.stores)];
+    }
+    if (!(s.minMargin <= s.targetMargin && s.targetMargin <= s.maxMargin)) throw new RangeError("margins");
+    return s;
+}
+
+function cleanProduct(row) {
+    const text = (value, max) => String(value ?? "").trim().slice(0, max);
+    const number = value => value === "" || value == null ? NaN : Number(value);
+    const https = value => { try { const url = new URL(String(value)); return url.protocol === "https:" && !url.username ? url.href.slice(0, 1000) : null; } catch { return null; } };
+    const item = { sku: text(row?.sku, 60), name: text(row?.name, 160), category: text(row?.category, 80), supplier: text(row?.supplier, 80),
+        cost: number(row?.cost), shipping: number(row?.shipping), stock: number(row?.stock), weight: number(row?.weight),
+        image: https(row?.image), url: https(row?.url) };
+    if (!/^[\w.-]{1,60}$/.test(item.sku)) return { error: "sku" };
+    if (item.name.length < 3) return { error: "name" };
+    if (!(item.cost > 0 && item.cost < 100_000)) return { error: "cost" };
+    if (!(item.shipping >= 0 && item.shipping < 10_000)) return { error: "shipping" };
+    if (!Number.isInteger(item.stock) || item.stock < 0) return { error: "stock" };
+    if (!(item.weight > 0 && item.weight < 100)) return { error: "weight" };
+    return { item };
+}
+
+module.exports = { DEFAULTS, MODES, STORES, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

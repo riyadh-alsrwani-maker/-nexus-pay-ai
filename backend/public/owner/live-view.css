@@ -151,3 +151,28 @@ details .muted, form .muted { color:#c0b19f }
 @keyframes la-pulse { to { box-shadow:0 0 0 .45rem #f7d38e00 } }
 @media (prefers-reduced-motion: reduce) { .la-card { animation:none } .la-agent[data-status=running] .la-dot { animation:none } }
 @media (max-width: 760px) { .la-card { position:fixed; inset-inline:.5rem; inset-block-end:.5rem; width:auto; max-height:72vh; z-index:50 } }
+
+/* Reseller autopilot */
+.ap-head { display:flex; flex-wrap:wrap; gap:1rem; align-items:start; justify-content:space-between }
+.ap-head > div { flex:1 1 20rem; min-width:0 }
+.workspace-section .ap-toggle { min-height:2.9rem; padding-inline:1.3rem; font-weight:700 }
+.ap-toggle[aria-pressed=true] { background:#ffffff; color:#51412e; border:1px solid #51412e }
+.ap-toggle:focus-visible, #autopilot button:focus-visible, #autopilot a:focus-visible { outline:2px solid #7a5530; outline-offset:2px }
+.ap-state { font-weight:600; line-height:1.7 }
+.ap-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(20rem,100%),1fr)); gap:.8rem }
+.ap-item { min-width:0; display:grid; gap:.5rem; align-content:start; padding:.9rem; border:1px solid #ddd7d0; border-radius:.9rem; background:#ffffff; overflow-wrap:anywhere }
+.ap-item h4, .ap-item p { margin:0; line-height:1.6 }
+.ap-item header { display:flex; gap:.5rem; justify-content:space-between; align-items:start }
+.ap-money { display:flex; flex-wrap:wrap; gap:.3rem 1rem; font-variant-numeric:tabular-nums }
+.ap-money strong { color:#7a5a2a }
+.ap-note { color:#95600d }
+.ap-item details, .ap-item pre { max-width:none; margin:0 }
+.ap-item pre { white-space:pre-wrap; font:inherit; line-height:1.7 }
+.ap-item .actions { display:flex; flex-wrap:wrap; gap:.4rem }
+.ap-ideas { display:grid; gap:.5rem; padding-inline-start:1.2rem; line-height:1.7 }
+.ap-stores { display:flex; gap:1.2rem; border:1px solid #ddd7d0; border-radius:.6rem }
+#autopilot .ap-check, #autopilot .ap-stores label { display:flex; gap:.5rem; align-items:center; min-height:2.75rem }
+#autopilot input[type=checkbox] { width:1.25rem; height:1.25rem; min-height:0; flex:none }
+#autopilot .studio-form { max-width:none; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)) }
+#autopilot .studio-form input:not([type=checkbox]), #autopilot .studio-form select { width:100%; min-width:0; box-sizing:border-box }
+#autopilot a { color:#7a5530 }

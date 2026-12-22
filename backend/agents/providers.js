@@ -100,14 +100,18 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             model,
             authenticated: Boolean(key),
             destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
-            async generate(prompt, { probe = false } = {}) {
+            webSearch: name === "anthropic",
+            async generate(prompt, { probe = false, webSearch = false } = {}) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
+                if (webSearch && name !== "anthropic") throw new Error("Provider has no web search");
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
-                const request = adapter.request(model, prompt, key, probe ? 12 : undefined);
-                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : 90_000));
+                const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 4096 : undefined);
+                if (webSearch) request.body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5,
+                    user_location: { type: "approximate", country: "SA", timezone: "Asia/Riyadh" } }];
+                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : webSearch ? 180_000 : 90_000));
                 let response;
                 try {
                     response = await fetchImpl(endpoint, {
@@ -126,10 +130,11 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 }
                 let output;
                 try {
-                    const result = await readJson(response);
+                    const result = await readJson(response, webSearch ? 4 * 1024 * 1024 : undefined);
                     const usage = reportedUsage(name, native, result);
                     if (usage) recordUsage?.(name, day, usage);
-                    output = adapter.text(result);
+                    // Cited search answers arrive split into many text blocks; joining without separators keeps JSON intact.
+                    output = webSearch ? result?.content?.filter(part => part.type === "text").map(part => part.text).join("") : adapter.text(result);
                 } catch {
                     throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
                 }

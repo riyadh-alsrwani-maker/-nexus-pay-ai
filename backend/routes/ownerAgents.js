@@ -40,7 +40,8 @@ if (process.env.NEXUS_AI_QUEUE_PATH && process.env.NEXUS_LOCAL_QUEUE_MAINTENANCE
         const key = process.env.NEXUS_AI_AUDIT_KEY || process.env.MFA_ENCRYPTION_KEY;
         const checkpointPath = process.env.NEXUS_AI_AUDIT_CHECKPOINT_PATH;
         const checkpoint = checkpointPath ? JSON.parse(fs.readFileSync(checkpointPath, "utf8")) : undefined;
-        queue = openAgentQueue(queuePath, { checkpoint,
+        // Longer than the slowest model call (180 s), or a finished result would be dropped and the task billed again.
+        queue = openAgentQueue(queuePath, { checkpoint, leaseMs: 240_000,
             auditKey: /^[a-f0-9]{64}$/i.test(key ?? "") ? Buffer.from(key, "hex") : undefined });
     } catch {
         console.error("Agent queue unavailable. Check its dedicated SQLite path.");
@@ -175,6 +176,20 @@ router.growthRuntime = {
         const task = queue?.get(ownerId, taskId);
         if (!task || !["MARKETING", "OPPORTUNITY_SCOUT"].includes(task.input.agent)) return null;
         return { status: task.status, text: task.result?.text ?? null };
+    }
+};
+// Reseller autopilot: live research needs Claude's web search, so it runs only on an owner-enabled Anthropic provider.
+router.autopilotRuntime = {
+    activeOwnerId,
+    ready: () => Boolean(queue && providers.anthropic && process.env.NEXUS_AI_REMOTE_ENABLED === "true"),
+    submit(ownerId, agent, input, options) {
+        if (ownerId !== activeOwnerId()) return null;
+        const result = orchestrator.submit(ownerId, { agent, provider: "anthropic", input }, options);
+        return result.status === 202 ? result.task.id : null;
+    },
+    result(ownerId, id) {
+        const task = queue?.get(ownerId, id);
+        return task && { status: task.status, text: task.result?.text, error: task.error };
     }
 };
 module.exports = router;

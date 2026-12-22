@@ -1,0 +1,154 @@
+"use strict";
+
+window.autopilotUI = (() => {
+    const $ = id => document.getElementById(id);
+    const STORE = { salla: "سلة", shopify: "Shopify" };
+    const STATUS = { review: ["ينتظر مراجعتك", "warn"], draft: ["مخفي في المتجر", ""], published: ["منشور", "good"], partial: ["أُضيف جزئيًا", "warn"], hidden: ["مخفي", ""], error: ["لم يُضف", "warn"] };
+    const FIELD = { sku: "الرمز", name: "الاسم", cost: "التكلفة", shipping: "الشحن", stock: "المخزون", weight: "الوزن" };
+    const HEADERS = { sku: ["sku", "الرمز", "رمز المنتج"], name: ["name", "الاسم", "اسم المنتج"], category: ["category", "الفئة", "التصنيف"], cost: ["cost", "التكلفة", "سعر المورد"],
+        shipping: ["shipping", "الشحن"], stock: ["stock", "المخزون", "الكمية"], weight: ["weight", "الوزن", "الوزن (كجم)"], image: ["image", "رابط الصورة", "الصورة"], url: ["url", "رابط المنتج", "الرابط"], supplier: ["supplier", "المورد"] };
+    const CATALOGUE_HINT = "استورد قائمة المورد ليجهّز الوكلاء منتجات قابلة للبيع.";
+    let data = null, poll, busy = false, active = 0;
+    const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; };
+    const sar = value => value == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value) + " ريال";
+    const explain = text => window.liveAgentsUI?.explain?.(text) ?? text;
+
+    function parseCsv(text) {
+        const first = text.trim().split(/\r?\n/, 1)[0];
+        const separator = ["\t", ";", ","].find(c => first.includes(c)) ?? ",";
+        const rows = [[]];
+        let cell = "", quoted = false;
+        const source = text.trim().replace(/^\uFEFF/, "");
+        for (let i = 0; i < source.length; i++) {
+            const c = source[i];
+            if (quoted) { if (c === "\"" && source[i + 1] === "\"") { cell += c; i++; } else if (c === "\"") quoted = false; else cell += c; }
+            else if (c === "\"" && !cell) quoted = true;
+            else if (c === separator) { rows.at(-1).push(cell); cell = ""; }
+            else if (c === "\n") { rows.at(-1).push(cell); cell = ""; rows.push([]); }
+            else if (c !== "\r") cell += c;
+        }
+        rows.at(-1).push(cell);
+        const head = rows.shift().map(h => h.trim().toLowerCase());
+        const at = Object.fromEntries(Object.entries(HEADERS).map(([key, names]) => [key, head.findIndex(h => names.includes(h))]));
+        const missing = Object.keys(FIELD).filter(key => at[key] < 0);
+        if (missing.length) throw new Error("أعمدة ناقصة: " + missing.map(key => FIELD[key]).join("، "));
+        return rows.filter(row => row.some(v => v.trim())).map(row => Object.fromEntries(Object.entries(at).filter(([, i]) => i >= 0).map(([key, i]) => [key, (row[i] ?? "").trim()])));
+    }
+
+    function render() {
+        const s = data.settings;
+        $("ap-toggle").textContent = s.enabled ? "إيقاف النظام" : "تفعيل النظام";
+        $("ap-toggle").setAttribute("aria-pressed", String(s.enabled));
+        const unlinked = data.stores.filter(store => s.stores.includes(store.id) && !store.configured).map(store => STORE[store.id]);
+        $("ap-state").textContent = data.running ? "الوكلاء يعملون على دورة الآن…" :
+            !s.enabled ? "النظام متوقف. لن يبحث الوكلاء ولن يضيفوا شيئًا حتى تفعّله." :
+            !data.ready ? "النظام مفعّل، لكن البحث الحي ينتظر ربط Claude في Railway." :
+            !data.catalogue.total ? "النظام مفعّل. " + CATALOGUE_HINT :
+            unlinked.length ? "النظام مفعّل، والإضافة إلى المتجر تنتظر رمز الربط: " + unlinked.join("، ") + "." : "النظام مفعّل ويعمل مرة كل يوم.";
+        if (!data.running && data.lastRun) $("ap-state").textContent += data.lastRun.ok
+            ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر.` : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
+        const live = data.items.filter(item => Object.values(item.listings).some(l => l.visible)).length;
+        $("ap-cards").replaceChildren(...[["منتجات المورد", data.catalogue.total], ["جاهزة للاختيار ضمن هامشك", data.catalogue.sellable],
+            ["تنتظر مراجعتك", data.items.filter(item => item.status === "review").length], ["منشورة للعملاء", live]].map(([label, value]) => {
+            const card = el("div", null, "studio-card"); card.append(el("span", label), el("strong", String(value))); return card;
+        }));
+        $("ap-run").disabled = busy || data.running || !s.enabled || !data.ready;
+        $("ap-items").replaceChildren(...(data.items.length ? data.items.map(itemCard) : [el("p", "لا توجد منتجات بعد. تظهر هنا بعد أول دورة ناجحة.", "muted")]));
+        $("ap-ideas").replaceChildren(...(data.ideas.length ? data.ideas.map(idea => {
+            const li = el("li"); li.append(el("strong", idea.name), " · " + idea.why + " ");
+            if (idea.source?.startsWith("https://")) { const a = el("a", "المصدر"); a.href = idea.source; a.target = "_blank"; a.rel = "noopener noreferrer"; li.append(a); }
+            return li;
+        }) : [el("li", "تظهر هنا أفكار البحث مع مصادرها، حتى قبل استيراد قائمة المورد.", "muted")]));
+    }
+
+    function itemCard(item) {
+        const card = el("article", null, "ap-item"), [label, tone] = STATUS[item.status] ?? [item.status, ""];
+        const head = el("header"), badge = el("span", label, "connect-badge"); badge.dataset.tone = tone;
+        head.append(el("h4", item.copy.title), badge);
+        const money = el("div", null, "ap-money");
+        const price = el("span", "البيع "); price.append(el("strong", sar(item.price)));
+        money.append(price, el("span", "التكلفة والشحن " + sar(item.cost == null ? null : item.cost + item.shipping)), el("span", "الربح " + sar(item.profit) + " (" + item.margin + "٪)"));
+        card.append(head, money, el("p", "سبب الاختيار: " + item.why));
+        if (item.note) card.append(el("p", item.note, "ap-note"));
+        const details = el("details"), text = [item.copy.intro, ...item.copy.benefits.map(b => "• " + b), ...item.copy.faq.map(f => f.q + "\n" + f.a),
+            ...(item.copy.reel.length ? ["سكربت الفيديو:", ...item.copy.reel] : []), ...(item.copy.caption ? ["نص المنشور:", item.copy.caption] : [])].join("\n");
+        details.append(el("summary", "نص الصفحة والفيديو"), el("pre", text));
+        const actions = el("div", null, "actions"), visible = Object.values(item.listings).some(l => l.visible);
+        const act = (name, action) => { const b = el("button", name); b.type = "button"; b.disabled = busy; b.onclick = () => send("autopilot/items/" + item.id + "/" + action, {}, "ap-state"); actions.append(b); };
+        if (!visible || item.status === "partial") act("انشر للعملاء", "publish");
+        if (!visible && item.status !== "draft") act("أضف مخفيًا", "draft");
+        if (visible) act("أخفِ من المتجر", "hide");
+        card.append(details, actions);
+        for (const [store, listing] of Object.entries(item.listings)) if (listing.visible && /^https:\/\//.test(listing.url ?? "")) {
+            const a = el("a", "افتح في " + STORE[store]); a.href = listing.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
+        }
+        return card;
+    }
+
+    function fillSettings() {
+        const form = $("ap-settings");
+        for (const [key, value] of Object.entries(data.settings)) if (key !== "stores" && form.elements[key]) form.elements[key].value = value;
+        for (const box of form.querySelectorAll("[name=stores]")) box.checked = data.settings.stores.includes(box.value);
+    }
+    async function refresh(session) {
+        const next = await request("autopilot");
+        if (session !== active) return;
+        data = next; render(); schedule(session);
+    }
+    function schedule(session) { clearTimeout(poll); if (data?.running) poll = setTimeout(() => refresh(session).catch(() => {}), 30_000); }
+    async function send(path, body, statusId, done) {
+        if (busy || !data) return;
+        const session = active;
+        busy = true; render(); $(statusId).textContent = "جارٍ التنفيذ…";
+        let message = "";
+        try {
+            const next = await request(path, { body });
+            if (session !== active) return;
+            if (next.settings) data = next; else await refresh(session);
+            message = done ?? "";
+        } catch (error) { message = explain(error.message); }
+        finally {
+            busy = false;
+            if (session === active) { render(); schedule(session); if (message || statusId !== "ap-state") $(statusId).textContent = message; }
+        }
+    }
+
+    $("ap-toggle").onclick = () => send("autopilot/settings", { enabled: !data?.settings.enabled }, "ap-state");
+    $("ap-run").onclick = () => send("autopilot/run", {}, "ap-state");
+    $("ap-settings").onsubmit = event => {
+        event.preventDefault();
+        const form = new FormData(event.target), body = Object.fromEntries([...form].filter(([key]) => key !== "stores"));
+        send("autopilot/settings", { ...body, stores: form.getAll("stores") }, "ap-settings-status", "حُفظت الإعدادات. تسري على المنتجات الجديدة.");
+    };
+    $("ap-import").onsubmit = async event => {
+        event.preventDefault();
+        const form = event.target, status = $("ap-import-status"), session = active;
+        let rows;
+        try { rows = parseCsv(form.elements.csv.value); } catch (error) { status.textContent = error.message; return; }
+        if (!rows.length) { status.textContent = "لم أجد منتجات تحت صف العناوين."; return; }
+        const button = form.querySelector("button"); button.disabled = true;
+        let saved = 0; const rejected = [];
+        try {
+            for (let i = 0; i < rows.length; i += 15) {
+                status.textContent = `جارٍ الاستيراد ${i} من ${rows.length}…`;
+                const result = await request("autopilot/import", { body: { rows: rows.slice(i, i + 15), permission: form.elements.permission.checked } });
+                saved += result.saved; rejected.push(...result.rejected.map(r => ({ row: i + r.index + 2, field: FIELD[r.field] ?? r.field })));
+            }
+            status.textContent = `استُورد ${saved} منتجًا.` + (rejected.length ? ` رُفض ${rejected.length}: ` + rejected.slice(0, 5).map(r => `السطر ${r.row} (${r.field})`).join("، ") : "");
+            await refresh(session);
+        } catch (error) { status.textContent = (saved ? `استُورد ${saved} ثم توقف: ` : "") + error.message; }
+        finally { button.disabled = false; }
+    };
+
+    async function start() {
+        const session = ++active;
+        try { await refresh(session); fillSettings(); } catch { if (session === active) $("ap-state").textContent = "تعذّر تحميل البيع الآلي. حدّث الصفحة."; }
+    }
+    function clear() {
+        active++; clearTimeout(poll); data = null; busy = false;
+        for (const id of ["ap-cards", "ap-items", "ap-ideas"]) $(id).replaceChildren();
+        for (const id of ["ap-state", "ap-import-status", "ap-settings-status"]) $(id).textContent = "";
+        $("ap-import").reset(); $("ap-settings").reset();
+    }
+    return { start, clear, parseCsv };
+})();

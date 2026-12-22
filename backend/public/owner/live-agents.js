@@ -195,7 +195,7 @@ window.liveAgentsUI = (() => {
             (live ? " · " + excerpt(live.input ?? "", 90) : latest ? " · آخر مهمة " + new Date(latest.updatedAt ?? latest.createdAt).toLocaleString("ar-SA", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "");
         const done = info.tasks.find(task => task.status === "completed" || task.status === "failed");
         const result = $("la-card-result");
-        const text = done ? (done.status === "failed" ? "تعثّرت المهمة: " + (done.error ?? "") : done.result?.text ?? "") : "";
+        const text = done ? (done.status === "failed" ? "تعثّرت المهمة: " + (messages[done.error] ?? explainText(done.error) ?? "") : done.result?.text ?? "") : "";
         result.hidden = !text;
         if (text && $("la-card-output").dataset.task !== done.id) {
             $("la-card-output").textContent = text;
@@ -234,10 +234,19 @@ window.liveAgentsUI = (() => {
         "Verified local model unavailable": "تعذّر التحقق من اتصال النموذج. اضغط على شارة النموذج لاختباره، أو أضف مفتاح Claude في Railway.",
         "Agent already has active work": "هذا الوكيل يعمل على مهمة الآن. انتظر حتى ينتهي.",
         "Provider is unavailable": "النموذج غير متاح الآن.",
-        "Provider request limit reached": "بلغت الحد اليومي لطلبات النموذج."
+        "Provider request limit reached": "بلغت الحد اليومي لطلبات النموذج، أو أن NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT ما زال 0 في Railway."
     };
     const say = text => { $("la-status").textContent = text; };
-    const explain = error => messages[error.message] ?? error.message;
+    function explainText(text) {
+        const [, provider, reason] = /^(\w+) provider (.+)$/.exec(text ?? "") ?? [];
+        if (!provider) return text === "Provider request failed" ? "فشل الاتصال بالنموذج لسبب غير معروف." : text;
+        const name = MODEL_NAMES[provider] ?? provider, code = /HTTP (\d+)/.exec(reason)?.[1];
+        const why = { 400: "الطلب مرفوض. تحقق من رصيد الحساب واسم النموذج", 401: "المفتاح غير صحيح", 403: "المفتاح لا يملك الصلاحية",
+            404: "اسم النموذج أو الرابط غير صحيح", 429: "تجاوزت حد الاستخدام أو نفد الرصيد", 529: "الخدمة مزدحمة، حاول بعد قليل" }[code];
+        return name + ": " + (why ?? (code ? "رد الخدمة HTTP " + code : reason === "timed out" ? "انتهت مهلة الانتظار" :
+            reason === "request failed" ? "تعذّر الوصول إلى الخدمة" : "رد غير مكتمل")) + ".";
+    }
+    const explain = error => messages[error.message] ?? explainText(error.message);
 
     async function guarded(work) {
         if (busy) return;
@@ -483,5 +492,5 @@ window.liveAgentsUI = (() => {
         window.dispatchEvent(new CustomEvent("miracle:agents", { detail: state }));
     }
 
-    return { start, clear, select, dispatch, TEAMS, AGENTS, STATUS, nameOf, get state() { return state; }, get selected() { return selected; } };
+    return { explain: text => messages[text] ?? explainText(text), start, clear, select, dispatch, TEAMS, AGENTS, STATUS, nameOf, get state() { return state; }, get selected() { return selected; } };
 })();
