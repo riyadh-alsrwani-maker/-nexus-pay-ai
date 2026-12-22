@@ -1,22 +1,23 @@
 "use strict";
 
-// The trading room: six agents pass one paper idea along a fixed line of rules, on candles the page supplies.
-// Rules follow the Trader skill pack (screener, analyst, alerts, budget, risk, broker). Paper money only.
+// The trading room: eight agents pass one paper idea along a fixed line of rules, on candles the page supplies.
+// Rules follow the Trader skill pack and the Day Trader method (entry timer, exit plan, time machine, day limits). Paper money only.
 (function (root, factory) {
-    if (typeof module === "object" && module.exports) module.exports = factory(require("./engine"));
-    else root.AcademyDesk = factory(root.AcademyEngine);
-})(typeof self !== "undefined" ? self : this, E => {
-    const RULES = Object.freeze({ riskPercent: 1, stopAtr: 2, reward: 2, buffer: 0.1, cap: 0.25, minOrder: 100, maxOpen: 4, maxAtr: 0.035, maxRank: 0.95, votes: 3, fee: 0.1, bars: 5 });
+    if (typeof module === "object" && module.exports) module.exports = factory(require("./engine"), require("./i18n").t);
+    else root.AcademyDesk = factory(root.AcademyEngine, root.AcademyText.t);
+})(typeof self !== "undefined" ? self : this, (E, t) => {
+    const RULES = Object.freeze({ riskPercent: 1, stopAtr: 2, reward: 2, buffer: 0.1, cap: 0.25, minOrder: 100, maxOpen: 4, maxAtr: 0.035, maxRank: 0.95, votes: 3, fee: 0.1, bars: 5, span: 20, day: 20, dayLoss: 0.03, dayTrades: 3 });
     const WINDOW = 260;
     const fmt = (v, d = 2) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v);
 
     function trainingMarkets(seed) {
-        return ["مؤشر الواحة", "معدن السراب", "سهم النخلة", "عملة المنارة", "سلعة العنبر", "صندوق المرجان"]
+        return [t("مؤشر الواحة"), t("معدن السراب"), t("سهم النخلة"), t("عملة المنارة"), t("سلعة العنبر"), t("صندوق المرجان")]
             .map((name, i) => ({ id: "m" + i, name, candles: E.simulate(900, seed + i * 7919, 60 + i * 45) }));
     }
 
-    function createDesk({ markets, start = WINDOW, balance = 100_000 }) {
-        const length = Math.min(...markets.map(m => m.candles.length));
+    function createDesk({ markets, start = WINDOW, balance = 100_000, bars = RULES.bars }) {
+        // Read on every pass: a live room keeps appending candles to the same arrays.
+        const length = () => Math.min(...markets.map(m => m.candles.length));
         let at = start, cash = balance, cycle = 0;
         const open = [], closed = [], log = [];
         const price = m => m.candles[at - 1].close;
@@ -29,51 +30,65 @@
             return markets.map(market => {
                 const reading = E.readMarket(market.candles.slice(at - WINDOW, at));
                 const trend = reading.lobes[0], rules = [
-                    { name: "اتجاه صاعد", pass: trend.state === "up" },
-                    { name: "تقلب ضمن الحد", pass: reading.atrPercent <= RULES.maxAtr },
-                    { name: "ليس في المحفظة", pass: !open.some(p => p.market === market) }];
-                return { market, reading, rules, pass: rules.every(r => r.pass), rank: reading.lobes.slice(0, 4).reduce((s, l) => s + l.score, 0) };
+                    { name: t("اتجاه صاعد"), pass: trend.state === "up" },
+                    { name: t("تقلب ضمن الحد"), pass: reading.atrPercent <= RULES.maxAtr },
+                    { name: t("ليس في المحفظة"), pass: !open.some(p => p.market === market) }];
+                const signal = E.entrySignal(market.candles.slice(0, at), RULES.span);
+                return { market, reading, rules, signal, pass: rules.every(r => r.pass), rank: (signal.triggered ? 150 : 0) + reading.lobes.slice(0, 4).reduce((s, l) => s + l.score, 0) };
             }).sort((a, b) => b.pass - a.pass || b.rank - a.rank);
         }
 
         function gate(order) {
             const total = equity(), held = open.length;
+            const peak = Math.max(...curve.filter(c => c.at > at - RULES.day - bars).map(c => c.equity), total);
+            const opened = [...open, ...closed].filter(p => p.opened > at - RULES.day).length;
             return [
-                { name: "الأمر مكتمل", pass: order.units > 0 && order.stop > 0 && order.stop < order.entry && order.target > order.entry },
-                { name: "أكبر من أدنى حجم", pass: order.value >= RULES.minOrder },
-                { name: `لا يتجاوز ${RULES.cap * 100}٪ من الحساب`, pass: order.value <= total * RULES.cap + 0.01 },
-                { name: `يبقى ${RULES.buffer * 100}٪ نقدًا`, pass: cash - order.value * (1 + RULES.fee / 100) >= total * RULES.buffer - 0.01 },
-                { name: "بلا رافعة ولا تكرار", pass: order.value <= cash && !open.some(p => p.market === order.market) },
-                { name: `أقل من ${RULES.maxOpen} مراكز`, pass: held < RULES.maxOpen },
-                { name: "التقلب ليس استثنائيًا", pass: order.rank < RULES.maxRank }];
+                { name: t("الأمر مكتمل"), pass: order.units > 0 && order.stop > 0 && order.stop < order.entry && order.target > order.entry },
+                { name: t("أكبر من أدنى حجم"), pass: order.value >= RULES.minOrder },
+                { name: t`لا يتجاوز ${RULES.cap * 100}٪ من الحساب`, pass: order.value <= total * RULES.cap + 0.01 },
+                { name: t`يبقى ${RULES.buffer * 100}٪ نقدًا`, pass: cash - order.value * (1 + RULES.fee / 100) >= total * RULES.buffer - 0.01 },
+                { name: t("بلا رافعة ولا تكرار"), pass: order.value <= cash && !open.some(p => p.market === order.market) },
+                { name: t`أقل من ${RULES.maxOpen} مراكز`, pass: held < RULES.maxOpen },
+                { name: t("التقلب ليس استثنائيًا"), pass: order.rank < RULES.maxRank },
+                { name: t("آلة الزمن لا تميل إلى الوقف"), pass: !order.replay.verdict.endsWith("stop") },
+                { name: t`تراجع آخر ${RULES.day} شمعة دون ${RULES.dayLoss * 100}٪`, pass: total >= peak * (1 - RULES.dayLoss) },
+                { name: t`أقل من ${RULES.dayTrades} صفقات في ${RULES.day} شمعة`, pass: opened < RULES.dayTrades }];
         }
 
         // One full pass. Decisions use closed candles only; a passed order fills at the next candle's open.
         function runCycle() {
-            if (at + RULES.bars >= length) return null;
+            if (at + bars > length()) return null;
+            const before = at;
             cycle++;
             const steps = [], say = (agent, text, extra = {}) => steps.push({ agent, text, ...extra });
             const board = screen(), top = board[0], passed = board.filter(b => b.pass).length;
             const { reading, market } = top, lobe = id => reading.lobes.find(l => l.id === id);
-            say("MARKET_SCREENER", passed ? `فحصت ${markets.length} أسواق بالقواعد نفسها. اجتاز ${passed}، وأقواها ${market.name}.` : `فحصت ${markets.length} أسواق ولم يجتز أي منها القواعد. لن أخفف قاعدة لأجل مرشح.`, { checks: top.rules });
+            say("MARKET_SCREENER", passed ? t`فحصت ${markets.length} أسواق بالقواعد نفسها. اجتاز ${passed}، وأقواها ${market.name}.` : t`فحصت ${markets.length} أسواق ولم يجتز أي منها القواعد. لن أخفف قاعدة لأجل مرشح.`, { checks: top.rules });
             const ups = reading.lobes.slice(0, 4).filter(l => l.state === "up").length, agreed = top.pass && ups >= RULES.votes;
-            say("TRADE_ANALYST", `${market.name}: ${ups} من 4 قراءات صاعدة، وRSI عند ${fmt(reading.rsi, 0)}. ` + (agreed ? "الدليل متفق بما يكفي لخطة ورقية." : "الدليل ناقص، ورأيي أن ننتظر."), { checks: reading.lobes.slice(0, 4).map(l => ({ name: { trend: "الاتجاه", momentum: "الزخم", structure: "البنية", volume: "الحجم" }[l.id], pass: l.state === "up" })) });
+            say("TRADE_ANALYST", t`${market.name}: ${ups} من 4 قراءات صاعدة، وRSI عند ${fmt(reading.rsi, 0)}. ` + (agreed ? t("الدليل متفق، ويبقى التوقيت.") : t("الدليل ناقص، ورأيي أن ننتظر.")), { checks: reading.lobes.slice(0, 4).map(l => ({ name: { trend: t("الاتجاه"), momentum: t("الزخم"), structure: t("البنية"), volume: t("الحجم") }[l.id], pass: l.state === "up" })) });
+            const { signal } = top, timed = agreed && signal.triggered;
+            say("ENTRY_TIMER", !agreed ? t("لا أبدأ العدّ قبل أن يكتمل الدليل.") : timed ? t`الآن. أغلقت شمعة مكتملة عند ${fmt(signal.price)}، فوق أعلى إغلاق في ${RULES.span} شمعة.` : t`ننتظر. الإغلاق أدنى من المستوى ${fmt(signal.level)} بنسبة ${fmt(-signal.distance * 100)}٪، ولمس المستوى لا يكفي.`,
+                agreed ? { checks: [{ name: t("إغلاق فوق المستوى"), pass: timed }] } : {});
             const entry = reading.price, stop = entry - RULES.stopAtr * reading.atr, target = entry + RULES.stopAtr * RULES.reward * reading.atr;
             let order = null, checks = [], verdict = "WAIT";
-            if (agreed && stop > 0) {
-                say("MARKET_WATCHER", `ضبطت تنبيهين: وقف عند ${fmt(stop)} وهدف عند ${fmt(target)}. كل تنبيه يعمل مرة واحدة.`);
+            if (timed && stop > 0) {
+                say("MARKET_WATCHER", t`ضبطت تنبيهين: وقف عند ${fmt(stop)} وهدف عند ${fmt(target)}. كل تنبيه يعمل مرة واحدة.`);
+                const replay = E.timeMachine(market.candles.slice(0, at), { entry, stop, target });
+                say("TIME_MACHINE", t`أعدت الخطة ${fmt(replay.replays)} مرة على شموع هذا السوق: الهدف أولًا ${fmt(replay.target * 100, 0)}٪، والوقف أولًا ${fmt(replay.stop * 100, 0)}٪. ` + (replay.verdict === "even" ? t("قريبة من التعادل، فلا ميزة مؤكدة.") : replay.verdict.endsWith("target") ? t("تميل إلى الهدف، وهذه محاكاة وليست وعدًا.") : t("تميل إلى الوقف.")),
+                    { checks: [{ name: t`التعادل عند ${fmt(replay.breakeven * 100, 0)}٪ من المحسوم`, pass: replay.share >= replay.breakeven }] });
                 const total = equity(), size = E.positionSize({ balance: total, riskPercent: RULES.riskPercent, entry, stop, feePercent: RULES.fee });
                 const units = Math.min(size.units, total * RULES.cap / entry);
-                order = { market, units, entry, stop, target, value: units * entry, rank: reading.volatilityRank };
-                say("BUDGET_PLANNER", `${fmt(order.value, 0)} من حساب ${fmt(total, 0)}. إن وصلنا إلى الوقف نخسر نحو ${fmt(units * (entry - stop + (entry + stop) * RULES.fee / 100), 0)}، أي في حدود 1٪.`);
+                order = { market, units, entry, stop, target, value: units * entry, rank: reading.volatilityRank, replay };
+                say("BUDGET_PLANNER", t`${fmt(order.value, 0)} من حساب ${fmt(total, 0)}. إن وصلنا إلى الوقف نخسر نحو ${fmt(units * (entry - stop + (entry + stop) * RULES.fee / 100), 0)}، أي في حدود 1٪.`);
                 checks = gate(order);
                 const failed = checks.filter(c => !c.pass);
                 verdict = failed.length ? "BLOCK" : "PASS";
-                say("RISK_GATEKEEPER", failed.length ? `ممنوع. البند الذي أوقفه: ${failed.map(f => f.name).join("، ")}.` : `اجتاز البنود السبعة. مسموح في الحساب الوهمي فقط.`, { checks, verdict });
+                say("RISK_GATEKEEPER", failed.length ? t`ممنوع. البند الذي أوقفه: ${failed.map(f => f.name).join(t("، "))}.` : t`اجتاز البنود العشرة. مسموح في الحساب الوهمي فقط.`, { checks, verdict });
             } else {
-                say("MARKET_WATCHER", "لا خطة جديدة، فلا تنبيهات جديدة. أتابع المراكز المفتوحة فقط.");
-                say("BUDGET_PLANNER", `النقد المتاح ${fmt(cash, 0)}. البقاء نقدًا قرار أيضًا.`);
-                say("RISK_GATEKEEPER", "لا أمر لأفحصه. الانتظار لا يكسر أي قاعدة.", { verdict });
+                say("MARKET_WATCHER", t("لا خطة جديدة، فلا تنبيهات جديدة. أتابع المراكز المفتوحة فقط."));
+                say("TIME_MACHINE", t("لا خطة لأعيدها. لن أخترع احتمالات."));
+                say("BUDGET_PLANNER", t`النقد المتاح ${fmt(cash, 0)}. البقاء نقدًا قرار أيضًا.`);
+                say("RISK_GATEKEEPER", t("لا أمر لأفحصه. الانتظار لا يكسر أي قاعدة."), { verdict });
             }
             let filled = null;
             if (verdict === "PASS") {
@@ -86,25 +101,32 @@
                 open.push(filled);
             }
             const exits = [];
-            for (let i = 0; i < RULES.bars; i++) {
+            for (let i = 0; i < bars; i++) {
                 for (const p of [...open]) {
                     const done = E.stepTrade(p, p.market.candles[at]);
                     if (!done) continue;
                     cash += p.units * p.entry + done.pnl;
                     open.splice(open.indexOf(p), 1);
-                    const row = { name: p.market.name, reason: done.reason, pnl: done.pnl, r: done.r };
+                    const row = { name: p.market.name, reason: done.reason, pnl: done.pnl, r: done.r, opened: p.opened };
                     closed.push(row); exits.push(row);
                 }
                 at++;
             }
             curve.push({ at, equity: equity(), benchmark: benchmark() });
-            const news = exits.length ? ` أُغلق ${exits.map(x => `${x.name} (${x.r > 0 ? "+" : ""}${fmt(x.r, 1)}R)`).join("، ")}.` : "";
-            say("PAPER_BROKER", (filled ? `كتبت التذكرة ونفذتها ورقيًا: ${market.name} عند ${fmt(filled.entry)}.` : verdict === "BLOCK" ? "لن أنفذ أمرًا رفضه الحارس." : "لا تذكرة في هذه الدورة.") + news, { verdict });
-            say("TRADING_PROFESSOR", exits.some(x => x.r < 0) ? "خسارة ضمن الخطة ليست فشلًا. اسألوا: هل اتبعنا القاعدة؟" : verdict === "BLOCK" ? "المنع أهم لحظة في هذه القاعة. القاعدة تُكتب قبل أن نرغب في كسرها." : verdict === "WAIT" ? "لاحظوا أننا لم نتداول. الانتظار حين يغيب الدليل مهارة." : "رأيتم كيف مرّت الفكرة على ستة عقول؟ النتيجة احتمال، والانضباط قرار.");
+            const news = exits.length ? t` أُغلق ${exits.map(x => `${x.name} (${x.r > 0 ? "+" : ""}${fmt(x.r, 1)}R)`).join(t("، "))}.` : "";
+            say("PAPER_BROKER", (filled ? t`كتبت التذكرة ونفذتها ورقيًا: ${market.name} عند ${fmt(filled.entry)}.` : verdict === "BLOCK" ? t("لن أنفذ أمرًا رفضه الحارس.") : t("لا تذكرة في هذه الدورة.")) + news, { verdict });
+            say("TRADING_PROFESSOR", exits.some(x => x.r < 0) ? t("خسارة ضمن الخطة ليست فشلًا. اسألوا: هل اتبعنا القاعدة؟") : verdict === "BLOCK" ? t("المنع أهم لحظة في هذه القاعة. القاعدة تُكتب قبل أن نرغب في كسرها.") : verdict === "WAIT" ? t("لاحظوا أننا لم نتداول. الانتظار حين يغيب الدليل مهارة.") : t("رأيتم كيف مرّت الفكرة على ثمانية عقول؟ النتيجة احتمال، والانضباط قرار."));
             log.unshift({ cycle, name: market.name, verdict, detail: checks.find(c => !c.pass)?.name ?? null, exits });
-            return { cycle, steps, market, reading, verdict, exits };
+            return { cycle, before, time: market.candles[before - 1].time, steps, market, reading, verdict, exits };
         }
         return { markets, runCycle, log, closed, open, curve, view: () => ({ at, cycle, cash, equity: equity(), benchmark: benchmark(), positions: open.length, trades: closed.length, wins: closed.filter(c => c.pnl > 0).length }) };
     }
-    return { createDesk, trainingMarkets, RULES, WINDOW };
+    // The training room runs around the clock: the date picks the markets and the time of day picks the cycle,
+    // so every visitor sees the same session at the same moment without anything being stored.
+    const DAY = 86_400_000, RIYADH = 3 * 3_600_000, CYCLES = 128;
+    function trainingSession(now) {
+        const day = Math.floor((now + RIYADH) / DAY), start = day * DAY - RIYADH;
+        return { day, markets: trainingMarkets(day * 1009), due: Math.min(CYCLES, 1 + Math.floor((now - start) / (DAY / CYCLES))) };
+    }
+    return { trainingSession, CYCLES, createDesk, trainingMarkets, RULES, WINDOW };
 });

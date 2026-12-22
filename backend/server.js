@@ -112,13 +112,15 @@ const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, reso
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
+const { fetchKlines, marketDataEnabled } = require("./services/binanceMarketData");
+const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: fetchKlines, enabled: marketDataEnabled });
 const auditAcademy = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'academy', ?)");
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, {
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { autopilot.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { autopilot.close(); tradingRoom.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

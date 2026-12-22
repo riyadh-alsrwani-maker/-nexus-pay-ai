@@ -181,6 +181,48 @@
             lossesToHalf: Math.ceil(Math.log(0.5) / Math.log(1 - Math.min(riskPercent, 99.9) / 100)) };
     }
 
+    // Time Machine: rebuild the coming candles many times from this market's own past candles, stop checked before target.
+    // Break-even is 1 / (1 + R) of the replays that hit a side. Method after the Day Trader skill pack (MIT).
+    function timeMachine(candles, { side = 1, entry, stop, target, replays = 10_000, horizon = 40, seed = 19 }) {
+        const risk = Math.abs(entry - stop), reward = Math.abs(target - entry) / risk;
+        if (candles.length < MIN_CANDLES || ![entry, stop, target].every(v => Number.isFinite(v) && v > 0) || !(risk > 0) ||
+            side * (entry - stop) <= 0 || side * (target - entry) <= 0) throw new RangeError("Invalid plan");
+        const pool = candles.slice(1).map((c, i) => [c.high, c.low, c.close].map(v => v / candles[i].close));
+        const next = random(seed);
+        let hit = 0, stopped = 0, total = 0;
+        for (let n = 0; n < replays; n++) {
+            let price = entry, r = null;
+            for (let i = 0; i < horizon && r === null; i++) {
+                const [high, low, close] = pool[Math.floor(next() * pool.length)];
+                if (side > 0 ? price * low <= stop : price * high >= stop) { r = -1; stopped++; }
+                else if (side > 0 ? price * high >= target : price * low <= target) { r = reward; hit++; }
+                price *= close;
+            }
+            total += r ?? side * (price - entry) / risk;
+        }
+        const decided = hit + stopped, breakeven = 1 / (1 + reward), edge = decided ? hit / decided - breakeven : 0;
+        return { replays, horizon, seed, sample: pool.length, target: hit / replays, stop: stopped / replays, neither: 1 - decided / replays, averageR: total / replays,
+            breakeven, share: decided ? hit / decided : null, edge, verdict: Math.abs(edge) < 0.05 ? "even" : edge > 0 ? (edge >= 0.15 ? "strong_target" : "lean_target") : edge <= -0.15 ? "strong_stop" : "lean_stop" };
+    }
+
+    // Chart setups on closed candles (rules after the Day Trader scanner, MIT). A hit is a chart that matches a rule, not a call to act.
+    function scanSetups(candles) {
+        const closes = candles.map(c => c.close), n = closes.length - 1, r = rsi(closes), mean = end => closes.slice(end - 19, end + 1).reduce((a, b) => a + b, 0) / 20;
+        const flag = closes.slice(-5), before = closes[n - 5] / closes[n - 15] - 1;
+        return [
+            { id: "breakout_20", hit: closes[n] > Math.max(...closes.slice(-21, -1)) },
+            { id: "bull_flag", hit: before > 0.1 && Math.max(...flag) / Math.min(...flag) - 1 <= 0.05 },
+            { id: "reclaim_ma20", hit: closes[n - 1] < mean(n - 1) && closes[n] > mean(n) },
+            { id: "oversold", hit: r[n] < 30 },
+            { id: "oversold_bounce", hit: r[n - 1] < 30 && closes[n] > closes[n - 1] }];
+    }
+
+    // Entry Timer: only a completed candle that closes above the highest close of the `span` candles before it counts.
+    function entrySignal(candles, span = 20) {
+        const closes = candles.map(c => c.close), level = Math.max(...closes.slice(-span - 1, -1)), last = closes[closes.length - 1];
+        return { level, price: last, triggered: last > level, distance: last / level - 1 };
+    }
+
     // The professor grades the decision, not the outcome.
     function gradePlan({ side, riskPercent, stopAtr, reward, trend, feeShare }) {
         const items = [
@@ -207,5 +249,5 @@
         return { exit, reason, pnl, r: pnl / trade.riskMoney };
     }
 
-    return { MIN_CANDLES, simulate, ema, rsi, atr, macdHistogram, swings, readMarket, positionSize, gradePlan, stepTrade, closeTrade };
+    return { MIN_CANDLES, simulate, ema, rsi, atr, macdHistogram, swings, readMarket, positionSize, timeMachine, entrySignal, scanSetups, gradePlan, stepTrade, closeTrade };
 });

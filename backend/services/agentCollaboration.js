@@ -49,8 +49,10 @@ const links = [
     ["CENTRAL_ORCHESTRATOR", "TRADING_PROFESSOR", "planning"],
     ["TRADING_PROFESSOR", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
     ["MARKET_SCREENER", "TRADE_ANALYST", "evidence"],
-    ["TRADE_ANALYST", "MARKET_WATCHER", "evidence"],
-    ["MARKET_WATCHER", "BUDGET_PLANNER", "evidence"],
+    ["TRADE_ANALYST", "ENTRY_TIMER", "evidence"],
+    ["ENTRY_TIMER", "MARKET_WATCHER", "evidence"],
+    ["MARKET_WATCHER", "TIME_MACHINE", "evidence"],
+    ["TIME_MACHINE", "BUDGET_PLANNER", "evidence"],
     ["BUDGET_PLANNER", "RISK_GATEKEEPER", "review"],
     ["RISK_GATEKEEPER", "PAPER_BROKER", "review"],
     ["PAPER_BROKER", "TRADING_PROFESSOR", "evidence"]

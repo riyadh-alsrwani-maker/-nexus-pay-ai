@@ -4,7 +4,7 @@ const express = require("express");
 const { AcademyError } = require("../services/academy");
 const { fetchKlines, marketDataEnabled } = require("../services/binanceMarketData");
 
-const SYMBOLS = Object.freeze({ PAXGUSDT: "الذهب (رمز PAXG)", BTCUSDT: "بيتكوين", ETHUSDT: "إيثيريوم" });
+const { SYMBOLS } = require("../services/tradingRoom");
 const INTERVALS = ["4h", "1d"];
 const CACHE_MS = 10 * 60_000;
 
@@ -18,7 +18,7 @@ const wrap = work => async (req, res, next) => {
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchKlines,
-    marketEnabled = marketDataEnabled, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, room, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -28,12 +28,20 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         req.student = academy.session(/^Bearer (\S+)$/.exec(req.get("Authorization") ?? "")?.[1]);
         next();
     });
-    visitor.get("/overview", (req, res) => res.json({ ...academy.overview(req.student), storeUrl: shop,
+    visitor.get("/overview", (req, res) => res.json({ ...academy.overview(req.student, req.query.lang), storeUrl: shop,
         market: marketEnabled() ? { symbols: SYMBOLS, intervals: INTERVALS } : null }));
-    visitor.get("/lessons/:id", wrap(async (req, res) => res.json(academy.lesson(req.params.id, req.student))));
+    visitor.get("/lessons/:id", wrap(async (req, res) => res.json(academy.lesson(req.params.id, req.student, req.query.lang))));
     visitor.post("/redeem", wrap(async (req, res) => res.json(academy.redeem(req.body?.code))));
     visitor.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ask(req.student, req.body?.question))));
     visitor.get("/questions/:id", wrap(async (req, res) => res.json(academy.answer(req.student, req.params.id))));
+    visitor.post("/transfers", wrap(async (req, res) => res.status(201).json(academy.openTransfer(req.body))));
+    visitor.get("/transfers/:id", wrap(async (req, res) => res.json(academy.transferStatus(req.params.id))));
+    visitor.post("/transfers/:id/claim", wrap(async (req, res) => res.json(academy.claimTransfer(req.params.id))));
+    visitor.get("/room", wrap(async (_req, res) => {
+        const view = room?.view();
+        if (!view) throw new AcademyError(503, "غرفة السوق الحقيقي لم تبدأ بعد.");
+        res.json(view);
+    }));
     visitor.get("/market", wrap(async (req, res) => {
         const { symbol, interval } = req.query;
         if (!marketEnabled()) throw new AcademyError(503, "بيانات السوق غير مفعّلة.");
@@ -54,7 +62,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
 
     const owner = express.Router();
     owner.use(auth, noStore);
-    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled() }));
+    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null }));
     owner.post("/codes", wrap(async (req, res) => {
         const codes = academy.issue(req.owner.id, req.body ?? {});
         audit(req.owner.id, "academy_codes_issued", { plan: req.body.plan, days: req.body.days, count: codes.length });
@@ -64,6 +72,12 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         if (!academy.revoke(req.owner.id, req.params.id)) throw new AcademyError(404, "الرمز غير موجود أو أُلغي من قبل.");
         audit(req.owner.id, "academy_code_revoked", { id: Number(req.params.id) });
         res.json({ revoked: true });
+    }));
+    owner.post("/transfers/:id/:decision", wrap(async (req, res) => {
+        const { id, decision } = req.params;
+        if (!["approve", "reject"].includes(decision) || !academy.decideTransfer(req.owner.id, id, decision === "approve")) throw new AcademyError(404, "الطلب غير موجود أو حُسم من قبل.");
+        audit(req.owner.id, "academy_transfer_" + decision, { id: Number(id) });
+        res.json({ decided: true });
     }));
     owner.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ownerAsk(req.owner.id, req.body?.question))));
     owner.get("/questions/:id", wrap(async (req, res) => res.json(academy.ownerAnswer(req.owner.id, req.params.id))));

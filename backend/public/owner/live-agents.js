@@ -12,7 +12,7 @@ window.liveAgentsUI = (() => {
         { id: "sales_team", name: "فريق المبيعات", city: "جدة", lat: 21.54, lon: 39.17, label: [-54, 18],
             agents: ["SALES_LEAD", "LEAD_RESEARCHER", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"] },
         { id: "opportunities", name: "الأسواق والفرص", city: "نيروبي", lat: -1.29, lon: 36.82, label: [0, 22], agents: ["OPPORTUNITY_SCOUT", "MARKET_INTELLIGENCE"] },
-        { id: "academy", name: "أكاديمية التداول", city: "الدوحة", lat: 25.29, lon: 51.53, label: [10, 34], agents: ["TRADING_PROFESSOR", "MARKET_SCREENER", "TRADE_ANALYST", "MARKET_WATCHER", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER"] }
+        { id: "academy", name: "أكاديمية التداول", city: "الدوحة", lat: 25.29, lon: 51.53, label: [10, 34], agents: ["TRADING_PROFESSOR", "MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER"] }
     ];
     const AGENTS = {
         CENTRAL_ORCHESTRATOR: ["المنسّق العام", "يحوّل هدفك إلى خطة قصيرة ويوزّعها على الفرق ويتابع التقدّم."],
@@ -43,6 +43,8 @@ window.liveAgentsUI = (() => {
         TRADING_PROFESSOR: ["بروفيسور التداول", "يشرح التداول وإدارة المخاطرة لطلاب الأكاديمية. يعلّم ولا يقدّم توصيات."],
         MARKET_SCREENER: ["المنقّب", "يفحص الأسواق بقواعد مكتوبة مسبقًا ويذكر نتيجة كل قاعدة."],
         TRADE_ANALYST: ["المحلّل", "يشرح ما تظهره البيانات والدليل المخالف وما ينقصها."],
+        ENTRY_TIMER: ["المؤقّت", "يحدد هل أكدت شمعة مكتملة قاعدة الدخول، أم ما زلنا ننتظر."],
+        TIME_MACHINE: ["آلة الزمن", "تعيد خطتك الورقية على شموع سابقة تزوّدها بها وتقارنها بنقطة التعادل."],
         MARKET_WATCHER: ["الراصد", "يحوّل الخطة الورقية إلى مستويات تنبيه ويرتّب الأخبار التي تزوّده بها."],
         BUDGET_PLANNER: ["المخطّط", "يحسب حجم الصفقة الورقية والاحتياطي النقدي والرسوم."],
         RISK_GATEKEEPER: ["الحارس", "يفحص الأمر الورقي بندًا بندًا، ويجيزه أو يمنعه مع السبب."],

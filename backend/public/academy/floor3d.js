@@ -1,15 +1,18 @@
-// The cinematic trading room (three.js): the professor, six walking agents, a hologram table and a wall of live screens.
+// The cinematic trading room (three.js): the professor, eight walking agents, a hologram table and a wall of live screens.
 // It plays the steps the desk engine produced; it never decides anything itself.
 import * as THREE from "../owner/vendor/three.module.js";
 import { buildProfessor } from "./professor3d.js";
 
+const { t } = window.AcademyText;
 export const AGENTS = [
-    { id: "MARKET_SCREENER", name: "المنقّب", color: 0xf0b64a, desk: [-3.5, 6.3] },
-    { id: "TRADE_ANALYST", name: "المحلّل", color: 0xf4844f, desk: [-4.9, 3.6] },
-    { id: "MARKET_WATCHER", name: "الراصد", color: 0xe85d75, desk: [-4.4, 0.7] },
-    { id: "BUDGET_PLANNER", name: "المخطّط", color: 0xc77dba, desk: [4.4, 0.7] },
-    { id: "RISK_GATEKEEPER", name: "الحارس", color: 0xe2412f, desk: [4.9, 3.6] },
-    { id: "PAPER_BROKER", name: "المنفّذ", color: 0xf7dfae, desk: [3.5, 6.3] }
+    { id: "MARKET_SCREENER", name: t("المنقّب"), color: 0xf0b64a, desk: [-3.3, 7.2] },
+    { id: "TRADE_ANALYST", name: t("المحلّل"), color: 0xf4844f, desk: [-4.9, 5.2] },
+    { id: "ENTRY_TIMER", name: t("المؤقّت"), color: 0xffd98a, desk: [-5.2, 2.7] },
+    { id: "MARKET_WATCHER", name: t("الراصد"), color: 0xe85d75, desk: [-4.1, 0.3] },
+    { id: "TIME_MACHINE", name: t("آلة الزمن"), color: 0xb98ad6, desk: [4.1, 0.3] },
+    { id: "BUDGET_PLANNER", name: t("المخطّط"), color: 0xd98cb0, desk: [5.2, 2.7] },
+    { id: "RISK_GATEKEEPER", name: t("الحارس"), color: 0xe2412f, desk: [4.9, 5.2] },
+    { id: "PAPER_BROKER", name: t("المنفّذ"), color: 0xf7dfae, desk: [3.3, 7.2] }
 ];
 const FLOOR = -0.78, TABLE = new THREE.Vector3(0, FLOOR, 3.9), UP = 0xe0a83a, DOWN = 0xc8452f;
 const still = matchMedia("(prefers-reduced-motion: reduce)");

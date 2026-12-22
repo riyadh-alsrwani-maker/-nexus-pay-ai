@@ -37,7 +37,9 @@ const definitions = [
     // Trading room (playbooks adapted from the Trader skill pack by Jake Schincariol, MIT). Paper research only.
     ["MARKET_SCREENER", "Screen supplied market data against rules written in advance; report each rule as pass or fail. Paper research only, no recommendations."],
     ["TRADE_ANALYST", "Explain what supplied candles, indicators or reported figures show, the evidence against it and what is missing. Paper research only, no forecasts."],
+    ["ENTRY_TIMER", "Say whether a supplied chart has confirmed its entry rule: waiting, triggered, late or no data. Only completed candles count. Paper research only."],
     ["MARKET_WATCHER", "Turn a supplied paper plan into alert levels and list only new, dated items from supplied news. Never invents prices or headlines."],
+    ["TIME_MACHINE", "Test a supplied paper plan against the supplied past candles and report target, stop and neither odds against break-even. Never invents odds."],
     ["BUDGET_PLANNER", "Size a supplied paper plan: money at risk, cash buffer, position cap and costs, shown step by step. Paper accounts only."],
     ["RISK_GATEKEEPER", "Check a supplied paper order rule by rule and answer PASS or BLOCK with the reason. A BLOCK is final."],
     ["PAPER_BROKER", "Write the ticket of a paper order that passed the risk gate and keep the paper trading log. Never connects to a broker or places a real order."]

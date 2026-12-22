@@ -1,4 +1,4 @@
-# MIRACLE (معجزة)
+# MIRACLE
 
 AI e-commerce for the Gulf and Africa: store analyzer, Live View with the agents on the globe, Salla/Zid/Shopify webhooks.
 Backend in `backend/` (Node, Express, SQLite). Production entrypoint: `production/boot.js` on Railway (`railway.json`).

@@ -11,7 +11,21 @@ window.professorUI = (() => {
         if (current !== session) return;
         $("pr-state").textContent = (data.ready ? "البروفيسور جاهز للإجابة عن الأسئلة. " : "الدروس والغرفة تعمل. أسئلة البروفيسور تنتظر ربط نموذج ذكاء اصطناعي في Railway. ") +
             (data.storeUrl ? "" : "أضف رابط منتج الاشتراك في NEXUS_ACADEMY_STORE_URL ليظهر زر الشراء. ") + (data.market ? "" : "لعرض شموع حقيقية سابقة اضبط NEXUS_MARKET_DATA_ENABLED=true.");
+        if (data.room) $("pr-state").textContent += ` الغرفة الحية تعمل: ${data.room.cycle} دورة، والحساب الوهمي ${Math.round(data.room.equity).toLocaleString("en-US")}.`;
         $("pr-cards").replaceChildren(...Object.entries(STATE).map(([id, name]) => summaryCard(name, [["عدد الرموز", String(data.counts[id])]])));
+        const TRANSFER = { pending: "بانتظار تأكيدك", approved: "معتمد، لم يستلم العميل الرمز بعد", claimed: "استلم العميل الرمز", rejected: "مرفوض" };
+        $("pr-transfers").replaceChildren(...(data.transfers.length ? data.transfers.map(item => {
+            const li = el("li"); li.append(el("b", item.reference), el("span", item.payer), el("span", item.amount + " ريالًا"), el("span", PLAN[item.plan]), el("span", TRANSFER[item.status]));
+            if (item.status === "pending") for (const [decision, label] of [["approve", "وصل المبلغ، اعتمد"], ["reject", "ارفض"]]) {
+                const button = el("button", label); button.type = "button"; let sure = false;
+                button.onclick = async () => {
+                    if (!sure) { sure = true; button.textContent = "اضغط مرة أخرى للتأكيد"; setTimeout(() => { sure = false; button.textContent = label; }, 5000); return; }
+                    try { await request(`academy/transfers/${item.id}/${decision}`, { body: {} }); await refresh(); } catch (error) { $("pr-code-status").textContent = error.message; }
+                };
+                li.append(button);
+            }
+            return li;
+        }) : [el("li", data.bank ? "لا توجد تحويلات." : "التحويل البنكي غير مفعّل. أضف في Railway: NEXUS_OWNER_BANK_IBAN وNEXUS_OWNER_BANK_BENEFICIARY وNEXUS_OWNER_BANK_NAME، ثم NEXUS_ACADEMY_BANK_TRANSFER=true.")]));
         $("pr-list").replaceChildren(...data.codes.map(code => {
             const li = el("li"); li.append(el("b", "…" + code.hint), el("span", PLAN[code.plan] ?? code.plan), el("span", code.days + " يومًا"), el("span", STATE[code.state]));
             if (code.expiresAt) li.append(el("span", "ينتهي " + new Date(code.expiresAt).toLocaleDateString("ar-u-nu-latn-ca-gregory")));
@@ -54,6 +68,6 @@ window.professorUI = (() => {
     };
     return {
         start() { session++; refresh().catch(() => { $("pr-state").textContent = "تعذّر تحميل الأكاديمية. حدّث الصفحة."; }); },
-        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-reply"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); }
+        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-reply"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); }
     };
 })();
