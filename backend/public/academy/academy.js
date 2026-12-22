@@ -12,6 +12,9 @@ const inR = (v, d = 2) => "\u2066" + (v > 0 ? "+" : "") + num(v, d) + "R\u2069";
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 let token = store.get("academy-token"), overview = null;
+/* Where the visitor came from: one word from the link (?from=tiktok), kept for this tab only and sent with no other detail */
+const from = (() => { const word = /^[a-z]{1,12}$/.exec(new URLSearchParams(location.search).get("from") ?? "")?.[0]; try { if (word) sessionStorage.setItem("academy-from", word); return word ?? sessionStorage.getItem("academy-from") ?? "direct"; } catch { return word ?? "direct"; } })();
+const firstVisit = () => { try { if (sessionStorage.getItem("academy-seen")) return ""; sessionStorage.setItem("academy-seen", "1"); } catch { /* counted again */ } return "&visit=1"; };
 async function api(path, body) {
     if (window.ACADEMY_PREVIEW) return window.ACADEMY_PREVIEW(path, body);
     const headers = { Accept: "application/json" };
@@ -288,7 +291,7 @@ async function showLesson(id, focus) {
     const link = (text, href) => { const a = el("a", text, "link"); a.href = href; return a; };
     if (!open(meta)) box.replaceChildren(...head, el("p", t("هذا الدرس ضمن الاشتراك. الدروس الثلاثة الأولى مجانية.")), link(t("شاهد الاشتراكات"), "#plans"));
     else try {
-        const l = await api("lessons/" + id + "?lang=" + window.AcademyText.lang);
+        const l = await api("lessons/" + id + "?lang=" + window.AcademyText.lang + "&from=" + from);
         if (lessonId !== id) return;
         const options = el("div", null, "options"), why = el("p"); why.setAttribute("role", "status");
         l.quiz.options.forEach((text, i) => { const b = el("button", text); b.type = "button"; b.onclick = () => {
@@ -390,7 +393,7 @@ $("transfer").onsubmit = async event => {
 $("lang").textContent = window.AcademyText.lang === "ar" ? "English" : "العربية"; $("lang").lang = window.AcademyText.lang === "ar" ? "en" : "ar";
 $("lang").onclick = () => window.AcademyText.switchTo(window.AcademyText.lang === "ar" ? "en" : "ar");
 async function refresh() {
-    overview = await api("overview?lang=" + window.AcademyText.lang);
+    overview = await api("overview?lang=" + window.AcademyText.lang + "&from=" + from + firstVisit());
     if (token && !overview.session) { token = null; store.set("academy-token", null); }
     renderAccess(); renderLessons();
 }

@@ -197,3 +197,11 @@ details .muted, form .muted { color:#c0b19f }
 .pr-reply { white-space:pre-wrap; line-height:1.8; max-width:62rem }
 #trading-academy form.studio-form { background:#fdfbf9; color:#211a14; border:1px solid #ddd7d0; border-radius:.8rem; box-shadow:none; padding:.9rem; max-width:none }
 #trading-academy textarea { width:100%; font:inherit; padding:.55rem .75rem; border:1px solid #8a837a; border-radius:.4rem }
+
+/* Ad team */
+.ad-agents { list-style:none; padding:0; margin:1rem 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:.6rem } .ad-agents li { display:grid; gap:.15rem; padding:.65rem .8rem; border-radius:.7rem; background:#f4f1eb } .ad-agents span { color:#5a5247; font-size:.88rem }
+.ad-list { display:grid; gap:1rem; margin-block:1rem } .ad-card { display:grid; grid-template-columns:13rem minmax(0,1fr); gap:1.1rem; padding:1rem; border:1px solid #ddd7d0; border-radius:.9rem; background:#fdfbf9 } .ad-card video { width:100%; aspect-ratio:9/16; border-radius:.7rem; background:#140c07 }
+.ad-card header { display:flex; justify-content:space-between; align-items:center; gap:.5rem } .ad-card h4 { margin:0; font-size:1.15rem } .ad-card textarea { width:100%; box-sizing:border-box; font:inherit; line-height:1.7; margin-top:.3rem } .ad-card label { display:block; margin-block:.7rem } .ad-text { white-space:pre-line; line-height:1.75 }
+.ad-share, .ad-channels { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin-block:.7rem } .ad-channels label { margin:0; min-height:2.75rem; display:flex; align-items:center } .ad-save { display:inline-flex; align-items:center; min-height:2.75rem; padding:0 .8rem } .ad-trail { padding-inline-start:1.1rem; line-height:1.8 }
+@media (max-width:640px) { .ad-card { grid-template-columns:minmax(0,1fr) } .ad-card video { max-width:15rem; margin-inline:auto } }
+.ad-card .ad-save { color:#6b4715 } .ad-card details, #ad-links { color:#33291f } .ad-card details, .connect > details:has(#ad-links) { background:#f4f1eb; border:1px solid #ddd7d0; padding:.7rem .9rem; margin-block:.8rem 0; max-width:none } .ad-card summary, .connect > details:has(#ad-links) summary { color:#33291f }
