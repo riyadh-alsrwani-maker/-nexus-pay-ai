@@ -119,7 +119,7 @@ test("owner agent integration authenticates, probes locally, enforces policy and
     assert.equal((await api("/tasks", nonOwner.token, {})).status, 403);
     assert.equal((await api("/providers/simulation/test", limited, {})).status, 401);
     const dashboard = await api("", owner.token);
-    assert.equal(dashboard.body.engines.length, 5);
+    assert.equal(dashboard.body.engines.length, 6);
     assert.ok(dashboard.body.collaboration.edges.some(edge => edge.from === "CONVERSION_AUDITOR" && edge.to === "COMMERCE_COMPLIANCE_REVIEWER"));
     assert.equal(dashboard.body.collaboration.nodes.length, dashboard.body.registry.length);
     assert.ok(dashboard.body.collaboration.edges.some(edge => edge.to === "OPPORTUNITY_SCOUT"));

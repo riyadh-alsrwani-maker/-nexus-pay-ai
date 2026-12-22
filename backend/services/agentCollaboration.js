@@ -44,7 +44,16 @@ const links = [
     ["OUTREACH_WRITER", "BRAND_GUARDIAN", "review"],
     ["CALL_COACH", "DEAL_ANALYST", "evidence"],
     ["DEAL_ANALYST", "SALES_LEAD", "evidence"],
-    ["SALES_LEAD", "MARKETING", "planning"]
+    ["SALES_LEAD", "MARKETING", "planning"],
+    // Academy: the professor teaches; compliance reviews what he says before it is marketed.
+    ["CENTRAL_ORCHESTRATOR", "TRADING_PROFESSOR", "planning"],
+    ["TRADING_PROFESSOR", "COMMERCE_COMPLIANCE_REVIEWER", "review"],
+    ["MARKET_SCREENER", "TRADE_ANALYST", "evidence"],
+    ["TRADE_ANALYST", "MARKET_WATCHER", "evidence"],
+    ["MARKET_WATCHER", "BUDGET_PLANNER", "evidence"],
+    ["BUDGET_PLANNER", "RISK_GATEKEEPER", "review"],
+    ["RISK_GATEKEEPER", "PAPER_BROKER", "review"],
+    ["PAPER_BROKER", "TRADING_PROFESSOR", "evidence"]
 ];
 
 function buildAgentCollaborationGraph() {

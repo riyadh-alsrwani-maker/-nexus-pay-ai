@@ -58,3 +58,8 @@ It watches multi-step sessions and proposes new or improved skills. `CLAUDE.md` 
 - `claude-mem@thedotmack` — persistent memory across Claude Code sessions (github.com/thedotmack/claude-mem).
 - `claude-code-setup@claude-plugins-official` — Anthropic's plugin that recommends hooks, skills, MCP servers and subagents.
 Claude Code asks to trust the marketplaces the first time the project is opened.
+
+## Trader skill pack
+`trader-*` (alerts, analyst, broker, budget, copycat, news, pelosi, rebalance, risk, screener, tax) by Jake Schincariol, MIT
+(`TRADER-SKILL-LICENSE`, github.com/Jakeschincariol/trader-skill). MIRACLE uses their rules in the trading room of the academy
+(`docs/AI-TRADING-PROFESSOR.md`), on paper only. No broker is connected to MIRACLE.

@@ -7,7 +7,8 @@ const definitions = [
     ["opportunities", "الأسواق والفرص", "Markets and opportunities", ["OPPORTUNITY_SCOUT", "MARKET_INTELLIGENCE"]],
     ["store_studio", "استوديو المتاجر", "Store studio", ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"]],
     ["marketing_team", "فريق التسويق", "Marketing team", ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST"]],
-    ["sales_team", "فريق المبيعات", "Sales team", ["SALES_LEAD", "LEAD_RESEARCHER", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"]]
+    ["sales_team", "فريق المبيعات", "Sales team", ["SALES_LEAD", "LEAD_RESEARCHER", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"]],
+    ["academy", "أكاديمية التداول", "Trading academy", ["TRADING_PROFESSOR", "MARKET_SCREENER", "TRADE_ANALYST", "MARKET_WATCHER", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER"]]
 ];
 const engineProfiles = Object.freeze(definitions.map(([id, ar, en, specialists, localOnly = false]) =>
     Object.freeze({ id, label: Object.freeze({ ar, en }), specialists: Object.freeze(specialists), localOnly })));

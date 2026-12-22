@@ -19,6 +19,7 @@
 <script src="/owner/live-agents.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
 <script src="/owner/autopilot.js" defer></script>
+<script src="/owner/professor.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
 </head>
@@ -70,6 +71,7 @@
 <a href="#live-view">البث المباشر</a>
 <a href="#autopilot">البيع الآلي</a>
 <a href="#store-studio">استوديو المتاجر</a>
+<a href="#trading-academy">بروفيسور التداول</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
@@ -205,6 +207,26 @@
 <p id="connect-status" role="status"></p>
 </section>
 <details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
+</section>
+<section id="trading-academy" class="workspace-section" aria-labelledby="pr-title">
+<header class="ap-head"><div><h2 id="pr-title" class="workspace-title">بروفيسور التداول · الاشتراكات</h2>
+<p class="studio-lead">غرفة تداول ثلاثية الأبعاد بستة وكلاء وبروفيسور. التداول فيها ورقي وتعليمي، ولا يتصل أي وكيل بوسيط حقيقي.</p></div>
+<a class="pr-open" href="/academy/" target="_blank" rel="noopener">افتح غرفة التداول</a></header>
+<p id="pr-state" class="ap-state" role="status"></p>
+<div class="studio-cards" id="pr-cards"></div>
+<section class="connect" aria-labelledby="pr-codes-title"><h3 id="pr-codes-title">رموز الاشتراك للبيع في المتاجر</h3>
+<p class="studio-lead">أنشئ دفعة رموز، ثم أضفها أكوادًا لمنتج رقمي في سلة أو زد. يصل الرمز للعميل بعد الدفع ويفعّله في صفحة الأكاديمية. تظهر الرموز هنا مرة واحدة فقط، فانسخها فورًا.</p>
+<form id="pr-codes" class="studio-form">
+<label>الاشتراك<select name="plan"><option value="trial">الأسبوع الأول · 20 دولارًا</option><option value="weekly">أسبوعي · 50 دولارًا</option></select></label>
+<label>المدة بالأيام<input name="days" type="number" min="1" max="366" value="7" required dir="ltr"></label>
+<label>عدد الرموز<input name="count" type="number" min="1" max="100" value="10" required dir="ltr"></label>
+<label class="team-brief">ملاحظة لك (اختياري)<input name="note" maxlength="120" placeholder="مثال: دفعة سلة، ديسمبر"></label>
+<div class="actions"><button>أنشئ الرموز</button></div></form>
+<div id="pr-new" hidden><label class="team-brief">الرموز الجديدة<textarea id="pr-new-list" rows="6" readonly dir="ltr"></textarea></label><div class="actions"><button type="button" id="pr-copy">انسخ الرموز</button></div></div>
+<p id="pr-code-status" role="status"></p><ul id="pr-list" class="pr-list"></ul></section>
+<section class="connect" aria-labelledby="pr-ask-title"><h3 id="pr-ask-title">جرّب أسئلة البروفيسور</h3>
+<form id="pr-ask" class="studio-form"><label class="team-brief">السؤال<textarea name="question" rows="3" minlength="5" maxlength="1000" required placeholder="مثال: كيف أشرح لمبتدئ الفرق بين الوقف والهدف؟"></textarea></label><div class="actions"><button>اسأل</button></div></form>
+<div id="pr-reply" class="pr-reply" role="status"></div></section>
 </section>
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>

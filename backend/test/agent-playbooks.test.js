@@ -7,9 +7,9 @@ const { agentById } = require("../agents/registry");
 
 test("marketing playbooks load, target real agents and stay within the prompt budget", () => {
     const books = catalog();
-    assert.equal(books.length, 21);
+    assert.equal(books.length, 33);
     for (const book of books) {
-        assert.match(book.title, /Apache-2\.0|MIT/);
+        assert.match(book.title, /Apache-2\.0|MIT|original MIRACLE/);
         for (const agent of book.agents) assert.ok(agentById.has(agent), agent);
     }
     for (const id of ["CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST", "MARKETING", "LEAD_RESEARCHER", "SALES_LEAD", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"]) {

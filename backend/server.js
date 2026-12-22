@@ -111,6 +111,13 @@ const autopilot = require("./services/autopilot").createAutopilot(db, { runtime:
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
+const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
+const auditAcademy = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'academy', ?)");
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, {
+    audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
+app.use("/api/owner/academy", academyRouters.owner);
+app.use("/api/academy", academyRouters.visitor);
+app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
 app.locals.closeAgentQueue = () => { autopilot.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
