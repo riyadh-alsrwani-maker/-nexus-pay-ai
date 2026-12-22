@@ -231,7 +231,7 @@ test("every visible string has an English version and the lessons match one to o
         assert.ok(!arabic.test(value), value);
         assert.deepEqual((value.match(/\{\d\}/g) ?? []).sort(), (key.match(/\{\d\}/g) ?? []).sort(), key);
     }
-    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js"]) {
+    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js", "city3d.js"]) {
         const code = fs.readFileSync(path.join(dir, file), "utf8");
         for (const [, key] of code.matchAll(/\bt\("([^"]*)"\)/g)) if (!(key in table)) missing.push(key);
         // With every t("…") removed, Arabic may remain only inside tagged templates, comments and the language button.
