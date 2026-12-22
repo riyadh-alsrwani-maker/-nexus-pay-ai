@@ -3,6 +3,7 @@
 import * as THREE from "../owner/vendor/three.module.js";
 import { buildProfessor } from "./professor3d.js";
 import { buildCity } from "./city3d.js";
+export { SIGNALS } from "./city3d.js";
 
 const { t } = window.AcademyText;
 // Ten equal places round the table: the professor stands at the back, the auditor faces him, four agents on each side.
@@ -185,7 +186,7 @@ export function createTradingFloor(canvas) {
         levelRings.forEach((r, i) => { r.visible = Boolean(levels); if (levels) r.position.y = y(levels[i]); });
     }
 
-    const city = buildCity(renderer);
+    const city = buildCity(renderer, AGENTS);
 
     /* Direction: which agent acts, and where the camera stands */
     let mode = "cinema", shot = "wide", shotTime = 0, active = null, verdict = null, clock = 0, running = true, visible = true, frame = 0, last = 0, cut = true;

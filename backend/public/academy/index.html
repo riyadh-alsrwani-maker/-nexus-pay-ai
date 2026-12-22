@@ -28,14 +28,13 @@
 <section class="stage" id="stage" data-mode="cinema" aria-labelledby="title">
 <canvas id="professor" role="img" aria-label="قاعة تداول ثلاثية الأبعاد: ثمانية وكلاء ذكاء اصطناعي ومراجع يعملون على مكاتبهم ويمشون إلى طاولة هولوغرام، وخلفهم بروفيسور له تاج زجاجي يضيء داخله عقله"></canvas>
 <div class="intro"><h1 id="title">ثمانية وكلاء ومراجع لا يجامل</h1><p>غرفة ورقية تعمل 24 ساعة. ثمانية وكلاء يعملون، والمراجع يقول هل نجحوا فعلًا.</p></div>
-<div class="modes" role="group" aria-label="المشهد"><button type="button" id="mode-cinema" aria-pressed="true">غرفة التداول</button><button type="button" id="mode-professor" aria-pressed="false">عقل البروفيسور</button><button type="button" id="mode-city" aria-pressed="false">مدينة الأسواق</button></div>
+<div class="modes" role="group" aria-label="المشهد"><button type="button" id="mode-cinema" aria-pressed="true">غرفة التداول</button><button type="button" id="mode-professor" aria-pressed="false">عقل البروفيسور</button><button type="button" id="mode-city" aria-pressed="false">مدينة الوكلاء</button></div>
 <div class="scene-tools"><button type="button" id="play">إيقاف العرض</button><button type="button" id="next">المشهد التالي</button><button type="button" id="full">ملء الشاشة</button></div>
 <dl class="hud"><div><dt>حساب وهمي</dt><dd id="hud-equity"></dd></div><div><dt>الدورة · <span id="hud-when"></span></dt><dd id="hud-cycle"></dd></div><div><dt>البيانات</dt><dd id="hud-kind"></dd></div><div><dt>المراكز</dt><dd id="hud-open"></dd></div></dl>
 <div class="subtitle"><p><b id="line-name"></b> <span id="line-text"></span></p><ul id="line-checks"></ul></div>
 <div class="bubble"><p id="speech"></p><div><button type="button" id="listen" class="quiet" hidden>استمع</button><a href="#lessons">ابدأ أول درس</a></div></div>
 <div class="lobes crew" id="crew" role="group" aria-label="فريق الوكلاء"></div>
-<div class="city-note"><h2>مدينة الأسواق</h2><p id="tower-text" role="status"></p><p class="hint">لكل سوق برج يعلو وينخفض مع سعره. اسحب لتدور حول المدينة، واضغط أي برج.</p><div class="style-pick" role="group" aria-label="طراز الأبراج"><button type="button" id="style-north" aria-pressed="true">طراز موسكو</button><button type="button" id="style-gulf" aria-pressed="false">طراز الخليج</button></div></div>
-<div class="lobes towers" id="towers" role="group" aria-label="أبراج الأسواق"></div>
+<div class="city-note"><h2>مدينة الوكلاء</h2><p>لكل وكيل برج يضيء بلونه وهو يعمل، ثم يأخذ لون قراره. الرقم والارتفاع: كم فكرة وصلت إليه في هذه الجلسة.</p><ul id="signals" class="signals"></ul><p class="hint">اسحب لتدور حول المدينة، واضغط أي برج لترى عمل وكيله.</p><div class="style-pick" role="group" aria-label="طراز الأبراج"><button type="button" id="style-north" aria-pressed="true">طراز موسكو</button><button type="button" id="style-gulf" aria-pressed="false">طراز الخليج</button></div></div>
 <div class="lobes brain" id="lobes" role="group" aria-label="مناطق عقل البروفيسور"></div>
 </section>
 
