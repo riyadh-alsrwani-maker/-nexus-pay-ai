@@ -56,3 +56,13 @@ test("the market list keeps live USDT coins with a real price and drops stableco
     assert.deepEqual(await fetchCoins({ fetchImpl, env: {} }), [{ id: "BTC-USDT", bid: 1.9, ask: 2.1, volume: 900, change: 1, listed: 5 }]);
     assert.equal(PLAYERS.length, 7); assert.ok(!/api-key|OK-ACCESS|trade\/order/i.test(require("node:fs").readFileSync(require.resolve("../services/arena"), "utf8") + require("node:fs").readFileSync(require.resolve("../services/arenaMarket"), "utf8")));
 });
+
+test("the owner's diary adds up, refuses money that is not there, and compares from the first day", () => {
+    let now = zero; const { createDiary } = require("../services/arenaDiary"), diary = createDiary(new Database(":memory:"), { clock: () => now }), see = () => diary.view([{ id: "luck", name: "x", equity: 900 }], () => 1200);
+    assert.deepEqual([see().total, see().rivals.length, see().day], [20, 0, 0]);
+    for (const bad of [undefined, {}, { coin: "A", spent: "5" }, { coin: "A", spent: 0 }, { coin: "A", spent: -1 }, { coin: "A", spent: NaN }, { coin: "<b>", spent: 1 }, { coin: "A", spent: 20.02 }]) assert.throws(() => diary.buy(bad));
+    diary.buy({ coin: "pepe", spent: 5 }); diary.buy({ coin: "WIF", spent: 15 }); assert.throws(() => diary.buy({ coin: "A", spent: 0.5 })); assert.deepEqual([see().cash, see().total, see().rivals[0].total], [0, 20, 15]);
+    diary.sell(1, { got: 9 }); assert.throws(() => diary.sell(1, { got: 9 })); assert.throws(() => diary.sell(2, {})); assert.equal(see().total, 24); diary.buy({ coin: "B", spent: 9 }); assert.throws(() => diary.remove(1), error => error.status === 409);
+    diary.sell(2, { got: 0 }); now += 3 * DAY; assert.deepEqual([see().total, see().stop, see().day], [9, true, 4]); diary.remove(3); assert.equal(see().cash, 9);
+    assert.ok(!/fetch|https?:|privateKey|apiKey/i.test(require("node:fs").readFileSync(require.resolve("../services/arenaDiary"), "utf8")));
+});
