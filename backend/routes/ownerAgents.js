@@ -207,6 +207,15 @@ router.professorRuntime = {
         return task?.input.agent === "TRADING_PROFESSOR" ? { status: task.status, text: task.result?.text } : null;
     }
 };
+// Arena: one player asks the screening agent to choose from a table of numbers. Imaginary money only.
+router.arenaRuntime = {
+    ...router.professorRuntime,
+    submit: (ownerId, input) => router.professorRuntime.submit(ownerId, "MARKET_SCREENER", input),
+    result(ownerId, id) {
+        const task = id && queue?.get(ownerId, id);
+        return task && task.input.agent === "MARKET_SCREENER" ? { status: task.status, text: task.result?.text } : null;
+    }
+};
 // Ad team: captions come from the content agent on the same automation model. Drafts only; posting is a separate, approved step.
 router.adRuntime = {
     ...router.professorRuntime,
