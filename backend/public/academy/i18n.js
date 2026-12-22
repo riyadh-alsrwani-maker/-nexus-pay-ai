@@ -9,6 +9,9 @@
 })(typeof self !== "undefined" ? self : this, () => {
     const LANGUAGES = { ar: { name: "العربية", dir: "rtl", locale: "ar-u-nu-latn-ca-gregory" }, en: { name: "English", dir: "ltr", locale: "en-GB" } };
     const TABLES = { en: {
+        "اشتراك شهر": "One month",
+        "لثلاثين يومًا": "for thirty days",
+        "اشترك الآن": "Subscribe now",
         "يعمل الآن": "Working now",
         "اجتاز": "Passed",
         "دليل ناقص": "Evidence missing",
@@ -471,9 +474,7 @@
         "مجاني ": "Free ",
         "البداية ": "Start ",
         "لأول أسبوع": "for the first week",
-        "لكل أسبوع": "per week",
         "الأسبوع الأول": "First week",
-        "أسبوعي": "Weekly",
         "مشاهدة غرفة التداول وسجلها": "Watch the trading room and its log",
         "أول ثلاثة دروس": "The first three lessons",
         "محاكي التدريب وحاسبة المخاطرة": "Training simulator and risk calculator",
@@ -499,8 +500,6 @@
         "الاشتراك": "Plan",
         "اسم صاحب الحساب المحوِّل": "Name on the sending account",
         "اعرض بيانات التحويل": "Show transfer details",
-        "الأسبوع الأول · 75 ريالًا": "First week · SAR 75",
-        "أسبوعي · 187.50 ريالًا": "Weekly · SAR 187.50",
         "المبلغ": "Amount",
         "{0} ريالًا": "SAR {0}",
         "المستفيد": "Beneficiary",

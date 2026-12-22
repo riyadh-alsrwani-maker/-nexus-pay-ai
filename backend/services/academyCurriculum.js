@@ -3,9 +3,9 @@
 // Curriculum of the MIRACLE trading professor. Paid lessons leave the server only for a valid access code.
 // Prices are in US dollars. A code runs for its own number of days and never renews by itself.
 const plans = Object.freeze([
-    { id: "free", name: "البداية", price: 0, currency: "USD", period: "", features: ["مشاهدة غرفة التداول وسجلها", "أول ثلاثة دروس", "محاكي التدريب وحاسبة المخاطرة"] },
-    { id: "trial", name: "الأسبوع الأول", price: 20, currency: "USD", period: "لأول أسبوع", features: ["المنهج الكامل: اثنا عشر درسًا", "اسأل البروفيسور: عشرة أسئلة يوميًا", "مرة واحدة لكل مشترك جديد"] },
-    { id: "weekly", name: "أسبوعي", price: 50, currency: "USD", period: "لكل أسبوع", features: ["كل ما في الأسبوع الأول", "جدّد متى شئت برمز جديد", "لا يُخصم أي مبلغ تلقائيًا"] }
+    { id: "free", name: "البداية", price: 0, currency: "SAR", period: "", days: 0, features: ["مشاهدة غرفة التداول وسجلها", "أول ثلاثة دروس", "محاكي التدريب وحاسبة المخاطرة"] },
+    { id: "trial", name: "الأسبوع الأول", price: 20, currency: "SAR", period: "لأول أسبوع", days: 7, features: ["المنهج الكامل: اثنا عشر درسًا", "اسأل البروفيسور: عشرة أسئلة يوميًا", "مرة واحدة لكل مشترك جديد"] },
+    { id: "monthly", name: "اشتراك شهر", price: 99, currency: "SAR", period: "لثلاثين يومًا", days: 30, features: ["كل ما في الأسبوع الأول", "جدّد متى شئت برمز جديد", "لا يُخصم أي مبلغ تلقائيًا"] }
 ]);
 
 const lesson = (id, title, summary, minutes, body, question, options, answer, why, free = false) =>

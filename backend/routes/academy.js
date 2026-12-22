@@ -2,7 +2,7 @@
 
 const express = require("express");
 const { AcademyError } = require("../services/academy");
-const { marketDataEnabled } = require("../services/binanceMarketData");
+const { marketDataEnabled, marketDisplayLicensed } = require("../services/binanceMarketData");
 const { fetchCandles: fetchOkx } = require("../services/okxMarketData");
 
 const { checkClaims } = require("../services/claimCheck");
@@ -20,7 +20,7 @@ const wrap = work => async (req, res, next) => {
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
-    marketEnabled = marketDataEnabled, room, demos = {}, auditor, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -31,7 +31,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         next();
     });
     visitor.get("/overview", (req, res) => res.json({ ...academy.overview(req.student, req.query.lang), storeUrl: shop,
-        market: marketEnabled() ? { symbols: SYMBOLS, intervals: INTERVALS } : null }));
+        market: displayLicensed() ? { symbols: SYMBOLS, intervals: INTERVALS } : null }));
     visitor.get("/lessons/:id", wrap(async (req, res) => res.json(academy.lesson(req.params.id, req.student, req.query.lang))));
     visitor.post("/redeem", wrap(async (req, res) => res.json(academy.redeem(req.body?.code))));
     visitor.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ask(req.student, req.body?.question))));
@@ -40,13 +40,13 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     visitor.get("/transfers/:id", wrap(async (req, res) => res.json(academy.transferStatus(req.params.id))));
     visitor.post("/transfers/:id/claim", wrap(async (req, res) => res.json(academy.claimTransfer(req.params.id))));
     visitor.get("/room", wrap(async (_req, res) => {
-        const view = room?.view();
+        const view = displayLicensed() ? room?.view() : null;
         if (!view) throw new AcademyError(503, "غرفة السوق الحقيقي لم تبدأ بعد.");
         res.json(view);
     }));
     visitor.get("/market", wrap(async (req, res) => {
         const { symbol, interval } = req.query;
-        if (!marketEnabled()) throw new AcademyError(503, "بيانات السوق غير مفعّلة.");
+        if (!displayLicensed()) throw new AcademyError(503, "بيانات السوق غير مفعّلة.");
         if (typeof symbol !== "string" || !Object.hasOwn(SYMBOLS, symbol) || !INTERVALS.includes(interval)) throw new AcademyError(400, "الأصل أو الإطار الزمني غير متاح.");
         const key = symbol + interval;
         const cached = market.get(key);
