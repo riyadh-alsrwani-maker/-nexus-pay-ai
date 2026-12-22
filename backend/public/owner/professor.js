@@ -13,12 +13,18 @@ window.professorUI = (() => {
             (data.storeUrl ? "" : "أضف رابط منتج الاشتراك في NEXUS_ACADEMY_STORE_URL ليظهر زر الشراء. ") + (data.market ? "" : "لعرض شموع حقيقية سابقة اضبط NEXUS_MARKET_DATA_ENABLED=true.");
         if (data.room) $("pr-state").textContent += ` الغرفة الحية تعمل: ${data.room.cycle} دورة، والحساب الوهمي ${Math.round(data.room.equity).toLocaleString("en-US")}.`;
         $("pr-cards").replaceChildren(...Object.entries(STATE).map(([id, name]) => summaryCard(name, [["عدد الرموز", String(data.counts[id])]])));
-        const okx = data.okx, OKX = { buying: "قيد الشراء", open: "مفتوحة", closed: "مغلقة", refused: "رفضتها المنصة" };
-        $("pr-okx-state").textContent = !okx?.configured ? "غير مربوط. أنشئ في OKX مفتاح API للتداول التجريبي (Demo Trading) بصلاحيتي القراءة والتداول دون السحب، ثم ضعه في Railway: NEXUS_OKX_DEMO_API_KEY وNEXUS_OKX_DEMO_API_SECRET وNEXUS_OKX_DEMO_PASSPHRASE، ثم NEXUS_OKX_DEMO_ENABLED=true وNEXUS_MARKET_DATA_ENABLED=true." :
-            (okx.paused ? "متوقف عن فتح صفقات جديدة، ويغلق المفتوحة فقط." : "يعمل كل ساعة.") + ` الميزانية التجريبية ${okx.budget} USDT.` + (okx.lastError ? ` آخر خطأ: ${okx.lastError}.` : "");
-        $("pr-okx-toggle").hidden = !okx?.configured; $("pr-okx-toggle").textContent = okx?.paused ? "استأنف الصفقات الجديدة" : "أوقف الصفقات الجديدة";
-        $("pr-okx-toggle").onclick = async () => { try { await request("academy/okx/" + (okx.paused ? "resume" : "pause"), { body: {} }); await refresh(); } catch (error) { $("pr-okx-state").textContent = error.message; } };
-        $("pr-okx-trades").replaceChildren(...(okx?.trades ?? []).map(trade => { const li = el("li"); li.append(el("b", trade.symbol), el("span", OKX[trade.status]), el("span", trade.spend + " USDT"), el("span", "شراء " + (trade.bought ?? "—")), el("span", "بيع " + (trade.sold ?? "—"))); return li; }));
+        const STATUS = { buying: "قيد الشراء", open: "مفتوحة", closed: "مغلقة", refused: "رفضتها المنصة" };
+        const SETUP = {
+            okx: "غير مربوط. أنشئ في OKX مفتاح API للتداول التجريبي (Demo Trading) بصلاحيتي القراءة والتداول دون السحب، ثم ضعه في Railway: NEXUS_OKX_DEMO_API_KEY وNEXUS_OKX_DEMO_API_SECRET وNEXUS_OKX_DEMO_PASSPHRASE، ثم NEXUS_OKX_DEMO_ENABLED=true وNEXUS_MARKET_DATA_ENABLED=true.",
+            binance: "غير مربوط. افتح Binance Demo Trading وأنشئ منه مفتاح API للتداول الفوري، ثم ضعه في Railway: NEXUS_BINANCE_DEMO_API_KEY وNEXUS_BINANCE_DEMO_API_SECRET، ثم NEXUS_BINANCE_DEMO_ENABLED=true وNEXUS_MARKET_DATA_ENABLED=true." };
+        for (const id of ["okx", "binance"]) {
+            const demo = data[id], state = $(`pr-${id}-state`), toggle = $(`pr-${id}-toggle`);
+            state.textContent = !demo?.configured ? SETUP[id] : (demo.paused ? "متوقف عن فتح صفقات جديدة، ويغلق المفتوحة فقط." : "يعمل كل ساعة.") + ` الميزانية التجريبية ${demo.budget} USDT.` + (demo.lastError ? ` آخر خطأ: ${demo.lastError}.` : "") +
+                (demo.lastError === "Binance 451" ? " هذا يعني أن Binance ترفض بلد الخادم. يحتاج الأمر نقل خدمة Railway إلى منطقة تقبلها Binance." : "");
+            toggle.hidden = !demo?.configured; toggle.textContent = demo?.paused ? "استأنف الصفقات الجديدة" : "أوقف الصفقات الجديدة";
+            toggle.onclick = async () => { try { await request(`academy/demo/${id}/${demo.paused ? "resume" : "pause"}`, { body: {} }); await refresh(); } catch (error) { state.textContent = error.message; } };
+            $(`pr-${id}-trades`).replaceChildren(...(demo?.trades ?? []).map(trade => { const li = el("li"); li.append(el("b", trade.symbol), el("span", STATUS[trade.status]), el("span", trade.spend + " USDT"), el("span", "شراء " + (trade.bought ?? "—")), el("span", "بيع " + (trade.sold ?? "—"))); return li; }));
+        }
         $("pr-audits").replaceChildren(...(data.audits.length ? data.audits.map((item, i) => {
             const box = el("details"), head = el("summary", `أسبوع ${item.week}: ${item.verdict}` + (item.stopped ? " أوقفت الصفقات التجريبية الجديدة." : "")); box.open = i === 0; box.append(head);
             for (const [name, key] of [["ما نجح", "worked"], ["ما فشل", "failed"], ["ما يجب أن يتوقف", "stop"]]) if (item[key].length) { const list = el("ul"); list.append(...item[key].map(text => el("li", text))); box.append(el("b", name), list); }
@@ -88,6 +94,6 @@ window.professorUI = (() => {
     };
     return {
         start() { session++; refresh().catch(() => { $("pr-state").textContent = "تعذّر تحميل الأكاديمية. حدّث الصفحة."; }); },
-        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-okx-trades", "pr-reply", "pr-audits", "pr-claims-result"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); $("pr-claims").reset(); }
+        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-okx-trades", "pr-binance-trades", "pr-reply", "pr-audits", "pr-claims-result"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); $("pr-claims").reset(); }
     };
 })();

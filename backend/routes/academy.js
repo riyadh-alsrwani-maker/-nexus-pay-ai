@@ -20,7 +20,7 @@ const wrap = work => async (req, res, next) => {
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
-    marketEnabled = marketDataEnabled, room, okx, auditor, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, room, demos = {}, auditor, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -64,7 +64,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
 
     const owner = express.Router();
     owner.use(auth, noStore);
-    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: okx?.view() ?? null, audits: auditor?.list() ?? [] }));
+    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [] }));
     owner.post("/claims", wrap(async (req, res) => {
         const { text } = req.body ?? {};
         if (typeof text !== "string" || text.trim().length < 10 || text.length > 6000) throw new AcademyError(400, "الصق نصًا من 10 إلى 6000 حرف.");
@@ -86,10 +86,11 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         audit(req.owner.id, "academy_transfer_" + decision, { id: Number(id) });
         res.json({ decided: true });
     }));
-    owner.post("/okx/:command", wrap(async (req, res) => {
-        if (!okx || !["pause", "resume"].includes(req.params.command)) throw new AcademyError(404, "إجراء غير معروف.");
-        const paused = okx.setPaused(req.params.command === "pause");
-        audit(req.owner.id, "okx_demo_" + req.params.command, {});
+    owner.post("/demo/:exchange/:command", wrap(async (req, res) => {
+        const { exchange, command } = req.params, demo = ["okx", "binance"].includes(exchange) ? demos[exchange] : null;
+        if (!demo || !["pause", "resume"].includes(command)) throw new AcademyError(404, "إجراء غير معروف.");
+        const paused = demo.setPaused(command === "pause");
+        audit(req.owner.id, exchange + "_demo_" + command, {});
         res.json({ paused });
     }));
     owner.post("/questions", wrap(async (req, res) => res.status(202).json(academy.ownerAsk(req.owner.id, req.body?.question))));

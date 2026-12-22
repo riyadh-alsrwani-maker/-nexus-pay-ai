@@ -117,16 +117,17 @@ app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRou
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
 const { marketDataEnabled } = require("./services/binanceMarketData");
 const okxDemo = require("./services/okxDemo").createOkxDemo(db);
+const binanceDemo = require("./services/binanceDemo").createBinanceDemo(db);
 const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: require("./services/okxMarketData").fetchCandles, enabled: marketDataEnabled,
     // The auditor speaks first, so a stop applies to this hour's new trades.
     onHour: async decision => {
         try { honestAuditor.check(); } catch (error) { console.error("Honest auditor could not write its report:", error.message); }
-        await okxDemo.follow(decision);
+        await Promise.all([okxDemo.follow(decision), binanceDemo.follow(decision)]);
     } });
 const auditAcademy = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'academy', ?)");
-const honestAuditor = require("./services/auditor").createAuditor(db, { room: () => tradingRoom.summary(), okx: okxDemo,
+const honestAuditor = require("./services/auditor").createAuditor(db, { room: () => tradingRoom.summary(), demos: [okxDemo, binanceDemo],
     audit: (action, details) => auditAcademy.run(null, action, JSON.stringify(details)) });
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, okx: okxDemo, auditor: honestAuditor,
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);

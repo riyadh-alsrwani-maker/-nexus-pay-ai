@@ -432,7 +432,7 @@ test("the honest auditor accuses only on evidence, stops new demo trades, and ne
 
     const db = new Database(":memory:"); let now = Date.parse("2026-12-26T20:59:00Z"), facts = null, paused = false; const trail = [];
     assert.equal(weekOf(now), "2026-12-20"); assert.equal(weekOf(now + 60_000), "2026-12-27"); // Sunday 00:00 in Riyadh
-    const auditor = createAuditor(db, { room: () => facts && { audit: facts }, okx: { view: () => ({ paused }), setPaused: v => { paused = v; } }, clock: () => now, audit: a => trail.push(a) });
+    const auditor = createAuditor(db, { room: () => facts && { audit: facts }, demos: [{ view: () => ({ paused }), setPaused: v => { paused = v; } }], clock: () => now, audit: a => trail.push(a) });
     assert.equal(auditor.check(), null);
     facts = quiet.verdict([1], flat); assert.equal(auditor.check(), null, "no ideas, no report");
     facts = verdict; assert.equal(auditor.check().state, "harmful"); assert.equal(paused, true);
@@ -455,6 +455,9 @@ test("the auditor blocks promises the record does not support and lets honest wo
     const guide = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/AI-TRADING-PROFESSOR.md"), "utf8");
     const listing = guide.split("\n").filter(l => l.startsWith("> ")).join("\n");
     assert.deepEqual(checkClaims(listing), { trading: true, verdict: "PASS", problems: [] });
+    const pack = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/ATTEMIS-LAUNCH.md"), "utf8").split(/^## /m).slice(1);
+    assert.ok(pack.length >= 6);
+    for (const post of pack) assert.deepEqual(checkClaims(post), { trading: true, verdict: "PASS", problems: [] }, post.split("\n")[0]);
 });
 
 test("candlestick patterns follow their written definitions and never look ahead", () => {
@@ -473,4 +476,50 @@ test("candlestick patterns follow their written definitions and never look ahead
     const candles = E.simulate(300, 8), early = candles.slice(0, 200);
     for (let i = 0; i < 200; i++) assert.deepEqual(E.candlePatterns(candles, i), E.candlePatterns(early, i));
     assert.deepEqual(Object.keys(D.CANDLES), Object.keys(E.PATTERNS));
+});
+
+test("the Binance link knows only the demo address, never repeats an order, and can always leave a trade", async () => {
+    const { createBinanceDemo, binanceDemoConfig } = require("../services/binanceDemo"), db = new Database(":memory:"), sent = [], orders = new Map();
+    let now = Date.parse("2026-12-22T14:03:00Z"), lose = false, blocked = false;
+    const env = { NEXUS_BINANCE_DEMO_ENABLED: "true", NEXUS_BINANCE_DEMO_API_KEY: "test-key", NEXUS_BINANCE_DEMO_API_SECRET: "test-secret" };
+    assert.equal(binanceDemoConfig({ ...env, NEXUS_BINANCE_DEMO_ENABLED: "" }), null);
+    const fetchImpl = async (url, options) => {
+        const u = new URL(url), q = u.searchParams;
+        assert.equal(u.origin, "https://demo-api.binance.com");
+        if (blocked) return new Response("Service unavailable from a restricted location", { status: 451 });
+        if (u.pathname.endsWith("/exchangeInfo")) return Response.json({ symbols: [{ filters: [{ filterType: "LOT_SIZE", stepSize: "0.00001000", minQty: "0.00001000" }] }] });
+        assert.equal(options.headers["X-MBX-APIKEY"], "test-key");
+        const signature = q.get("signature"); q.delete("signature");
+        assert.equal(signature, require("node:crypto").createHmac("sha256", "test-secret").update(q.toString()).digest("hex"));
+        if (u.pathname.endsWith("/account")) return Response.json({ balances: [{ asset: "BTC", free: "0.0025075" }] });
+        if (options.method === "POST") {
+            const o = Object.fromEntries(q); assert.ok(!orders.has(o.newClientOrderId), "sent twice"); assert.match(o.newClientOrderId, /^[a-z0-9]{1,36}$/);
+            sent.push(o); orders.set(o.newClientOrderId, { status: "FILLED", executedQty: o.quantity ?? "0.00251", cummulativeQuoteQty: "248.49" });
+            if (lose) { lose = false; throw new Error("connection lost"); }
+            return Response.json(orders.get(o.newClientOrderId));
+        }
+        const found = orders.get(q.get("origClientOrderId"));
+        return found ? Response.json(found) : Response.json({ code: -2013, msg: "Order does not exist." }, { status: 400 });
+    };
+    const demo = createBinanceDemo(db, { config: binanceDemoConfig(env), fetchImpl, clock: () => now });
+    const idea = { key: "BTC-USDT@14", symbol: "BTC-USDT", time: "2026-12-22T14:00:00.000Z", isNew: true, share: 0.9 };
+    lose = true; await demo.follow({ open: [idea] });
+    assert.equal(demo.view().trades[0].status, "buying");
+    await demo.follow({ open: [idea] });
+    assert.equal(sent.length, 1);
+    assert.deepEqual([sent[0].symbol, sent[0].side, sent[0].type, sent[0].quoteOrderQty], ["BTCUSDT", "BUY", "MARKET", "250.00"]);
+    assert.ok(Math.abs(demo.view().trades[0].bought - 99000) < 1);
+    demo.setPaused(true); now += 3_600_000;
+    await demo.follow({ open: [] });
+    assert.deepEqual([sent[1].side, sent[1].quantity, demo.view().trades[0].status], ["SELL", "0.00250", "closed"]);
+    demo.setPaused(false); blocked = true;
+    await demo.follow({ open: [{ ...idea, key: "ETH-USDT@15", symbol: "ETH-USDT", time: new Date(now).toISOString() }] });
+    assert.equal(demo.view().lastError, "Binance 451");
+    blocked = false; now += 3_600_000; const before = sent.length;
+    await demo.follow({ open: [{ ...idea, key: "ETH-USDT@15", symbol: "ETH-USDT", time: new Date(now - 3_600_000).toISOString() }] });
+    assert.equal(sent.length, before, "an order that never arrived is not sent an hour late");
+    assert.equal(demo.view().trades.find(t => t.symbol === "ETH-USDT").status, "refused");
+    blocked = true; await demo.follow({ open: [{ ...idea, key: "SOL-USDT@16", symbol: "SOL-USDT", time: new Date(now).toISOString() }] });
+    assert.ok(!JSON.stringify(demo.view()).includes("test-"));
+    await createBinanceDemo(new Database(":memory:"), { config: null, fetchImpl: () => assert.fail("no keys, no calls") }).follow({ open: [idea] });
 });
