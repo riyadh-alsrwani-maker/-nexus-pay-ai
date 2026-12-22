@@ -35,7 +35,7 @@
         const length = () => Math.min(...markets.map(m => m.candles.length));
         let at = start, cash = balance, cycle = 0;
         const open = [], closed = [], log = [];
-        const auditor = A.createAuditor();
+        const auditor = A.createAuditor(), work = {}; // how many ideas reached each agent
         let practice = []; // imaginary trades on every market, so the team also learns from ideas it refused
         const price = m => m.candles[at - 1].close;
         const equity = () => cash + open.reduce((sum, p) => sum + p.units * price(p.market), 0);
@@ -153,11 +153,13 @@
             say("TRADING_PROFESSOR", cause?.effect < -0.02 ? t`نتعلم من هذه الخسارة: «${cause.situation}» خفّضت نتائجنا ${"\u2066" + fmt(-cause.effect) + "R\u2069"} في المتوسط. سجّلناها في الذاكرة.` : exits.some(x => x.r < 0) ? t("خسارة ضمن الخطة ليست فشلًا. اسألوا: هل اتبعنا القاعدة؟") : verdict === "BLOCK" ? t("المنع أهم لحظة في هذه القاعة. القاعدة تُكتب قبل أن نرغب في كسرها.") : verdict === "WAIT" ? t("لاحظوا أننا لم نتداول. الانتظار حين يغيب الدليل مهارة.") : t("رأيتم كيف مرّت الفكرة على ثمانية عقول؟ النتيجة احتمال، والانضباط قرار."));
             const audited = audit();
             say("HONEST_AUDITOR", A.line(audited), { verdict: audited.state === "harmful" ? "BLOCK" : undefined });
+            const reached = ["MARKET_SCREENER", "TRADE_ANALYST", "HONEST_AUDITOR", ...(agreed ? ["ENTRY_TIMER"] : []), ...(order ? ["MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER"] : []), ...(filled || exits.length ? ["PAPER_BROKER"] : [])];
+            for (const agent of reached) work[agent] = (work[agent] ?? 0) + 1;
             log.unshift({ cycle, name: market.name, verdict, detail: checks.find(c => !c.pass)?.name ?? null, exits });
             return { cycle, before, time: market.candles[before - 1].time, steps, market, reading, verdict, exits };
         }
         const audit = () => auditor.verdict(closed.map(c => c.r), curve);
-        return { memory, audit, proof: () => M.proof(closed.map(c => c.r)), markets, runCycle, log, closed, open, curve, view: () => ({ at, cycle, cash, equity: equity(), benchmark: benchmark(), positions: open.length, trades: closed.length, wins: closed.filter(c => c.pnl > 0).length }) };
+        return { memory, work, audit, proof: () => M.proof(closed.map(c => c.r)), markets, runCycle, log, closed, open, curve, view: () => ({ at, cycle, cash, equity: equity(), benchmark: benchmark(), positions: open.length, trades: closed.length, wins: closed.filter(c => c.pnl > 0).length }) };
     }
     // The training room runs around the clock: the date picks the markets and the time of day picks the cycle,
     // so every visitor sees the same session at the same moment without anything being stored.

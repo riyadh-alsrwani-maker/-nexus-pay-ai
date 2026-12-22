@@ -1,4 +1,4 @@
-import { createTradingFloor, AGENTS } from "./floor3d.js";
+import { createTradingFloor, AGENTS, SIGNALS } from "./floor3d.js";
 
 const { t, locale } = window.AcademyText;
 const E = window.AcademyEngine, D = window.AcademyDesk;
@@ -506,7 +506,7 @@ function showScene() {
     $("line-name").textContent = agent?.name ?? t("البروفيسور"); $("line-text").textContent = s.text; $("line-name").parentElement.parentElement.style.setProperty("--tone", agent ? css(agent.color) : "#e6bd6c");
     $("line-checks").replaceChildren(...(phase === "work" ? [] : s.checks ?? []).map(c => el("li", (c.pass ? "✓ " : "✕ ") + c.name, c.pass ? "" : "no")));
     $("stage").dataset.shot = firstScene ? "open" : "close"; firstScene = false;
-    renderCrew(s.agent); floor?.act(s.agent, phase, phase === "table" ? s.verdict : null);
+    renderCrew(s.agent); signalCity(); floor?.act(s.agent, phase, phase === "table" ? s.verdict : null);
 }
 const LENGTH = { work: 5.2, deliver: 4.4, table: 3.4 };
 function progress() {
@@ -522,7 +522,7 @@ new IntersectionObserver(([entry]) => { stageVisible = entry.isIntersecting; }).
 let beat = performance.now();
 setInterval(() => {
     const now = performance.now(), passedTime = Math.min(1, (now - beat) / 1000); beat = now;
-    if (playing && stageVisible && !document.hidden && script?.steps[step] && $("stage").dataset.mode === "cinema") { elapsed += passedTime; progress(); }
+    if (playing && stageVisible && !document.hidden && script?.steps[step] && $("stage").dataset.mode !== "professor") { elapsed += passedTime; progress(); }
 }, 100);
 function setPlaying(on) { playing = on; $("play").textContent = on ? t("إيقاف العرض") : t("تشغيل العرض"); floor?.setRunning(on || $("stage").dataset.mode !== "cinema"); }
 $("play").onclick = () => setPlaying(!playing);
@@ -535,35 +535,34 @@ function setMode(mode) {
     $("stage").dataset.mode = mode;
     for (const m of ["cinema", "professor", "city"]) $("mode-" + m).setAttribute("aria-pressed", String(m === mode));
     floor?.setMode(mode); floor?.setRunning(playing || mode !== "cinema");
-    if (mode === "professor") choose(chosen); else if (mode === "city") { window.speechSynthesis?.cancel(); chooseTower(towerId); } else { window.speechSynthesis?.cancel(); showScene(); }
+    if (mode === "professor") choose(chosen); else if (mode === "city") { window.speechSynthesis?.cancel(); showScene(); } else { window.speechSynthesis?.cancel(); showScene(); }
 }
 $("mode-cinema").onclick = () => setMode("cinema"); $("mode-professor").onclick = () => setMode("professor"); $("mode-city").onclick = () => setMode("city");
-/* Market city: one tower for each market, the room's own in the middle */
-let towerId = "room";
-function renderCity() {
-    if (!floor) return;
-    const v = desk.view(), start = desk.curve[0].at; floor.city.setMarkets(desk.markets, v.at, start, v.equity / desk.curve[0].equity - 1); chooseTower(towerId);
+/* Agent city: one tower for each agent. The light repeats the decision the desk engine made in this pass. */
+function renderCity() { floor?.city.setWork(desk.work, desk.view().equity / desk.curve[0].equity - 1); }
+function signalOf(s) {
+    if (s.verdict === "BLOCK") return "stop";
+    if (s.verdict === "PASS") return "go";
+    if (!s.checks?.length) return "calm";
+    return s.checks.every(c => c.pass) ? "go" : "part";
 }
+function signalCity() {
+    if (!floor || !script) return;
+    const { city } = floor;
+    script.steps.forEach((s, i) => city.signal(s.agent === "TRADING_PROFESSOR" ? "room" : s.agent, i < step || (i === step && phase !== "work") ? signalOf(s) : i === step ? "work" : "idle", i === step));
+}
+$("signals").replaceChildren(...["go", "part", "stop", "calm"].map(id => { const li = el("li", SIGNALS[id][1]); li.style.setProperty("--tone", css(SIGNALS[id][0])); return li; }));
 function chooseStyle(id) {
     floor?.city.setStyle(id); store.set("academy-city", id);
     for (const s of ["gulf", "north"]) $("style-" + s).setAttribute("aria-pressed", String(s === id));
-    chooseTower(towerId);
+    signalCity(); floor?.redraw();
 }
 for (const s of ["gulf", "north"]) $("style-" + s).onclick = () => chooseStyle(s);
-function chooseTower(id) {
-    towerId = id; floor?.city.choose(id);
-    const list = floor?.city.info() ?? [], tw = list.find(x => x.id === id); if (!tw) return;
-    $("towers").replaceChildren(...list.map(x => { const b = el("button"); b.type = "button"; b.style.setProperty("--tone", x.gain ? "#ecd9b6" : "#e79a98"); b.setAttribute("aria-pressed", String(x.id === id)); b.append(el("b", x.name), Object.assign(el("span", (x.gain ? "▲ " : "▼ ") + num(Math.abs(x.change) * 100, 1) + "%"), { dir: "ltr" })); b.onclick = () => chooseTower(x.id); return b; }));
-    const move = "\u2066" + num(Math.abs(tw.change) * 100, 1) + "%\u2069";
-    $("tower-text").textContent = id === "room" ? (tw.gain ? t`برج MIRACLE هو حساب الغرفة الوهمي. ارتفع ${move} منذ بداية الجلسة.` : t`برج MIRACLE هو حساب الغرفة الوهمي. نزل ${move} منذ بداية الجلسة.`)
-        : tw.gain ? t`${tw.design} يمثل ${tw.name}. ارتفع سعره ${move} منذ بداية الجلسة، فزادت طوابقه.` : t`${tw.design} يمثل ${tw.name}. انخفض سعره ${move} منذ بداية الجلسة، فنقصت طوابقه.`;
-    floor?.redraw();
-}
 
 /* Start: everything that needs no server works first */
 floor = createTradingFloor($("professor")); professor = floor?.professor ?? null; window.academyFloor = floor;
 $("professor").addEventListener("region", event => { setMode("professor"); choose(event.detail); });
-$("professor").addEventListener("tower", event => chooseTower(event.detail));
+$("professor").addEventListener("tower", event => jump(event.detail === "room" ? "TRADING_PROFESSOR" : event.detail));
 $("professor").addEventListener("agent", event => jump(event.detail));
 if (!floor) $("professor").hidden = true;
 $("symbol").replaceChildren(new Option(t("شارت تدريبي"), "training"));
