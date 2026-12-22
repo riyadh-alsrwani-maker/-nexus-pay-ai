@@ -8,6 +8,18 @@
 })(typeof self !== "undefined" ? self : this, (E, t, M, A) => {
     const RULES = Object.freeze({ riskPercent: 1, stopAtr: 2, reward: 2, buffer: 0.1, cap: 0.25, minOrder: 100, maxOpen: 4, maxAtr: 0.035, maxRank: 0.95, votes: 3, fee: 0.1, bars: 5, span: 20, day: 20, dayLoss: 0.03, dayTrades: 3, mature: 200 });
     const WINDOW = 260;
+    const CANDLES = {
+        hammer: [t("مطرقة"), t("بعد هبوط: جسم صغير في الأعلى، وفتيل سفلي طوله ضعف الجسم على الأقل. نزل السعر ثم عاد.")],
+        shooting_star: [t("شهاب"), t("بعد صعود: جسم صغير في الأسفل، وفتيل علوي طوله ضعف الجسم على الأقل. صعد السعر ثم تراجع.")],
+        bullish_engulfing: [t("ابتلاع صاعد"), t("بعد هبوط: شمعة صاعدة يغطي جسمها كامل جسم الشمعة الهابطة قبلها.")],
+        bearish_engulfing: [t("ابتلاع هابط"), t("بعد صعود: شمعة هابطة يغطي جسمها كامل جسم الشمعة الصاعدة قبلها.")],
+        morning_star: [t("نجمة الصباح"), t("هبوط قوي، ثم شمعة صغيرة، ثم شمعة صاعدة تغلق فوق منتصف الأولى.")],
+        evening_star: [t("نجمة المساء"), t("صعود قوي، ثم شمعة صغيرة، ثم شمعة هابطة تغلق تحت منتصف الأولى.")],
+        strong_up: [t("شمعة صاعدة قوية"), t("جسم كبير بلا فتائل تقريبًا، أكبر من المعتاد بمرة ونصف.")],
+        strong_down: [t("شمعة هابطة قوية"), t("جسم كبير هابط بلا فتائل تقريبًا، أكبر من المعتاد بمرة ونصف.")],
+        inside: [t("شمعة داخلية"), t("تحركت كلها داخل مدى الشمعة السابقة. السوق يضيق.")],
+        doji: [t("دوجي"), t("أغلقت قرب سعر افتتاحها. لم تغلب جهة أخرى.")]
+    };
     const inR = v => "\u2066" + (v > 0 ? "+" : "") + fmt(v, 1) + "R\u2069";
     const fmt = (v, d = 2) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v);
 
@@ -40,7 +52,8 @@
                     { name: t("ليس في المحفظة"), pass: !open.some(p => p.market === market) }];
                 const signal = E.entrySignal(market.candles.slice(0, at), RULES.span);
                 const note = memory?.note({ reading, setups: E.scanSetups(market.candles.slice(at - 60, at)) });
-                return { market, reading, rules, signal, note, pass: rules.every(r => r.pass), rank: (signal.triggered ? 150 : 0) + reading.lobes.slice(0, 4).reduce((s, l) => s + l.score, 0) };
+                const candle = E.candlePatterns(market.candles, at - 1);
+                return { market, reading, rules, signal, note, candle, pass: rules.every(r => r.pass), rank: (signal.triggered ? 150 : 0) + reading.lobes.slice(0, 4).reduce((s, l) => s + l.score, 0) };
             }).sort((a, b) => b.pass - a.pass || b.rank - a.rank);
         }
 
@@ -72,7 +85,7 @@
             const { reading, market } = top, lobe = id => reading.lobes.find(l => l.id === id);
             say("MARKET_SCREENER", passed ? t`فحصت ${markets.length} أسواق بالقواعد نفسها. اجتاز ${passed}، وأقواها ${market.name}.` : t`فحصت ${markets.length} أسواق ولم يجتز أي منها القواعد. لن أخفف قاعدة لأجل مرشح.`, { checks: top.rules });
             const ups = reading.lobes.slice(0, 4).filter(l => l.state === "up").length, agreed = top.pass && ups >= RULES.votes;
-            say("TRADE_ANALYST", t`${market.name}: ${ups} من 4 قراءات صاعدة، وRSI عند ${fmt(reading.rsi, 0)}. ` + (agreed ? t("الدليل متفق، ويبقى التوقيت.") : t("الدليل ناقص، ورأيي أن ننتظر.")), { checks: reading.lobes.slice(0, 4).map(l => ({ name: { trend: t("الاتجاه"), momentum: t("الزخم"), structure: t("البنية"), volume: t("الحجم") }[l.id], pass: l.state === "up" })) });
+            say("TRADE_ANALYST", t`${market.name}: ${ups} من 4 قراءات صاعدة، وRSI عند ${fmt(reading.rsi, 0)}. ` + (agreed ? t("الدليل متفق، ويبقى التوقيت.") : t("الدليل ناقص، ورأيي أن ننتظر.")) + (top.candle.length ? t` آخر شمعة: ${t(CANDLES[top.candle[0].id][0])}.` : ""), { checks: reading.lobes.slice(0, 4).map(l => ({ name: { trend: t("الاتجاه"), momentum: t("الزخم"), structure: t("البنية"), volume: t("الحجم") }[l.id], pass: l.state === "up" })) });
             const { signal } = top, timed = agreed && signal.triggered;
             say("ENTRY_TIMER", !agreed ? t("لا أبدأ العدّ قبل أن يكتمل الدليل.") : timed ? t`الآن. أغلقت شمعة مكتملة عند ${fmt(signal.price)}، فوق أعلى إغلاق في ${RULES.span} شمعة.` : t`ننتظر. الإغلاق أدنى من المستوى ${fmt(signal.level)} بنسبة ${fmt(-signal.distance * 100)}٪، ولمس المستوى لا يكفي.`,
                 agreed ? { checks: [{ name: t("إغلاق فوق المستوى"), pass: timed }] } : {});
@@ -113,7 +126,7 @@
                 const fill = b.market.candles[at].open, risk = RULES.stopAtr * b.reading.atr, idea = { market: b.market, note: b.note, side: 1, entry: fill, stop: fill - risk, target: fill + RULES.reward * risk, units: 1, feePercent: RULES.fee, liked: memory?.trades >= RULES.mature ? memory.likes(b.note) : undefined, opened: at };
                 // A shorter replay than the desk's own, for every market, so the auditor can also judge the time machine.
                 const plan = { entry: b.reading.price, stop: b.reading.price - risk, target: b.reading.price + RULES.reward * risk, replays: 1000 };
-                idea.marks = { trend: b.rules[0].pass, votes: b.reading.lobes.slice(0, 4).filter(l => l.state === "up").length >= RULES.votes, close: b.signal.triggered, calm: b.rules[1].pass, time: plan.stop > 0 ? !test(b.market, at, plan).verdict.endsWith("stop") : undefined, memory: idea.liked };
+                idea.marks = { trend: b.rules[0].pass, votes: b.reading.lobes.slice(0, 4).filter(l => l.state === "up").length >= RULES.votes, close: b.signal.triggered, calm: b.rules[1].pass, time: plan.stop > 0 ? !test(b.market, at, plan).verdict.endsWith("stop") : undefined, candle: !b.candle.some(c => c.side < 0), memory: idea.liked };
                 idea.riskMoney = risk + (fill + idea.stop) * RULES.fee / 100;
                 if (idea.stop > 0) practice.push(idea);
             }
@@ -153,5 +166,5 @@
         const day = Math.floor((now + RIYADH) / DAY), start = day * DAY - RIYADH;
         return { day, markets: trainingMarkets(day * 1009), due: Math.min(CYCLES, 1 + Math.floor((now - start) / (DAY / CYCLES))) };
     }
-    return { trainingSession, CYCLES, createDesk, trainingMarkets, RULES, WINDOW };
+    return { CANDLES, trainingSession, CYCLES, createDesk, trainingMarkets, RULES, WINDOW };
 });

@@ -11,6 +11,7 @@ sizing) and `desk.js` (the eight-agent line). Compute with the script; never est
 ```bash
 node backend/scripts/day-trader.js read  candles.json                    # six readings, levels, base rates
 node backend/scripts/day-trader.js scan  candles.json                    # five chart setups, hit or not
+node backend/scripts/day-trader.js candles candles.json --last 20       # candlestick patterns, by written definitions
 node backend/scripts/day-trader.js entry candles.json --span 20          # has a completed candle closed above the level?
 node backend/scripts/day-trader.js plan  candles.json --balance 10000 --stop 96 --target 108 --risk 1
 ```
@@ -20,7 +21,7 @@ still forming. `plan` also takes `--entry`, `--side long|short`, `--fee`, `--see
 
 ## Steps
 1. Get the candles from the user or a file. Without data, say so and stop; never invent prices.
-2. `read`, then `scan`. Say what agrees, what disagrees, and how the base rate compares with the baseline.
+2. `read`, then `scan`, then `candles` (see the `miracle-candlestick` skill). Say what agrees, what disagrees, and how the base rate compares with the baseline.
 3. `entry`. A wick above the level is not an entry.
 4. `plan`. Report target first, stop first, neither, the break-even share, average R, then PASS or BLOCK with the failed rule.
 5. Say once that the replay shuffles past candles: it sees neither trends that persist nor news.

@@ -179,6 +179,7 @@ test("the scanner finds each setup, and the skill's command line plans, blocks a
     assert.equal(run(["plan", file, "--balance", "10000", "--risk", "5"]).verdict, "BLOCK");
     assert.equal(run(["scan", file]).setups.length, 5);
     assert.equal(run(["read", file]).lobes.length, 6);
+    assert.ok(run(["candles", file, "--last", "200"]).found.length > 5);
     assert.throws(() => run(["plan", file]), /balance/);
     assert.throws(() => run(["buy", file]), /Usage/);
 });
@@ -418,7 +419,7 @@ test("the honest auditor accuses only on evidence, stops new demo trades, and ne
     for (let i = 0; i < 3000; i++) judge.add({ trend: i % 2 === 0, votes: i % 3 === 0, close: i % 5 === 0 }, (i % 2 ? 0.6 : -0.6) + (i % 3 ? -0.5 : 0.5) + ((i * 7) % 11 - 5) / 5 + Math.sin(Math.floor(i / 2 / 60)) / 3, Math.floor(i / 2));
     const flat = [{ equity: 100, benchmark: 100 }, { equity: 90, benchmark: 120 }, { equity: 95, benchmark: 110 }], states = r => Object.fromEntries(r.rules.map(x => [x.id, x.state]));
     const verdict = judge.verdict([1, -1], flat);
-    assert.deepEqual(states(verdict), { trend: "harmful", votes: "useful", close: "unproven", calm: "collecting", time: "collecting", memory: "collecting" });
+    assert.deepEqual(states(verdict), { trend: "harmful", votes: "useful", close: "unproven", calm: "collecting", time: "collecting", candle: "collecting", memory: "collecting" });
     assert.equal(verdict.state, "harmful");
     assert.ok(Math.abs(verdict.drop + 0.1) < 1e-9 && Math.abs(verdict.holdDrop + 1 / 12) < 1e-9);
     const quiet = A.createAuditor();
@@ -454,4 +455,22 @@ test("the auditor blocks promises the record does not support and lets honest wo
     const guide = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/AI-TRADING-PROFESSOR.md"), "utf8");
     const listing = guide.split("\n").filter(l => l.startsWith("> ")).join("\n");
     assert.deepEqual(checkClaims(listing), { trading: true, verdict: "PASS", problems: [] });
+});
+
+test("candlestick patterns follow their written definitions and never look ahead", () => {
+    const k = (open, high, low, close) => ({ open, high, low, close, volume: 1 }), falling = Array.from({ length: 20 }, (_, i) => k(120 - i, 120.4 - i, 118.6 - i, 119 - i)), rising = Array.from({ length: 20 }, (_, i) => k(100 + i, 101.4 + i, 99.6 + i, 101 + i));
+    const ids = list => E.candlePatterns(list).map(p => p.id);
+    assert.deepEqual(ids([...falling, k(100, 100.6, 96, 100.5)]), ["hammer"]);
+    assert.deepEqual(ids([...rising, k(120, 120.6, 116, 120.5)]), [], "the same candle after a rise is not a hammer");
+    assert.deepEqual(ids([...rising, k(121, 125, 120.4, 120.5)]), ["shooting_star"]);
+    assert.ok(ids([...falling, k(99.9, 101.6, 99.4, 101.3)]).includes("bullish_engulfing"));
+    assert.ok(ids([...rising, k(120.1, 120.5, 118.4, 118.7)]).includes("bearish_engulfing"));
+    assert.ok(ids([...falling, k(101, 101.2, 95, 95.2), k(95, 95.6, 94.4, 95.3), k(95.4, 100, 95.2, 99.8)]).includes("morning_star"));
+    assert.ok(ids([...rising, k(120, 126, 119.8, 125.8), k(126, 126.6, 125.4, 125.7), k(125.6, 125.8, 121, 121.2)]).includes("evening_star"));
+    assert.deepEqual(ids([...falling, k(100, 103.1, 99.9, 103)]).filter(id => id === "strong_up"), ["strong_up"]);
+    assert.ok(ids([...falling, k(101, 102, 100, 101.05)]).includes("doji"));
+    assert.deepEqual(E.candlePatterns([...falling, k(5, 5, 5, 5)]), []);
+    const candles = E.simulate(300, 8), early = candles.slice(0, 200);
+    for (let i = 0; i < 200; i++) assert.deepEqual(E.candlePatterns(candles, i), E.candlePatterns(early, i));
+    assert.deepEqual(Object.keys(D.CANDLES), Object.keys(E.PATTERNS));
 });

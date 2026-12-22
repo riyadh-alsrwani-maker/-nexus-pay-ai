@@ -8,7 +8,7 @@
     else root.AcademyAuditor = factory(root.AcademyText.t);
 })(typeof self !== "undefined" ? self : this, t => {
     const BLOCK = 60, BLOCKS = 10, SIDE = 100, STRICT = 3.5;
-    const NAMES = { trend: t("شرط الاتجاه الصاعد"), votes: t("شرط اتفاق ثلاث قراءات"), close: t("شرط الإغلاق فوق المستوى"), calm: t("شرط التقلب المحدود"), time: t("شرط آلة الزمن"), memory: t("رأي الذاكرة") };
+    const NAMES = { trend: t("شرط الاتجاه الصاعد"), votes: t("شرط اتفاق ثلاث قراءات"), close: t("شرط الإغلاق فوق المستوى"), calm: t("شرط التقلب المحدود"), time: t("شرط آلة الزمن"), candle: t("شرط ألا تكون الشمعة هابطة النمط"), memory: t("رأي الذاكرة") };
     const num = (v, d = 2) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v);
     const inR = v => "\u2066" + (v > 0 ? "+" : "") + num(v) + "R\u2069";
     const range = list => {
@@ -56,7 +56,7 @@
 
     // The same facts in words: what worked, what did not, and what must stop. Nothing here is written by a model.
     function report(a) {
-        const p = v => "\u2066" + num(v * 100, 1) + "%\u2069", worked = [], failed = [], stop = [];
+        const p = v => "\u2066" + num(v * 100 || 0, 1) + "%\u2069", worked = [], failed = [], stop = [];
         const pair = r => t`${r.name}: ما قبله انتهى بمتوسط ${inR(r.acceptedAverage)}، وما رفضه ${inR(r.refusedAverage)}.`;
         for (const r of a.rules) if (r.state === "useful") worked.push(pair(r)); else if (r.state === "harmful") { failed.push(pair(r)); stop.push(t`أوقفوا الصفقات التجريبية الجديدة: ${r.name} يضر أكثر مما ينفع.`); }
         (a.gain > a.hold ? worked : failed).push(t`عائد الغرفة ${p(a.gain)} مقابل ${p(a.hold)} للشراء والاحتفاظ.`);
