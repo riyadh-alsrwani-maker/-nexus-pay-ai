@@ -43,10 +43,23 @@ window.autopilotUI = (() => {
         $("ap-state").textContent = data.running ? "الوكلاء يعملون على دورة الآن…" :
             !s.enabled ? "النظام متوقف. لن يبحث الوكلاء ولن يضيفوا شيئًا حتى تفعّله." :
             !data.ready ? "النظام مفعّل، لكن البحث الحي ينتظر ربط Claude في Railway." :
-            !data.catalogue.total ? "النظام مفعّل. " + CATALOGUE_HINT :
+            !data.catalogue.total && !s.autoSource ? "النظام مفعّل. " + CATALOGUE_HINT :
             unlinked.length ? "النظام مفعّل، والإضافة إلى المتجر تنتظر رمز الربط: " + unlinked.join("، ") + "." : "النظام مفعّل ويعمل مرة كل يوم.";
         if (!data.running && data.lastRun) $("ap-state").textContent += data.lastRun.ok
             ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر.` : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
+        if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
+        if (!data.running && data.lastRun?.supplierError) $("ap-state").textContent += " " + data.lastRun.supplierError + ".";
+        $("ap-source").textContent = s.autoSource ? "إيقاف المورد التلقائي" : "تفعيل المورد التلقائي";
+        $("ap-source").setAttribute("aria-pressed", String(s.autoSource));
+        $("ap-source").disabled = busy || (!s.autoSource && !data.supplier.configured);
+        $("ap-source-note").textContent = !data.supplier.configured ? "المورد التلقائي (CJ Dropshipping) ينتظر مفتاح NEXUS_CJ_API_KEY في Railway." :
+            "يجلب الوكلاء منتجات CJ التي تصل السعودية خلال المدة المحددة، ويحدّثون التكلفة والمخزون يوميًا. بالتفعيل تؤكد قبولك شروط CJ لإعادة البيع واستخدام الصور. لا يُنفَّذ أي شراء تلقائيًا.";
+        const used = data.items.filter(item => !["hidden", "error"].includes(item.status)).length;
+        $("ap-test-text").textContent = `تجربة السوق: ${used} من ${s.maxProducts} منتجات`;
+        $("ap-test-bar").max = s.maxProducts; $("ap-test-bar").value = Math.min(used, s.maxProducts);
+        $("ap-links").replaceChildren(...[["Claude", data.ready], ["المورد CJ", data.supplier.configured], ...data.stores.map(store => [STORE[store.id], store.configured])].map(([name, ok]) => {
+            const li = el("li", name + ": " + (ok ? "متصل" : "ينتظر الربط"), "connect-badge"); li.dataset.tone = ok ? "good" : "warn"; return li;
+        }));
         const live = data.items.filter(item => Object.values(item.listings).some(l => l.visible)).length;
         $("ap-cards").replaceChildren(...[["منتجات المورد", data.catalogue.total], ["جاهزة للاختيار ضمن هامشك", data.catalogue.sellable],
             ["تنتظر مراجعتك", data.items.filter(item => item.status === "review").length], ["منشورة للعملاء", live]].map(([label, value]) => {
@@ -114,6 +127,7 @@ window.autopilotUI = (() => {
     }
 
     $("ap-toggle").onclick = () => send("autopilot/settings", { enabled: !data?.settings.enabled }, "ap-state");
+    $("ap-source").onclick = () => send("autopilot/settings", { autoSource: !data?.settings.autoSource }, "ap-state");
     $("ap-run").onclick = () => send("autopilot/run", {}, "ap-state");
     $("ap-settings").onsubmit = event => {
         event.preventDefault();
@@ -146,8 +160,8 @@ window.autopilotUI = (() => {
     }
     function clear() {
         active++; clearTimeout(poll); data = null; busy = false;
-        for (const id of ["ap-cards", "ap-items", "ap-ideas"]) $(id).replaceChildren();
-        for (const id of ["ap-state", "ap-import-status", "ap-settings-status"]) $(id).textContent = "";
+        for (const id of ["ap-links", "ap-cards", "ap-items", "ap-ideas"]) $(id).replaceChildren();
+        for (const id of ["ap-state", "ap-test-text", "ap-source-note", "ap-import-status", "ap-settings-status"]) $(id).textContent = "";
         $("ap-import").reset(); $("ap-settings").reset();
     }
     return { start, clear, parseCsv };

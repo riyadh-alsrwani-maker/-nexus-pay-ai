@@ -11,7 +11,8 @@ window.liveAgentsUI = (() => {
             agents: ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST"] },
         { id: "sales_team", name: "فريق المبيعات", city: "جدة", lat: 21.54, lon: 39.17, label: [-54, 18],
             agents: ["SALES_LEAD", "LEAD_RESEARCHER", "ACCOUNT_RESEARCHER", "OUTREACH_WRITER", "CALL_COACH", "DEAL_ANALYST"] },
-        { id: "opportunities", name: "الأسواق والفرص", city: "نيروبي", lat: -1.29, lon: 36.82, label: [0, 22], agents: ["OPPORTUNITY_SCOUT", "MARKET_INTELLIGENCE"] }
+        { id: "opportunities", name: "الأسواق والفرص", city: "نيروبي", lat: -1.29, lon: 36.82, label: [0, 22], agents: ["OPPORTUNITY_SCOUT", "MARKET_INTELLIGENCE"] },
+        { id: "academy", name: "أكاديمية التداول", city: "الدوحة", lat: 25.29, lon: 51.53, label: [10, 34], agents: ["TRADING_PROFESSOR", "MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER"] }
     ];
     const AGENTS = {
         CENTRAL_ORCHESTRATOR: ["المنسّق العام", "يحوّل هدفك إلى خطة قصيرة ويوزّعها على الفرق ويتابع التقدّم."],
@@ -38,7 +39,16 @@ window.liveAgentsUI = (() => {
         ACCOUNT_RESEARCHER: ["باحث الحسابات", "يبحث عن متجر أو شركة من مصادر عامة ويقترح أسئلة الاكتشاف."],
         OUTREACH_WRITER: ["كاتب التواصل", "يكتب مسودات رسائل تواصل فردية لمراجعتك؛ لا يرسل شيئًا."],
         CALL_COACH: ["مدرب المكالمات", "يحضّر المكالمات ويلخّص الملاحظات ويقترح الرد على الاعتراضات."],
-        DEAL_ANALYST: ["محلل الصفقات", "يراجع الصفقات والتوقعات ويحدّد المخاطر والخطوة التالية."]
+        DEAL_ANALYST: ["محلل الصفقات", "يراجع الصفقات والتوقعات ويحدّد المخاطر والخطوة التالية."],
+        TRADING_PROFESSOR: ["بروفيسور التداول", "يشرح التداول وإدارة المخاطرة لطلاب الأكاديمية. يعلّم ولا يقدّم توصيات."],
+        MARKET_SCREENER: ["المنقّب", "يفحص الأسواق بقواعد مكتوبة مسبقًا ويذكر نتيجة كل قاعدة."],
+        TRADE_ANALYST: ["المحلّل", "يشرح ما تظهره البيانات والدليل المخالف وما ينقصها."],
+        ENTRY_TIMER: ["المؤقّت", "يحدد هل أكدت شمعة مكتملة قاعدة الدخول، أم ما زلنا ننتظر."],
+        TIME_MACHINE: ["آلة الزمن", "تعيد خطتك الورقية على شموع سابقة تزوّدها بها وتقارنها بنقطة التعادل."],
+        MARKET_WATCHER: ["الراصد", "يحوّل الخطة الورقية إلى مستويات تنبيه ويرتّب الأخبار التي تزوّده بها."],
+        BUDGET_PLANNER: ["المخطّط", "يحسب حجم الصفقة الورقية والاحتياطي النقدي والرسوم."],
+        RISK_GATEKEEPER: ["الحارس", "يفحص الأمر الورقي بندًا بندًا، ويجيزه أو يمنعه مع السبب."],
+        PAPER_BROKER: ["المنفّذ", "يكتب تذكرة الصفقة الورقية وسجلها. لا يتصل بأي وسيط حقيقي."]
     };
     const STATUS = {
         idle: "جاهز", queued: "في الانتظار", running: "يعمل الآن", done: "أنجز مهمة", failed: "تعثّر", paused: "متوقف"
@@ -115,7 +125,7 @@ window.liveAgentsUI = (() => {
     function renderSummary() {
         const { counts } = state;
         const total = TEAMS.reduce((n, team) => n + team.agents.length, 0);
-        $("la-summary").textContent = `${total} وكيلًا في 5 فرق · يعمل الآن ${counts.running} · في الانتظار ${counts.queued} · مهام منجزة اليوم ${counts.completedToday ?? 0}`;
+        $("la-summary").textContent = `${total} وكيلًا في ${TEAMS.length} فرق · يعمل الآن ${counts.running} · في الانتظار ${counts.queued} · مهام منجزة اليوم ${counts.completedToday ?? 0}`;
     }
 
     function renderModel() {

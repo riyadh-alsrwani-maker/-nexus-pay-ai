@@ -58,3 +58,11 @@ It watches multi-step sessions and proposes new or improved skills. `CLAUDE.md` 
 - `claude-mem@thedotmack` — persistent memory across Claude Code sessions (github.com/thedotmack/claude-mem).
 - `claude-code-setup@claude-plugins-official` — Anthropic's plugin that recommends hooks, skills, MCP servers and subagents.
 Claude Code asks to trust the marketplaces the first time the project is opened.
+
+## Trading skills
+`miracle-day-trader` is MIRACLE's own skill: it runs the project's engine (`backend/scripts/day-trader.js`), the same rules the academy and
+the 24-hour paper room use. Start there.
+The `trader-*` skills are by Jake Schincariol, MIT (`TRADER-SKILL-LICENSE`), copied unchanged:
+- Day Trader v2 (github.com/Jakeschincariol/day-trader-skill, commit 3d0f4ef): scanner, news, entry, exit, timemachine, budget, risk, alerts, analyst, pelosi, broker.
+- First pack (github.com/Jakeschincariol/trader-skill): copycat, rebalance, screener, tax.
+`trader-broker` can prepare real orders for a broker the user connects to Claude. MIRACLE itself connects to none; keep it on paper.

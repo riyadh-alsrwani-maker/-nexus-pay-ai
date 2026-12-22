@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIRACLE معجزة | بوابة المالك</title>
+<title>MIRACLE | بوابة المالك</title>
 <link rel="stylesheet" href="/owner/portal.css">
 <link rel="stylesheet" href="/owner/quant-dashboard.css">
 <link rel="stylesheet" href="/owner/growth.css">
@@ -19,12 +19,13 @@
 <script src="/owner/live-agents.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
 <script src="/owner/autopilot.js" defer></script>
+<script src="/owner/professor.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
 </head>
 <body>
 <main>
-<header class="command-header"><div><h1>MIRACLE <span class="brand-ar" lang="ar">معجزة</span></h1><p>متاجر الذكاء الاصطناعي للخليج وإفريقيا</p></div><div class="command-orbit" aria-hidden="true"></div></header>
+<header class="command-header"><div><h1>MIRACLE</h1><p>متاجر الذكاء الاصطناعي للخليج وإفريقيا</p></div><div class="command-orbit" aria-hidden="true"></div></header>
 <p id="message" role="status"></p>
 <section id="access">
 <form id="login" method="post">
@@ -70,13 +71,14 @@
 <a href="#live-view">البث المباشر</a>
 <a href="#autopilot">البيع الآلي</a>
 <a href="#store-studio">استوديو المتاجر</a>
+<a href="#trading-academy">بروفيسور التداول</a>
 <a href="#quant-console">نظرة عامة</a>
 <a href="#workspace-finance">المالية</a>
 <a href="#workspace-growth">النمو والمؤسسات</a>
 </nav>
 
 <section id="live-view" class="live" aria-labelledby="live-title">
-<header class="live-head"><div class="live-brand"><span class="live-logo" aria-hidden="true">M</span><h2 id="live-title">Live View</h2><span class="live-sub">MIRACLE · معجزة · الخليج وإفريقيا</span></div>
+<header class="live-head"><div class="live-brand"><span class="live-logo" aria-hidden="true">M</span><h2 id="live-title">Live View</h2><span class="live-sub">MIRACLE · الخليج وإفريقيا</span></div>
 <div class="live-chips"><span id="live-state" class="live-chip" data-tone="muted">بانتظار البيانات</span><button type="button" id="live-demo" class="live-btn" aria-pressed="false">عرض توضيحي</button></div></header>
 <p id="live-demo-note" class="live-demo-note" hidden>بيانات تجريبية مولّدة للعرض فقط — ليست مبيعات حقيقية.</p>
 <div class="live-grid">
@@ -114,8 +116,11 @@
 <p class="studio-lead">يبحث الوكلاء عن المنتجات المطلوبة، ويطابقونها مع قائمة موردك، ويسعّرونها ضمن هامشك، ويكتبون صفحتها، ثم يضعونها في متاجرك.</p></div>
 <button type="button" id="ap-toggle" class="ap-toggle" aria-pressed="false">تفعيل النظام</button></header>
 <p id="ap-state" class="ap-state" role="status"></p>
+<div class="ap-test"><p id="ap-test-text"></p><progress id="ap-test-bar" max="10" value="0" aria-labelledby="ap-test-text"></progress>
+<ul id="ap-links" class="ap-links" aria-label="حالة الربط"></ul></div>
 <div class="studio-cards" id="ap-cards"></div>
-<div class="actions"><button type="button" id="ap-run">ابدأ دورة بحث الآن</button></div>
+<div class="actions"><button type="button" id="ap-run">ابدأ دورة بحث الآن</button><button type="button" id="ap-source" aria-pressed="false">تفعيل المورد التلقائي</button></div>
+<p id="ap-source-note" class="studio-lead"></p>
 <h3>المنتجات التي جهّزها الوكلاء</h3>
 <div id="ap-items" class="ap-items"></div>
 <h3>أفكار مطلوبة في السوق</h3>
@@ -129,6 +134,8 @@
 <p id="ap-import-status" role="status"></p></section>
 <section class="connect" aria-labelledby="ap-settings-title"><h3 id="ap-settings-title">إعدادات الربح والنشر</h3>
 <form id="ap-settings" class="studio-form">
+<label>أقصى عدد منتجات في التجربة<input name="maxProducts" type="number" min="1" max="200" step="1" required dir="ltr"></label>
+<label>أقصى مدة توصيل (يوم)<input name="maxShipDays" type="number" min="3" max="30" step="1" required dir="ltr"></label>
 <label>أقل هامش ٪<input name="minMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
 <label>الهامش المستهدف ٪<input name="targetMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
 <label>أعلى هامش ٪<input name="maxMargin" type="number" min="5" max="80" step="0.5" required dir="ltr"></label>
@@ -200,6 +207,32 @@
 <p id="connect-status" role="status"></p>
 </section>
 <details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
+</section>
+<section id="trading-academy" class="workspace-section" aria-labelledby="pr-title">
+<header class="ap-head"><div><h2 id="pr-title" class="workspace-title">بروفيسور التداول · الاشتراكات</h2>
+<p class="studio-lead">غرفة تداول ثلاثية الأبعاد بستة وكلاء وبروفيسور. التداول فيها ورقي وتعليمي، ولا يتصل أي وكيل بوسيط حقيقي.</p></div>
+<a class="pr-open" href="/academy/" target="_blank" rel="noopener">افتح غرفة التداول</a></header>
+<p id="pr-state" class="ap-state" role="status"></p>
+<div class="studio-cards" id="pr-cards"></div>
+<section class="connect" aria-labelledby="pr-okx-title"><h3 id="pr-okx-title">OKX · الحساب التجريبي</h3>
+<p class="studio-lead">يحلّل الوكلاء ست عملات كل ساعة ويرسلون أوامر الشراء والبيع إلى حساب OKX التجريبي. الأموال وهمية، ولا يستطيع هذا الربط الوصول إلى حسابك الحقيقي.</p>
+<p id="pr-okx-state" role="status"></p><div class="actions"><button type="button" id="pr-okx-toggle" hidden></button></div><ul id="pr-okx-trades" class="pr-list"></ul></section>
+<section class="connect" aria-labelledby="pr-codes-title"><h3 id="pr-codes-title">رموز الاشتراك للبيع في المتاجر</h3>
+<p class="studio-lead">أنشئ دفعة رموز، ثم أضفها أكوادًا لمنتج رقمي في سلة أو زد. يصل الرمز للعميل بعد الدفع ويفعّله في صفحة الأكاديمية. تظهر الرموز هنا مرة واحدة فقط، فانسخها فورًا.</p>
+<form id="pr-codes" class="studio-form">
+<label>الاشتراك<select name="plan"><option value="trial">الأسبوع الأول · 20 دولارًا</option><option value="weekly">أسبوعي · 50 دولارًا</option></select></label>
+<label>المدة بالأيام<input name="days" type="number" min="1" max="366" value="7" required dir="ltr"></label>
+<label>عدد الرموز<input name="count" type="number" min="1" max="100" value="10" required dir="ltr"></label>
+<label class="team-brief">ملاحظة لك (اختياري)<input name="note" maxlength="120" placeholder="مثال: دفعة سلة، ديسمبر"></label>
+<div class="actions"><button>أنشئ الرموز</button></div></form>
+<div id="pr-new" hidden><label class="team-brief">الرموز الجديدة<textarea id="pr-new-list" rows="6" readonly dir="ltr"></textarea></label><div class="actions"><button type="button" id="pr-copy">انسخ الرموز</button></div></div>
+<p id="pr-code-status" role="status"></p><ul id="pr-list" class="pr-list"></ul></section>
+<section class="connect" aria-labelledby="pr-transfers-title"><h3 id="pr-transfers-title">التحويلات: بنكي وUSDT</h3>
+<p class="studio-lead">افتح تطبيق البنك أو المنصة وتأكد من وصول المبلغ. التحويل البنكي تعرفه بالرقم المرجعي، وUSDT تعرفه بالمبلغ نفسه بكسوره. لا تعتمد على صورة يرسلها العميل، ثم اعتمد الطلب. بعد الاعتماد يظهر الرمز للعميل في صفحته.</p>
+<ul id="pr-transfers" class="pr-list"></ul></section>
+<section class="connect" aria-labelledby="pr-ask-title"><h3 id="pr-ask-title">جرّب أسئلة البروفيسور</h3>
+<form id="pr-ask" class="studio-form"><label class="team-brief">السؤال<textarea name="question" rows="3" minlength="5" maxlength="1000" required placeholder="مثال: كيف أشرح لمبتدئ الفرق بين الوقف والهدف؟"></textarea></label><div class="actions"><button>اسأل</button></div></form>
+<div id="pr-reply" class="pr-reply" role="status"></div></section>
 </section>
 <section class="quant-console" id="quant-console" aria-labelledby="quant-console-title">
 <header class="quant-top"><h2 id="quant-console-title" data-en="Financial Intelligence">الذكاء المالي</h2>

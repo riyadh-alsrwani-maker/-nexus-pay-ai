@@ -192,4 +192,19 @@ router.autopilotRuntime = {
         return task && { status: task.status, text: task.result?.text, error: task.error };
     }
 };
+// Trading academy: questions go to the professor agent on the owner's automation model, without web search or tools.
+router.professorRuntime = {
+    activeOwnerId,
+    ready: () => Boolean(queue && automationProvider()),
+    submit(ownerId, agent, input) {
+        const provider = automationProvider();
+        if (!provider || ownerId !== activeOwnerId()) return null;
+        const result = orchestrator.submit(ownerId, { agent, provider, input });
+        return result.status === 202 ? result.task.id : null;
+    },
+    result(ownerId, id) {
+        const task = queue?.get(ownerId, id);
+        return task?.input.agent === "TRADING_PROFESSOR" ? { status: task.status, text: task.result?.text } : null;
+    }
+};
 module.exports = router;

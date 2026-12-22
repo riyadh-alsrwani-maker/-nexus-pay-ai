@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بروفيسور MIRACLE للتداول</title>
+<meta name="description" content="غرفة تداول سينمائية ثلاثية الأبعاد: وكلاء ذكاء اصطناعي وبروفيسور يعلّمك قراءة السوق وإدارة المخاطرة: دروس، ومحاكي تدريب، وحاسبة مخاطرة.">
+<link rel="stylesheet" href="/academy/academy.css">
+<link rel="alternate" hreflang="ar" href="/academy/?lang=ar">
+<link rel="alternate" hreflang="en" href="/academy/?lang=en">
+<script src="/academy/i18n.js" defer></script>
+<script src="/academy/engine.js" defer></script>
+<script src="/academy/memory.js" defer></script>
+<script src="/academy/desk.js" defer></script>
+<script src="/academy/academy.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#lessons">انتقل إلى الدروس</a>
+<header class="top">
+<a class="brand" href="/"><b>MIRACLE</b></a>
+<nav aria-label="أقسام الأكاديمية"><a href="#journal">سجل الغرفة</a><a href="#training">المحاكي</a><a href="#lessons">الدروس</a><a href="#risk">المخاطرة</a><a href="#plans">الاشتراكات</a></nav>
+<button type="button" class="lang" id="lang" lang="en">English</button>
+<a class="enter" href="#access" id="session-link">لدي رمز</a>
+</header>
+
+<main>
+<section class="stage" id="stage" data-mode="cinema" aria-labelledby="title">
+<canvas id="professor" role="img" aria-label="قاعة تداول ثلاثية الأبعاد: ثمانية وكلاء ذكاء اصطناعي يعملون على مكاتبهم ويمشون إلى طاولة هولوغرام، وخلفهم بروفيسور له تاج زجاجي يضيء داخله عقله"></canvas>
+<div class="intro"><h1 id="title">ثمانية وكلاء وبروفيسور واحد</h1><p>غرفة تعمل 24 ساعة، تمرّ فيها كل فكرة على ثماني مراجعات قبل أي صفقة ورقية.</p></div>
+<div class="modes" role="group" aria-label="المشهد"><button type="button" id="mode-cinema" aria-pressed="true">غرفة التداول</button><button type="button" id="mode-professor" aria-pressed="false">عقل البروفيسور</button></div>
+<div class="scene-tools"><button type="button" id="play">إيقاف العرض</button><button type="button" id="next">المشهد التالي</button><button type="button" id="full">ملء الشاشة</button></div>
+<dl class="hud"><div><dt>حساب وهمي</dt><dd id="hud-equity"></dd></div><div><dt>الدورة · <span id="hud-when"></span></dt><dd id="hud-cycle"></dd></div><div><dt>البيانات</dt><dd id="hud-kind"></dd></div><div><dt>المراكز</dt><dd id="hud-open"></dd></div></dl>
+<div class="subtitle"><p><b id="line-name"></b> <span id="line-text"></span></p><ul id="line-checks"></ul></div>
+<div class="bubble"><p id="speech"></p><div><button type="button" id="listen" class="quiet" hidden>استمع</button><a href="#lessons">ابدأ أول درس</a></div></div>
+<div class="lobes crew" id="crew" role="group" aria-label="فريق الوكلاء"></div>
+<div class="lobes brain" id="lobes" role="group" aria-label="مناطق عقل البروفيسور"></div>
+</section>
+
+<section class="journal" id="journal" aria-labelledby="journal-title">
+<div class="wrap">
+<header class="row"><div><h2 id="journal-title">سجل غرفة التداول</h2><p id="journal-note" class="note"></p></div><label class="market-pick">الأسواق <select id="room-markets"><option value="training">جلسة تدريبية · 24 ساعة</option></select></label></header>
+<div class="reading-grid"><figure><div class="legend"><span class="line-room">حساب الغرفة</span><span class="line-hold">شراء متساوٍ واحتفاظ</span></div><div id="room-chart" class="chart"></div></figure>
+<div><h3>قرارات الدورات الأخيرة</h3><ol id="room-log" class="room-log"></ol></div></div>
+<div class="learned"><div><h3>هل أثبتت الغرفة قوتها؟</h3><p id="proof" role="status"></p><div class="proof-bar" aria-hidden="true"><i id="proof-bar"></i></div></div>
+<div><h3>ماذا تعلّم الوكلاء من نتائجهم؟</h3><p id="learned-count" class="note"></p><ul id="learned" class="room-log"></ul></div></div>
+<h3>مهارات الفريق</h3><div class="scroll"><table id="skills"><tr><th>الوكيل</th><th>المهارة</th><th>القاعدة التي يعمل بها</th></tr></table></div>
+</div>
+</section>
+
+<section class="reading" aria-labelledby="reading-title">
+<div class="wrap">
+<header class="row"><div><h2 id="reading-title">قراءة الشارت</h2><p id="source" class="note"></p></div>
+<div class="controls"><label>البيانات <select id="symbol"></select></label><label id="interval-label" hidden>الإطار <select id="interval"><option value="1d">يومي</option><option value="4h">أربع ساعات</option></select></label><button type="button" id="another">شارت آخر</button></div></header>
+<div class="reading-grid">
+<figure><div class="legend"><span class="up">صعود</span><span class="down">هبوط</span><span class="e20">متوسط 20</span><span class="e50">متوسط 50</span></div>
+<div id="chart" class="chart"></div>
+<details><summary>آخر عشر شموع في جدول</summary><div class="scroll"><table id="candle-table"></table></div></details></figure>
+<div class="evidence"><h3 id="lobe-title"></h3><p id="lobe-text"></p><p id="setups" class="note"></p><dl id="lobe-facts"></dl>
+<div class="past"><h3>بعد حالات مشابهة في هذه السلسلة</h3><div id="past"></div><p id="past-note" class="note"></p></div></div>
+</div></div>
+</section>
+
+<section class="training" id="training" aria-labelledby="training-title">
+<div class="wrap">
+<header class="row"><div><h2 id="training-title">محاكي التدريب</h2><p>خطّط صفقة برصيد وهمي. البروفيسور يقيّم قرارك قبل أن تعرف النتيجة.</p></div>
+<dl class="score"><div><dt>الرصيد الوهمي</dt><dd id="sim-balance"></dd></div><div><dt>الصفقات</dt><dd id="sim-count"></dd></div><div><dt>متوسط جودة القرار</dt><dd id="sim-quality"></dd></div><div><dt>المجموع بوحدة R</dt><dd id="sim-r"></dd></div></dl></header>
+<div class="sim-grid">
+<div id="sim-chart" class="chart"></div>
+<form id="sim-form">
+<fieldset class="sides"><legend>ماذا ترى؟</legend><label><input type="radio" name="side" value="1" checked> صعود</label><label><input type="radio" name="side" value="-1"> هبوط</label></fieldset>
+<label>المخاطرة من الرصيد <output id="sim-risk-out"></output><input type="range" id="sim-risk" name="risk" min="0.5" max="5" step="0.5" value="1"></label>
+<label>بُعد الوقف بمقدار ATR <output id="sim-stop-out"></output><input type="range" id="sim-stop" name="stop" min="0.5" max="4" step="0.5" value="2"></label>
+<label>الهدف مقابل المخاطرة <output id="sim-reward-out"></output><input type="range" id="sim-reward" name="reward" min="0.5" max="4" step="0.5" value="2"></label>
+<div class="buttons"><button type="button" id="sim-replay" class="quiet">آلة الزمن: جرّب الخطة 10,000 مرة</button><button id="sim-open">افتح الصفقة</button><button type="button" id="sim-next" class="quiet">شمعة واحدة</button><button type="button" id="sim-skip" class="quiet">تخطَّ عشر شموع</button></div>
+<div id="sim-status" role="status"></div>
+</form></div></div>
+</section>
+
+<section class="lessons" id="lessons" aria-labelledby="lessons-title">
+<div class="wrap"><h2 id="lessons-title">المنهج: اثنا عشر درسًا قصيرًا</h2>
+<div class="lesson-grid"><ol id="lesson-list"></ol><article id="lesson" tabindex="-1"></article></div></div>
+</section>
+
+<section class="risk" id="risk" aria-labelledby="risk-title">
+<div class="wrap risk-grid">
+<form id="risk-form"><h2 id="risk-title">حاسبة حجم الصفقة</h2>
+<div class="fields"><label>الرصيد<input id="r-balance" inputmode="decimal" value="10000"></label><label>المخاطرة ٪<input id="r-risk" inputmode="decimal" value="1"></label><label>سعر الدخول<input id="r-entry" inputmode="decimal" value="100"></label><label>سعر الوقف<input id="r-stop" inputmode="decimal" value="96"></label><label>الرسوم ٪ لكل تنفيذ<input id="r-fee" inputmode="decimal" value="0.1"></label></div></form>
+<div class="answer" role="status"><p>عدد الوحدات</p><strong id="r-units"></strong><p id="r-text"></p><div id="r-streak"></div></div>
+</div>
+</section>
+
+<section class="ask" id="ask" aria-labelledby="ask-title" hidden>
+<div class="wrap"><h2 id="ask-title">اسأل البروفيسور</h2><p>يشرح المفاهيم ولا يقدّم توصيات. تمر الأسئلة على نموذج ذكاء اصطناعي وقد تراجعها إدارة MIRACLE، فلا تكتب بيانات شخصية.</p>
+<form id="ask-form"><label for="question">سؤالك</label><textarea id="question" rows="3" minlength="5" maxlength="1000" required placeholder="مثال: لماذا يبقى RSI مرتفعًا في الاتجاه القوي؟"></textarea><button>أرسل السؤال</button></form>
+<div id="reply" role="status"></div></div>
+</section>
+
+<section class="plans" id="plans" aria-labelledby="plans-title">
+<div class="wrap"><h2 id="plans-title">الاشتراكات</h2><div id="plan-list" class="plan-list"></div>
+<div class="pay">
+<form id="access"><h3>فعّل اشتراكك</h3><p id="access-text">أدخل الرمز الذي وصلك مع الطلب من المتجر. تبدأ المدة من أول استخدام، ولا يتجدد الاشتراك تلقائيًا.</p>
+<div><label for="code">رمز التفعيل</label><input id="code" name="code" dir="ltr" autocomplete="off" maxlength="40" required placeholder="MRC-XXXXX-XXXXX-XXXXX"><button>فعّل</button></div><p id="access-status" role="status"></p></form>
+<form id="transfer" hidden><h3>ادفع بتحويل مباشر</h3><p>اختر الاشتراك واكتب اسم صاحب الحساب المحوِّل. نعرض لك بيانات الدفع، ويصدر رمزك بعد أن نتأكد من وصول المبلغ.</p>
+<div id="transfer-fields"><label>طريقة الدفع <select id="transfer-method"></select></label><label>الاشتراك <select id="transfer-plan"></select></label><label>اسم صاحب الحساب المحوِّل <input id="transfer-payer" maxlength="80" required autocomplete="name"></label><button>اعرض بيانات التحويل</button></div>
+<dl id="transfer-details"></dl><p id="transfer-status" role="status"></p></form></div></div>
+</section>
+</main>
+<footer><div class="wrap"><p><b>للتعليم فقط.</b> لا تقدّم الأكاديمية توصيات شراء أو بيع ولا تدير أموالًا، والنتائج السابقة لا تضمن المستقبل. التداول قد يؤدي إلى خسارة رأس المال، ومعظم من يتداولون يوميًا يخسرون. لقرار يخص مالك استشر جهة مرخصة في بلدك.</p><p>قواعد غرفة التداول مقتبسة من <a href="https://github.com/Jakeschincariol/trader-skill">Trader</a> و <a href="https://github.com/Jakeschincariol/day-trader-skill">Day Trader</a> لـ Jake Schincariol برخصة MIT.</p></div></footer>
+</body>
+</html>

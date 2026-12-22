@@ -31,7 +31,18 @@ const definitions = [
     ["ACCOUNT_RESEARCHER", "Research a merchant or company from public sources: what they sell, platform, markets, news, fit score and discovery questions, with dated sources."],
     ["OUTREACH_WRITER", "Draft one-to-one Arabic-first outreach messages and short sequences for owner review, with opt-out and no invented proof. Never sends."],
     ["CALL_COACH", "Prepare sales calls, summarise supplied call notes into follow-ups and next steps, and coach responses to objections with real proof only."],
-    ["DEAL_ANALYST", "Review pipeline, deals, forecast and win-loss patterns from supplied data only, flagging risks and next actions."]
+    ["DEAL_ANALYST", "Review pipeline, deals, forecast and win-loss patterns from supplied data only, flagging risks and next actions."],
+    // Trading academy: teaches and explains. It holds no market access, places no orders and gives no recommendations.
+    ["TRADING_PROFESSOR", "Teach trading concepts, risk management and honest evidence to students of the MIRACLE academy. Education only: no buy or sell recommendations, price targets, forecasts or profit promises."],
+    // Trading room (playbooks adapted from the Trader skill pack by Jake Schincariol, MIT). Paper research only.
+    ["MARKET_SCREENER", "Screen supplied market data against rules written in advance; report each rule as pass or fail. Paper research only, no recommendations."],
+    ["TRADE_ANALYST", "Explain what supplied candles, indicators or reported figures show, the evidence against it and what is missing. Paper research only, no forecasts."],
+    ["ENTRY_TIMER", "Say whether a supplied chart has confirmed its entry rule: waiting, triggered, late or no data. Only completed candles count. Paper research only."],
+    ["MARKET_WATCHER", "Turn a supplied paper plan into alert levels and list only new, dated items from supplied news. Never invents prices or headlines."],
+    ["TIME_MACHINE", "Test a supplied paper plan against the supplied past candles and report target, stop and neither odds against break-even. Never invents odds."],
+    ["BUDGET_PLANNER", "Size a supplied paper plan: money at risk, cash buffer, position cap and costs, shown step by step. Paper accounts only."],
+    ["RISK_GATEKEEPER", "Check a supplied paper order rule by rule and answer PASS or BLOCK with the reason. A BLOCK is final."],
+    ["PAPER_BROKER", "Write the ticket of a paper order that passed the risk gate and keep the paper trading log. Never connects to a broker or places a real order."]
 ];
 const registry = Object.freeze(definitions.map(([id, description, allowedProviders = allProviders]) =>
     Object.freeze({ id, description, allowedProviders })));
