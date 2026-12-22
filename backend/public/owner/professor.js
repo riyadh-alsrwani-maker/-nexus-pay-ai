@@ -25,6 +25,13 @@ window.professorUI = (() => {
             toggle.onclick = async () => { try { await request(`academy/demo/${id}/${demo.paused ? "resume" : "pause"}`, { body: {} }); await refresh(); } catch (error) { state.textContent = error.message; } };
             $(`pr-${id}-trades`).replaceChildren(...(demo?.trades ?? []).map(trade => { const li = el("li"); li.append(el("b", trade.symbol), el("span", STATUS[trade.status]), el("span", trade.spend + " USDT"), el("span", "شراء " + (trade.bought ?? "—")), el("span", "بيع " + (trade.sold ?? "—"))); return li; }));
         }
+        const EXAM = { studying: "ما زال يدرس", passed: "اجتاز كل الشروط", failed: "لم ينجح" };
+        $("pr-exams").replaceChildren(...["okx", "binance"].filter(id => data.exams?.[id]).map(id => {
+            const exam = data.exams[id], box = el("article"), head = el("header"), badge = el("span", EXAM[exam.state]), list = el("ul"); badge.className = "connect-badge"; badge.dataset.tone = exam.state === "passed" ? "good" : "warn";
+            head.append(el("h4", id === "okx" ? "OKX التجريبي" : "Binance التجريبي"), badge); list.className = "pr-list";
+            list.append(...exam.checks.map(c => { const li = el("li"); li.append(el("b", c.pass ? "✓" : "○"), el("span", c.name), el("span", c.now)); li.firstChild.setAttribute("aria-label", c.pass ? "تحقق" : "لم يتحقق بعد"); return li; }));
+            box.append(head, list); return box;
+        })); if (!$("pr-exams").children.length) $("pr-exams").append(el("p", "يبدأ الاختبار مع ربط أول حساب تجريبي، OKX أو Binance."));
         $("pr-audits").replaceChildren(...(data.audits.length ? data.audits.map((item, i) => {
             const box = el("details"), head = el("summary", `أسبوع ${item.week}: ${item.verdict}` + (item.stopped ? " أوقفت الصفقات التجريبية الجديدة." : "")); box.open = i === 0; box.append(head);
             for (const [name, key] of [["ما نجح", "worked"], ["ما فشل", "failed"], ["ما يجب أن يتوقف", "stop"]]) if (item[key].length) { const list = el("ul"); list.append(...item[key].map(text => el("li", text))); box.append(el("b", name), list); }

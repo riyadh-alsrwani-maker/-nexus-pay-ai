@@ -67,7 +67,8 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
 
     const owner = express.Router();
     owner.use(auth, noStore);
-    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [] }));
+    owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [],
+        exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
     if (ads) {
         owner.get("/ads", (_req, res) => res.json(ads.view()));
         owner.post("/ads", wrap(async (req, res) => { const id = ads.create(); audit(req.owner.id, "ad_prepared", { id: Number(id) }); res.status(201).json({ id: Number(id) }); }));
