@@ -481,7 +481,7 @@ async function openRoom() {
         session = { day: today.day, due: () => D.trainingSession(Date.now()).due };
         desk = D.createDesk({ markets: today.markets }); recent = []; catchUp();
     }
-    roomNote(problem); renderRoom(); chooseStyle(store.get("academy-city") === "north" ? "north" : "gulf"); play(recent.length - 1);
+    roomNote(problem); renderRoom(); chooseStyle(store.get("academy-city") === "gulf" ? "gulf" : "north"); play(recent.length - 1);
 }
 function play(index) {
     replay = index; script = recent[index]; step = -1;
@@ -553,7 +553,7 @@ for (const s of ["gulf", "north"]) $("style-" + s).onclick = () => chooseStyle(s
 function chooseTower(id) {
     towerId = id; floor?.city.choose(id);
     const list = floor?.city.info() ?? [], tw = list.find(x => x.id === id); if (!tw) return;
-    $("towers").replaceChildren(...list.map(x => { const b = el("button"); b.type = "button"; b.style.setProperty("--tone", x.gain ? "#f0b64a" : "#e8836a"); b.setAttribute("aria-pressed", String(x.id === id)); b.append(el("b", x.name), Object.assign(el("span", (x.gain ? "▲ " : "▼ ") + num(Math.abs(x.change) * 100, 1) + "%"), { dir: "ltr" })); b.onclick = () => chooseTower(x.id); return b; }));
+    $("towers").replaceChildren(...list.map(x => { const b = el("button"); b.type = "button"; b.style.setProperty("--tone", x.gain ? "#ecd9b6" : "#e79a98"); b.setAttribute("aria-pressed", String(x.id === id)); b.append(el("b", x.name), Object.assign(el("span", (x.gain ? "▲ " : "▼ ") + num(Math.abs(x.change) * 100, 1) + "%"), { dir: "ltr" })); b.onclick = () => chooseTower(x.id); return b; }));
     const move = "\u2066" + num(Math.abs(tw.change) * 100, 1) + "%\u2069";
     $("tower-text").textContent = id === "room" ? (tw.gain ? t`برج MIRACLE هو حساب الغرفة الوهمي. ارتفع ${move} منذ بداية الجلسة.` : t`برج MIRACLE هو حساب الغرفة الوهمي. نزل ${move} منذ بداية الجلسة.`)
         : tw.gain ? t`${tw.design} يمثل ${tw.name}. ارتفع سعره ${move} منذ بداية الجلسة، فزادت طوابقه.` : t`${tw.design} يمثل ${tw.name}. انخفض سعره ${move} منذ بداية الجلسة، فنقصت طوابقه.`;

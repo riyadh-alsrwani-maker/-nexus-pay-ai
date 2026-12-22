@@ -185,7 +185,7 @@ export function createTradingFloor(canvas) {
         levelRings.forEach((r, i) => { r.visible = Boolean(levels); if (levels) r.position.y = y(levels[i]); });
     }
 
-    const city = buildCity();
+    const city = buildCity(renderer);
 
     /* Direction: which agent acts, and where the camera stands */
     let mode = "cinema", shot = "wide", shotTime = 0, active = null, verdict = null, clock = 0, running = true, visible = true, frame = 0, last = 0, cut = true;

@@ -24,15 +24,24 @@ const NORTH = [
 ];
 // Two moods: slender gold towers over an open bay, or a tight cluster of heavy facets in light snow.
 const STYLES = {
-    gulf: { designs: GULF, ring: 7.6, sky: [[0, "#0d0705"], [0.36, "#1f110b"], [0.46, "#5a2e18"], [0.5, "#b8602e"], [0.53, "#2a160c"], [1, "#140b07"]], fog: 0x2a160c, around: 1, gain: 0xf0b64a, loss: 0xe0553a, glass: 0x5a3c29, sun: 0xff9a5a, tall: 1.08 },
-    north: { designs: NORTH, ring: 5.4, sky: [[0, "#080506"], [0.38, "#150c0c"], [0.47, "#2f1a18"], [0.5, "#6d3a30"], [0.53, "#1c1110"], [1, "#0e0808"]], fog: 0x1c1110, around: 1.7, gain: 0xffcf8c, loss: 0xc8323a, glass: 0x4a3a38, sun: 0xffb49a, tall: 1 }
+    gulf: { designs: GULF, ring: 7.6, sky: [[0, "#0d0705"], [0.36, "#1f110b"], [0.46, "#5a2e18"], [0.5, "#b8602e"], [0.53, "#2a160c"], [1, "#140b07"]], fog: 0x2a160c, around: 1, blocks: 0xb08a68, gain: 0xffc766, loss: 0xe0553a, sun: 0xff9a5a, tall: 1.08,
+        metals: [0xc9a06a, 0xb98a5e, 0x9c6b4a, 0xd8bd92, 0xa8785a, 0xc4a480], centre: 0xe3c48c },
+    north: { designs: NORTH, ring: 5.4, sky: [[0, "#0b0809"], [0.34, "#171113"], [0.44, "#33262a"], [0.485, "#6e5250"], [0.5, "#b08a78"], [0.52, "#2b2122"], [1, "#120d0e"]], fog: 0x2b2122, around: 1.6, blocks: 0x8d8284, gain: 0xffe0ae, loss: 0xd8495a, sun: 0xffd0b4, tall: 1,
+        // Pearl, graphite, rose bronze, champagne, garnet glass and taupe: one metal for each tower, one accent for the light.
+        metals: [0xb9aaa4, 0x6f6568, 0xa87c6c, 0xc9b492, 0x7c4a50, 0x978784], centre: 0xe6d3b4 }
 };
 const CENTRE = { sides: 5, name: "MIRACLE", at: h => ({ w: 1.5 - ease(h) * 0.85, turn: h * 2.5 }), needle: 2.2 };
 
-export function buildCity() {
-    let style = STYLES.gulf;
+export function buildCity(renderer) {
+    let style = STYLES.north;
     const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x2a160c, 26, 74);
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200), dummy = new THREE.Object3D(), tint = new THREE.Color();
+    // Soft studio light for the metal and glass to reflect
+    {
+        const box = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer); box.background = new THREE.Color(0x1a1314);
+        for (const [x, y, z, w, h, c, k] of [[0, 9, 0, 9, 9, 0xfff0e0, 1.6], [-9, 2, -3, 5, 9, 0xffc9a8, 3], [9, 3, 3, 4, 9, 0xffe6cc, 2], [0, 1, 10, 12, 2.4, 0xe6b8a0, 1.6]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); box.add(m); }
+        scene.environment = pm.fromScene(box, 0.03).texture; scene.environmentIntensity = 0.75; pm.dispose();
+    }
     const texture = (w, h, paint) => { const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d"), w, h); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; return m; };
     let seed = 7; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     const add = (g, m, x = 0, y = 0, z = 0, parent = scene) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o; };
@@ -59,10 +68,10 @@ export function buildCity() {
     const windows = texture(128, 128, (g, w) => { g.fillStyle = "#140b06"; g.fillRect(0, 0, w, w); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (random() < 0.36) { g.fillStyle = ["#ffd58a", "#f2a65a", "#8a5a34", "#ffe9c4"][Math.floor(random() * 4)]; g.fillRect(x * 8 + 2, y * 8 + 2, 4, 4); } });
     windows.wrapS = windows.wrapT = THREE.RepeatWrapping;
     // The rest of the city, in rings, low enough to leave the skyline to the towers
-    const around = new THREE.Group(); scene.add(around);
+    const around = new THREE.Group(), blocks = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.25, emissive: 0xffffff, emissiveMap: windows, emissiveIntensity: 0.4 }); scene.add(around);
     {
-        const N = 420, box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x4a3122, roughness: 0.7, emissive: 0xffffff, emissiveMap: windows, emissiveIntensity: 0.55 }), N); let n = 0;
-        for (let ring = 0; n < N; ring++) { const R = 16.5 + ring * 3.3, count = Math.floor(TAU * R / 3.3); for (let i = 0; i < count && n < N; i++) { const a = i / count * TAU; dummy.position.set(Math.cos(a) * R, 0, Math.sin(a) * R); dummy.rotation.set(0, -a, 0); dummy.scale.set(1.5 + random() * 0.8, 0.8 + random() * random() * (2.2 + ring * 0.55), 1.5 + random() * 0.8); dummy.updateMatrix(); box.setMatrixAt(n, dummy.matrix); box.setColorAt(n++, tint.setHSL(0.07, 0.35, 0.35 + random() * 0.35)); } }
+        const N = 420, box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), blocks, N); let n = 0;
+        for (let ring = 0; n < N; ring++) { const R = 16.5 + ring * 3.3, count = Math.floor(TAU * R / 3.3); for (let i = 0; i < count && n < N; i++) { const a = i / count * TAU; dummy.position.set(Math.cos(a) * R, 0, Math.sin(a) * R); dummy.rotation.set(0, -a, 0); dummy.scale.set(1.5 + random() * 0.8, 0.8 + random() * random() * (2.2 + ring * 0.55), 1.5 + random() * 0.8); dummy.updateMatrix(); box.setMatrixAt(n, dummy.matrix); box.setColorAt(n++, tint.setScalar(0.22 + random() * 0.3)); } }
         around.add(box);
     }
     // Cars: two lanes round the plaza and one along every avenue
@@ -71,17 +80,19 @@ export function buildCity() {
     scene.add(new THREE.Points(new THREE.BufferGeometry().setAttribute("position", carPlaces).setAttribute("color", new THREE.BufferAttribute(carColours, 3)), new THREE.PointsMaterial({ size: 0.3, map: glowMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
 
     /* Towers */
-    const glass = windows.clone(); glass.repeat.set(1, 0.0625); glass.needsUpdate = true;
+    const glass = windows.clone(); glass.repeat.set(3, 0.0625); glass.needsUpdate = true;
+    // Each floor reads its own row of windows, so the lights never line up into stripes.
+    const facade = () => { const m = new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0.78, emissive: 0xffffff, emissiveMap: glass, emissiveIntensity: 0.42 }); m.onBeforeCompile = shader => { shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n vEmissiveMapUv.y += float(gl_InstanceID) * 0.0625;"); }; return m; };
     function tower(design, x, z, id) {
         const group = new THREE.Group(); group.position.set(x, 0, z); scene.add(group);
         const shape = new THREE.CylinderGeometry(1, 1, FLOOR_H * 0.8, design.sides), edge = new THREE.CylinderGeometry(1.035, 1.035, FLOOR_H * 0.2, design.sides);
-        const body = new THREE.InstancedMesh(shape, new THREE.MeshStandardMaterial({ color: 0x5a3c29, roughness: 0.18, metalness: 0.7, emissive: 0xffffff, emissiveMap: glass, emissiveIntensity: 0.5 }), MAX + 20), rims = new THREE.InstancedMesh(edge, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX + 20);
+        const body = new THREE.InstancedMesh(shape, facade(), MAX + 20), rims = new THREE.InstancedMesh(edge, new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX + 20);
         body.frustumCulled = rims.frustumCulled = false; group.add(body, rims);
         add(new THREE.CylinderGeometry(1.75, 1.95, 0.16, 64), new THREE.MeshStandardMaterial({ color: 0x5b3b25, roughness: 0.35, metalness: 0.5 }), 0, 0.08, 0, group);
         const ring = add(new THREE.TorusGeometry(1.78, 0.03, 10, 90), new THREE.MeshBasicMaterial({ color: style.gain }), 0, 0.18, 0, group); ring.rotation.x = Math.PI / 2;
         const top = new THREE.Group(); group.add(top);
         if (design.needle) add(new THREE.CylinderGeometry(0.012, 0.075, design.needle, 12), new THREE.MeshStandardMaterial({ color: 0xe6c48a, metalness: 0.9, roughness: 0.25 }), 0, design.needle / 2, 0, top);
-        const beacon = halo(0xff7a50, 0.9, 0, design.needle ?? 0.2, 0, 0.9, top);
+        const beacon = halo(0xffb48c, 0.55, 0, design.needle ?? 0.2, 0, 0.9, top);
         const paint = document.createElement("canvas"); paint.width = 512; paint.height = 176; const map = new THREE.CanvasTexture(paint); map.colorSpace = THREE.SRGBColorSpace;
         const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, fog: false, toneMapped: false })); label.renderOrder = 5; label.scale.set(4.1, 1.41, 1); label.position.y = (design.needle ?? 0.2) + 1.15; top.add(label);
         return { id, design, group, body, rims, ring, top, beacon, label, paint, map, floors: 0, goal: MIN, gain: true, change: 0, lift: 0, chosen: false, count: -1 };
@@ -93,11 +104,13 @@ export function buildCity() {
     const bay = add(new THREE.RingGeometry(13.2, 15.4, 128), new THREE.MeshStandardMaterial({ color: 0x9a5f34, roughness: 0.12, metalness: 0.9 }), 0, 0.03, 0); bay.rotation.x = -Math.PI / 2;
     let data = null;
     function setStyle(id) {
-        style = STYLES[id] ?? STYLES.gulf; const gulf = style === STYLES.gulf; dome.material.map = skies[gulf ? "gulf" : "north"]; scene.fog.color.setHex(style.fog); ground.material.color.setHex(gulf ? 0x1b100a : 0x241a18); sun.color.setHex(style.sun);
+        style = STYLES[id] ?? STYLES.gulf; const gulf = style === STYLES.gulf; dome.material.map = skies[gulf ? "gulf" : "north"]; scene.fog.color.setHex(style.fog); ground.material.color.setHex(gulf ? 0x1b100a : 0x1d1617); blocks.color.setHex(style.blocks); disc.material.color.setHex(gulf ? 0xffffff : 0xd9c8c4); disc.material.emissive.setHex(gulf ? 0xffffff : 0xe6d2c8); sun.color.setHex(style.sun);
         around.scale.y = style.around; snow.visible = !gulf; bay.visible = gulf;
-        for (const tw of towers) { tw.group.visible = !tw.style || STYLES[tw.style] === style; tw.body.material.color.setHex(style.glass); tw.floors = Math.min(tw.floors, 6); }
+        for (const tw of towers) { tw.group.visible = !tw.style || STYLES[tw.style] === style; tw.metal = tw.style ? style.metals[Number(tw.id.slice(1))] : style.centre; tw.body.material.color.setHex(tw.metal).multiplyScalar(0.62); tw.floors = Math.min(tw.floors, 6); }
         if (data) setMarkets(...data);
     }
+
+    setStyle("north");
 
     function shapeTower(tw, time) {
         const total = Math.min(MAX + 20, Math.max(4, Math.round(tw.floors))), hue = tw.gain ? style.gain : style.loss, wave = (time * 9) % (total + 26);
@@ -105,15 +118,16 @@ export function buildCity() {
             const p = tw.design.at(i / total); dummy.position.set(p.x ?? 0, 0.16 + (i + 0.4) * FLOOR_H, p.z ?? 0); dummy.rotation.set(0, (p.turn ?? 0) + Math.PI / 4, 0); dummy.scale.set(p.w, 1, p.w); dummy.updateMatrix();
             tw.body.setMatrixAt(i, dummy.matrix); dummy.position.y += FLOOR_H * 0.5; dummy.updateMatrix(); tw.rims.setMatrixAt(i, dummy.matrix);
             // A pulse of light climbs a rising tower and descends a falling one.
-            const near = Math.max(0, 1 - Math.abs((tw.gain ? i : total - i) - wave) / 6); tw.rims.setColorAt(i, tint.setHex(hue).multiplyScalar((tw.chosen ? 0.75 : 0.32) + near * 1.5));
+            const near = Math.max(0, 1 - Math.abs((tw.gain ? i : total - i) - wave) / 6); const lit = i % 6 === 5 || i === total - 1; // a clean light line every sixth floor; the rest stays metal
+            tw.rims.setColorAt(i, lit ? tint.setHex(hue).multiplyScalar((tw.chosen ? 1.15 : 0.7) + near * 0.9) : tint.setHex(tw.metal).multiplyScalar(0.2 + near * 0.5 + (tw.chosen ? 0.14 : 0)));
         }
         tw.body.count = tw.rims.count = total; for (const m of [tw.body, tw.rims]) m.instanceMatrix.needsUpdate = true; tw.rims.instanceColor.needsUpdate = true;
         tw.top.position.y = 0.16 + total * FLOOR_H; tw.ring.material.color.setHex(hue); tw.ring.scale.setScalar(1 + (tw.chosen ? Math.abs(Math.sin(time * 3)) * 0.06 : 0));
     }
     function writeLabel(tw) {
-        const g = tw.paint.getContext("2d"); g.clearRect(0, 0, 512, 176); g.fillStyle = tw.chosen ? "rgba(240,182,74,.96)" : "rgba(20,12,7,.82)"; g.beginPath(); g.roundRect(26, 8, 460, 160, 26); g.fill();
+        const g = tw.paint.getContext("2d"); g.clearRect(0, 0, 512, 176); g.fillStyle = tw.chosen ? "rgba(246,234,214,.97)" : "rgba(20,14,14,.8)"; g.beginPath(); g.roundRect(26, 8, 460, 160, 26); g.fill();
         const ink = tw.chosen ? "#21170d" : "#fbefd9"; g.textAlign = "center"; g.direction = "rtl"; g.fillStyle = ink; g.font = "bold 56px 'Segoe UI','Noto Sans Arabic',Tahoma,sans-serif"; g.fillText(tw.name, 256, 74);
-        g.direction = "ltr"; g.font = "bold 50px 'Segoe UI',Tahoma,sans-serif"; g.fillStyle = tw.chosen ? ink : tw.gain ? "#f3c25a" : "#ff8a6a"; g.fillText((tw.gain ? "▲ " : "▼ ") + Math.abs(tw.change * 100).toFixed(1) + "%", 256, 142); tw.map.needsUpdate = true;
+        g.direction = "ltr"; g.font = "bold 50px 'Segoe UI',Tahoma,sans-serif"; g.fillStyle = tw.chosen ? (tw.gain ? "#6b4715" : "#9c2435") : tw.gain ? "#f6d79c" : "#ff9a9c"; g.fillText((tw.gain ? "▲ " : "▼ ") + Math.abs(tw.change * 100).toFixed(1) + "%", 256, 142); tw.map.needsUpdate = true;
     }
     // Every tower starts at the same height, then gains or loses floors with its price.
     function setMarkets(...input) {
