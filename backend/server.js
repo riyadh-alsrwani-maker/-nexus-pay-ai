@@ -39,11 +39,14 @@ app.use(express.urlencoded({
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 100,
+    // Behind a proxy that is not trusted every visitor shares one address, so public academy pages get their own, larger allowance.
+    skip: req => req.method === "GET" && req.path.startsWith("/academy/"),
     standardHeaders: "draft-7",
     legacyHeaders: false
 });
 
 app.use("/api", apiLimiter);
+app.use("/api/academy", rateLimit({ windowMs: 15 * 60 * 1000, limit: 3000, standardHeaders: "draft-7", legacyHeaders: false }));
 
 // الصفحة الرئيسية
 app.get("/", (req, res) => {
@@ -114,9 +117,16 @@ app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRou
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
 const { marketDataEnabled } = require("./services/binanceMarketData");
 const okxDemo = require("./services/okxDemo").createOkxDemo(db);
-const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: require("./services/okxMarketData").fetchCandles, enabled: marketDataEnabled, onHour: okxDemo.follow });
+const tradingRoom = require("./services/tradingRoom").createTradingRoom(db, { fetchCandles: require("./services/okxMarketData").fetchCandles, enabled: marketDataEnabled,
+    // The auditor speaks first, so a stop applies to this hour's new trades.
+    onHour: async decision => {
+        try { honestAuditor.check(); } catch (error) { console.error("Honest auditor could not write its report:", error.message); }
+        await okxDemo.follow(decision);
+    } });
 const auditAcademy = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'academy', ?)");
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, okx: okxDemo,
+const honestAuditor = require("./services/auditor").createAuditor(db, { room: () => tradingRoom.summary(), okx: okxDemo,
+    audit: (action, details) => auditAcademy.run(null, action, JSON.stringify(details)) });
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, okx: okxDemo, auditor: honestAuditor,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);

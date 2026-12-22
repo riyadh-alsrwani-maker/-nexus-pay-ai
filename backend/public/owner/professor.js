@@ -19,6 +19,11 @@ window.professorUI = (() => {
         $("pr-okx-toggle").hidden = !okx?.configured; $("pr-okx-toggle").textContent = okx?.paused ? "استأنف الصفقات الجديدة" : "أوقف الصفقات الجديدة";
         $("pr-okx-toggle").onclick = async () => { try { await request("academy/okx/" + (okx.paused ? "resume" : "pause"), { body: {} }); await refresh(); } catch (error) { $("pr-okx-state").textContent = error.message; } };
         $("pr-okx-trades").replaceChildren(...(okx?.trades ?? []).map(trade => { const li = el("li"); li.append(el("b", trade.symbol), el("span", OKX[trade.status]), el("span", trade.spend + " USDT"), el("span", "شراء " + (trade.bought ?? "—")), el("span", "بيع " + (trade.sold ?? "—"))); return li; }));
+        $("pr-audits").replaceChildren(...(data.audits.length ? data.audits.map((item, i) => {
+            const box = el("details"), head = el("summary", `أسبوع ${item.week}: ${item.verdict}` + (item.stopped ? " أوقفت الصفقات التجريبية الجديدة." : "")); box.open = i === 0; box.append(head);
+            for (const [name, key] of [["ما نجح", "worked"], ["ما فشل", "failed"], ["ما يجب أن يتوقف", "stop"]]) if (item[key].length) { const list = el("ul"); list.append(...item[key].map(text => el("li", text))); box.append(el("b", name), list); }
+            return box;
+        }) : [el("p", data.room ? "يصدر أول تقرير بعد أن تُغلق أول أفكار الغرفة." : "يبدأ عمله مع الغرفة الحية: اضبط NEXUS_MARKET_DATA_ENABLED=true في Railway.")]));
         const TRANSFER = { pending: "بانتظار تأكيدك", approved: "معتمد، لم يستلم العميل الرمز بعد", claimed: "استلم العميل الرمز", rejected: "مرفوض" };
         $("pr-transfers").replaceChildren(...(data.transfers.length ? data.transfers.map(item => {
             const li = el("li"); li.append(el("b", item.reference), el("span", item.payer), el("span", item.amount + (item.method === "usdt" ? " USDT" : " ريالًا")), el("span", PLAN[item.plan]), el("span", TRANSFER[item.status]));
@@ -59,6 +64,15 @@ window.professorUI = (() => {
         try { await navigator.clipboard.writeText($("pr-new-list").value); $("pr-code-status").textContent = "نُسخت الرموز."; }
         catch { $("pr-new-list").select(); $("pr-code-status").textContent = "حدّدت لك الرموز، انسخها يدويًا."; }
     };
+    $("pr-claims").onsubmit = async event => {
+        event.preventDefault();
+        const button = event.target.querySelector("button"), out = $("pr-claims-result"); button.disabled = true;
+        try {
+            const { verdict, trading, problems } = await request("academy/claims", { body: { text: event.target.elements.text.value } }), list = el("ul");
+            list.append(...problems.map(p => el("li", p.reason + (p.found ? `: «${p.found}»` : "") + ". " + p.fix)));
+            out.replaceChildren(el("b", !trading ? "النص لا يتحدث عن التداول، فلا أحكم عليه." : verdict === "PASS" ? "لم أجد وعدًا مخالفًا. راجعه بنفسك أيضًا، فالفحص يعرف العبارات الشائعة فقط." : "لا تنشره قبل الإصلاح."), list);
+        } catch (error) { out.textContent = error.message; } finally { button.disabled = false; }
+    };
     $("pr-ask").onsubmit = async event => {
         event.preventDefault();
         const current = session, button = event.target.querySelector("button"), out = $("pr-reply"); button.disabled = true; out.textContent = "البروفيسور يفكّر…";
@@ -74,6 +88,6 @@ window.professorUI = (() => {
     };
     return {
         start() { session++; refresh().catch(() => { $("pr-state").textContent = "تعذّر تحميل الأكاديمية. حدّث الصفحة."; }); },
-        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-okx-trades", "pr-reply"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); }
+        clear() { session++; for (const id of ["pr-cards", "pr-list", "pr-transfers", "pr-okx-trades", "pr-reply", "pr-audits", "pr-claims-result"]) $(id).replaceChildren(); $("pr-new-list").value = ""; $("pr-new").hidden = true; $("pr-state").textContent = $("pr-code-status").textContent = ""; $("pr-codes").reset(); $("pr-ask").reset(); $("pr-claims").reset(); }
     };
 })();

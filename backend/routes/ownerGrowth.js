@@ -5,6 +5,7 @@ const { randomUUID, createHash } = require("node:crypto");
 const ownerAuth = require("../security/ownerAuth");
 const { openGrowthStore } = require("../services/growthStore");
 const { createGrowthScheduler } = require("../services/growthScheduler");
+const { checkClaims } = require("../services/claimCheck");
 
 const kinds = ["research", "leads", "drafts", "posts", "campaigns", "inquiries"];
 const languages = ["ar", "en"];
@@ -156,8 +157,12 @@ function createGrowthRouter({ path, runtime, snapshot }) {
         if (![...kinds, "ai-draft", "campaign-results"].includes(kind)) return res.status(404).json({ message: "Unknown growth operation" });
         const data = validate(kind, req.body, owner);
         if (!data) return res.status(400).json({ message: "Invalid fields or unsupported operation" });
+        // The honest auditor reads every trading text before it is saved or scheduled. A brief for the writer needs no risk notice yet.
+        const draft = kind === "posts" ? JSON.parse(byId.get(data.draftId, owner, "drafts").payload) : ["drafts", "ai-draft"].includes(kind) ? data : null;
+        const claims = draft && checkClaims([draft.title, draft.body].join(".\n"), { needNotice: kind !== "ai-draft" });
+        if (claims?.verdict === "BLOCK") return res.status(422).json({ message: "أوقف المراجع الصادق هذا النص. " + claims.problems.map(p => p.reason + (p.found ? ` («${p.found}»)` : "") + ": " + p.fix).join(" "), problems: claims.problems });
         if (kind === "ai-draft") {
-            const taskId = runtime.enqueue(owner, `Prepare marketing copy in ${data.language} for human review. Do not claim guaranteed returns or instruct posting. Brief: ${data.body.slice(0, 3500)}`);
+            const taskId = runtime.enqueue(owner, `Prepare marketing copy in ${data.language} for human review. Do not claim guaranteed returns or instruct posting. If the text is about trading: education only, no recommendations or performance figures, and state that trading can lose capital. Brief: ${data.body.slice(0, 3500)}`);
             if (!taskId) return res.status(503).json({ message: "Authenticated local marketing agent unavailable" });
             const id = save.immediate(owner, "drafts", { ...data, taskId, status: "draft_queued" });
             return res.status(202).json({ id, taskId });

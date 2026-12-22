@@ -55,7 +55,10 @@ const links = [
     ["TIME_MACHINE", "BUDGET_PLANNER", "evidence"],
     ["BUDGET_PLANNER", "RISK_GATEKEEPER", "review"],
     ["RISK_GATEKEEPER", "PAPER_BROKER", "review"],
-    ["PAPER_BROKER", "TRADING_PROFESSOR", "evidence"]
+    ["PAPER_BROKER", "TRADING_PROFESSOR", "evidence"],
+    ["PAPER_BROKER", "HONEST_AUDITOR", "evidence"],
+    ["HONEST_AUDITOR", "RISK_GATEKEEPER", "review"],
+    ["HONEST_AUDITOR", "MARKETING", "review"]
 ];
 
 function buildAgentCollaborationGraph() {

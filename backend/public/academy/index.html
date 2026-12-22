@@ -11,6 +11,7 @@
 <script src="/academy/i18n.js" defer></script>
 <script src="/academy/engine.js" defer></script>
 <script src="/academy/memory.js" defer></script>
+<script src="/academy/auditor.js" defer></script>
 <script src="/academy/desk.js" defer></script>
 <script src="/academy/academy.js" type="module"></script>
 </head>
@@ -25,8 +26,8 @@
 
 <main>
 <section class="stage" id="stage" data-mode="cinema" aria-labelledby="title">
-<canvas id="professor" role="img" aria-label="قاعة تداول ثلاثية الأبعاد: ثمانية وكلاء ذكاء اصطناعي يعملون على مكاتبهم ويمشون إلى طاولة هولوغرام، وخلفهم بروفيسور له تاج زجاجي يضيء داخله عقله"></canvas>
-<div class="intro"><h1 id="title">ثمانية وكلاء وبروفيسور واحد</h1><p>غرفة تعمل 24 ساعة، تمرّ فيها كل فكرة على ثماني مراجعات قبل أي صفقة ورقية.</p></div>
+<canvas id="professor" role="img" aria-label="قاعة تداول ثلاثية الأبعاد: ثمانية وكلاء ذكاء اصطناعي ومراجع يعملون على مكاتبهم ويمشون إلى طاولة هولوغرام، وخلفهم بروفيسور له تاج زجاجي يضيء داخله عقله"></canvas>
+<div class="intro"><h1 id="title">ثمانية وكلاء ومراجع لا يجامل</h1><p>غرفة ورقية تعمل 24 ساعة. ثمانية وكلاء يعملون، والمراجع يقول هل نجحوا فعلًا.</p></div>
 <div class="modes" role="group" aria-label="المشهد"><button type="button" id="mode-cinema" aria-pressed="true">غرفة التداول</button><button type="button" id="mode-professor" aria-pressed="false">عقل البروفيسور</button></div>
 <div class="scene-tools"><button type="button" id="play">إيقاف العرض</button><button type="button" id="next">المشهد التالي</button><button type="button" id="full">ملء الشاشة</button></div>
 <dl class="hud"><div><dt>حساب وهمي</dt><dd id="hud-equity"></dd></div><div><dt>الدورة · <span id="hud-when"></span></dt><dd id="hud-cycle"></dd></div><div><dt>البيانات</dt><dd id="hud-kind"></dd></div><div><dt>المراكز</dt><dd id="hud-open"></dd></div></dl>
@@ -43,6 +44,10 @@
 <div><h3>قرارات الدورات الأخيرة</h3><ol id="room-log" class="room-log"></ol></div></div>
 <div class="learned"><div><h3>هل أثبتت الغرفة قوتها؟</h3><p id="proof" role="status"></p><div class="proof-bar" aria-hidden="true"><i id="proof-bar"></i></div></div>
 <div><h3>ماذا تعلّم الوكلاء من نتائجهم؟</h3><p id="learned-count" class="note"></p><ul id="learned" class="room-log"></ul></div></div>
+<section class="audit" id="audit" aria-labelledby="audit-title"><header><h3 id="audit-title">تقرير المراجع الصادق</h3><p id="audit-verdict" role="status"></p></header>
+<div class="audit-grid"><div><h4>ما نجح</h4><ul id="audit-worked"></ul></div><div><h4>ما فشل</h4><ul id="audit-failed"></ul></div><div><h4>ما يجب أن يتوقف</h4><ul id="audit-stop"></ul></div></div>
+<div class="scroll"><table><thead><tr><th>القاعدة</th><th>متوسط ما قبلته</th><th>متوسط ما رفضته</th><th>الحكم</th></tr></thead><tbody id="audit-rules"></tbody></table></div>
+<p class="note">بين القوسين عدد الأفكار الورقية. يحكم المراجع على كل قاعدة بأفكار مئة على الأقل من كل جهة، موزعة على عشر فترات. R هي مبلغ المخاطرة في الصفقة.</p></section>
 <h3>مهارات الفريق</h3><div class="scroll"><table id="skills"><tr><th>الوكيل</th><th>المهارة</th><th>القاعدة التي يعمل بها</th></tr></table></div>
 </div>
 </section>

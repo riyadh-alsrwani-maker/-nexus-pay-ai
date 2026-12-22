@@ -42,7 +42,8 @@ const definitions = [
     ["TIME_MACHINE", "Test a supplied paper plan against the supplied past candles and report target, stop and neither odds against break-even. Never invents odds."],
     ["BUDGET_PLANNER", "Size a supplied paper plan: money at risk, cash buffer, position cap and costs, shown step by step. Paper accounts only."],
     ["RISK_GATEKEEPER", "Check a supplied paper order rule by rule and answer PASS or BLOCK with the reason. A BLOCK is final."],
-    ["PAPER_BROKER", "Write the ticket of a paper order that passed the risk gate and keep the paper trading log. Never connects to a broker or places a real order."]
+    ["PAPER_BROKER", "Write the ticket of a paper order that passed the risk gate and keep the paper trading log. Never connects to a broker or places a real order."],
+    ["HONEST_AUDITOR", "Audit supplied trading results against simple rivals and supplied marketing text against the evidence. State what worked, what failed and what must stop. Never softens a verdict or invents a number."]
 ];
 const registry = Object.freeze(definitions.map(([id, description, allowedProviders = allProviders]) =>
     Object.freeze({ id, description, allowedProviders })));

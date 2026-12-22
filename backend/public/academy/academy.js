@@ -7,6 +7,7 @@ const el = (tag, text, cls) => { const node = document.createElement(tag); if (t
 const num = (v, d = 2) => (v == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v));
 const pct = (v, d = 1) => (v == null ? "—" : num(v * 100, d) + t("٪"));
 const signed = (v, d = 2) => "\u2066" + (v > 0 ? "+" : "") + num(v, d) + "\u2069";
+const inR = (v, d = 2) => "\u2066" + (v > 0 ? "+" : "") + num(v, d) + "R\u2069";
 // Browser storage is a convenience: the page works without it.
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
@@ -213,9 +214,9 @@ $("sim-replay").onclick = () => {
     const plan = simPlan(); let r;
     try { r = E.timeMachine(past(), sim.trade ? { side: sim.trade.side, entry: past().at(-1).close, stop: sim.trade.stop, target: sim.trade.target } : plan); }
     catch { return report(t("لا يمكن إعادة الخطة"), t("الوقف أو الهدف خارج نطاق السعر الحالي.")); }
-    report(t("آلة الزمن: ") + VERDICT[r.verdict], t`الهدف أولًا ${pct(r.target, 0)}، والوقف أولًا ${pct(r.stop, 0)}، ولا هذا ولا ذاك خلال ${r.horizon} شمعة ${pct(r.neither, 0)}. من الحالات المحسومة وصل الهدف أولًا في ${pct(r.share, 0)}، والتعادل قبل الرسوم عند ${pct(r.breakeven, 0)}. متوسط النتيجة ${signed(r.averageR)}R.`);
+    report(t("آلة الزمن: ") + VERDICT[r.verdict], t`الهدف أولًا ${pct(r.target, 0)}، والوقف أولًا ${pct(r.stop, 0)}، ولا هذا ولا ذاك خلال ${r.horizon} شمعة ${pct(r.neither, 0)}. من الحالات المحسومة وصل الهدف أولًا في ${pct(r.share, 0)}، والتعادل قبل الرسوم عند ${pct(r.breakeven, 0)}. متوسط النتيجة ${inR(r.averageR)}.`);
     const bar = el("div", null, "odds"); bar.setAttribute("aria-hidden", "true"); for (const [k, cls] of [["target", "t"], ["neither", "n"], ["stop", "s"]]) { const part = el("i", null, cls); part.style.width = r[k] * 100 + "%"; bar.append(part); }
-    $("sim-status").append(bar, el("p", t`محاكاة من ${r.sample} شمعة سابقة لهذا الشارت، البذرة ${r.seed}. ليست توقعًا.`, "note"));
+    $("sim-status").append(bar, el("p", t`محاكاة من ${r.sample} شمعة سابقة لهذا الشارت، البذرة ${r.seed}. ليست توقعًا.`, "note"), el("p", t("اختبرناها على 64,050 خطة لأسهم أمريكية: قالت إن الهدف يصل أولًا في 37٪، وحدث ذلك في 32٪. ولم تكن الخطط التي فضّلتها أفضل من غيرها. استخدمها لفهم المخاطرة، لا لاختيار الصفقة."), "note"));
 };
 function advance(steps) {
     for (let i = 0; i < steps; i++) {
@@ -229,7 +230,7 @@ function finish(done) {
     const quality = sim.quality.at(-1);
     sim.balance += done.pnl; sim.results.push(done.r); sim.trade = null;
     const win = done.pnl > 0;
-    report(`${done.reason === "stop" ? t("وصل السعر إلى الوقف") : done.reason === "target" ? t("وصل السعر إلى الهدف") : t("انتهت البيانات")}: ${signed(done.r)}R`,
+    report(`${done.reason === "stop" ? t("وصل السعر إلى الوقف") : done.reason === "target" ? t("وصل السعر إلى الهدف") : t("انتهت البيانات")}: ${inR(done.r)}`,
         quality >= 75 ? (win ? t("قرار منضبط ونتيجة جيدة. كرّر القرار ولا تتعلق بالنتيجة.") : t("قرار منضبط خسر، وهذا طبيعي. الخسارة بقيت ضمن ما خططت له.")) : (win ? t("ربحت بقرار ضعيف. الحظ يعلّم عادات مكلفة، فراجع الخطة.") : t("القرار نفسه يحتاج تحسينًا. راجع البند الأقل درجة قبل الصفقة التالية.")));
 }
 $("sim-next").onclick = () => advance(1); $("sim-skip").onclick = () => advance(10);
@@ -371,9 +372,10 @@ const SKILLS = {
     TIME_MACHINE: [t("آلة الزمن"), "timemachine", t("تعيد الخطة عشرة آلاف مرة على شموع السوق نفسه وتقارنها بنقطة التعادل.")],
     BUDGET_PLANNER: [t("المخطّط"), t("budget و rebalance"), t("يخاطر بـ 1٪ من الحساب، ولا يضع أكثر من ربعه في سوق واحد.")],
     RISK_GATEKEEPER: [t("الحارس"), "risk", t("أحد عشر بندًا، منها ذاكرة الأخطاء وحد الخسارة. فشل بند واحد يمنع الأمر.")],
-    PAPER_BROKER: [t("المنفّذ"), "broker", t("يكتب التذكرة وينفذها ورقيًا فقط، عند افتتاح الشمعة التالية.")]
+    PAPER_BROKER: [t("المنفّذ"), "broker", t("يكتب التذكرة وينفذها ورقيًا فقط، عند افتتاح الشمعة التالية.")],
+    HONEST_AUDITOR: [t("المراجع"), null, t("يقارن الغرفة بالاحتفاظ وبالدخول في أي وقت، ويوقف الصفقات التجريبية الجديدة إذا ثبت الضرر.")]
 };
-for (const [name, skill, rule] of Object.values(SKILLS)) { const tr = el("tr"); tr.append(el("td", name), el("td", "Trader " + skill), el("td", rule)); $("skills").append(tr); }
+for (const [name, skill, rule] of Object.values(SKILLS)) { const tr = el("tr"); tr.append(el("td", name), el("td", skill ? "Trader " + skill : "MIRACLE"), el("td", rule)); $("skills").append(tr); }
 const css = c => "#" + c.toString(16).padStart(6, "0");
 let desk, script = null, step = -1, phase = "work", elapsed = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function renderCrew(id) {
@@ -397,14 +399,18 @@ function renderRoom() {
         root.onpointermove = event => { const i = Math.round((event.clientX - root.getBoundingClientRect().left - 4) / (plot - 10) * (c.length - 1)); tip.hidden = !c[i]; if (c[i]) tip.textContent = t`الدورة ${i}: الغرفة ${num(c[i].equity, 0)} · الاحتفاظ ${num(c[i].benchmark, 0)}`; };
         root.onpointerleave = () => { tip.hidden = true; };
     }
-    const p = desk.proof(), range = t`${signed(p.low)}R إلى ${signed(p.high)}R`;
-    $("proof").textContent = p.state === "collecting" ? t`لا، ليس بعد. أغلقت ${p.trades} صفقة من ${p.needed} يحتاجها الحكم.` : p.state === "proven" ? t`نعم في هذه الجلسة: متوسط الصفقة ${signed(p.average)}R، ومداه المرجّح ${range}. تابعوا، فالأسواق تتغير.` : t`لا. بعد ${p.trades} صفقة، المدى المرجّح للمتوسط ${range}، وما زال يشمل الصفر.`;
+    const p = desk.proof(), range = t`${inR(p.low)} إلى ${inR(p.high)}`;
+    $("proof").textContent = p.state === "collecting" ? t`لا، ليس بعد. أغلقت ${p.trades} صفقة من ${p.needed} يحتاجها الحكم.` : p.state === "proven" ? t`نعم في هذه الجلسة: متوسط الصفقة ${inR(p.average)}، ومداه المرجّح ${range}. تابعوا، فالأسواق تتغير.` : t`لا. بعد ${p.trades} صفقة، المدى المرجّح للمتوسط ${range}، وما زال يشمل الصفر.`;
     $("proof-bar").style.width = Math.min(100, p.trades / p.needed * 100) + "%";
     const crew = Object.fromEntries(AGENTS.map(a => [a.id, a.name]));
     $("learned-count").textContent = t`${num(desk.memory.trades)} تجربة ورقية مغلقة، منها أفكار رفضها الفريق وتابع نتيجتها.` + " " + (desk.memory.trusted() ? t("أثبتت الذاكرة نفعها، فصار الحارس يمنع بها.") : t("لا يمنع الحارس بها قبل أن تثبت نفعها على 200 فكرة على الأقل."));
-    $("learned").replaceChildren(...(desk.memory.trades < D.RULES.mature ? [el("li", t`ما زالت الذاكرة تجمع التجارب. تبدأ بالتحذير بعد ${D.RULES.mature}.`)] : desk.memory.lessons().slice(0, 5).map(l => { const li = el("li"); li.append(el("span", `${crew[l.agent]}: ${l.situation}`), Object.assign(el("b", signed(l.effect) + "R"), { dir: "ltr" })); return li; })));
+    $("learned").replaceChildren(...(desk.memory.trades < D.RULES.mature ? [el("li", t`ما زالت الذاكرة تجمع التجارب. تبدأ بالتحذير بعد ${D.RULES.mature}.`)] : desk.memory.lessons().slice(0, 5).map(l => { const li = el("li"); li.append(el("span", `${crew[l.agent]}: ${l.situation}`), Object.assign(el("b", inR(l.effect)), { dir: "ltr" })); return li; })));
+    const audit = desk.audit(), report = window.AcademyAuditor.report(audit), RULE = { collecting: t("يجمع الدليل"), unproven: t("بلا أثر مثبت"), useful: t("نافع"), harmful: t("ضار") };
+    $("audit").dataset.state = audit.state; $("audit-verdict").textContent = report.verdict;
+    for (const part of ["worked", "failed", "stop"]) $("audit-" + part).replaceChildren(...(report[part].length ? report[part] : [t("لا شيء حتى الآن.")]).map(text => el("li", text)));
+    $("audit-rules").replaceChildren(...audit.rules.map(rule => { const tr = el("tr"); tr.append(el("td", rule.name), ...[["acceptedAverage", "accepted"], ["refusedAverage", "refused"]].map(([mean, count]) => el("td", rule[count] ? `${inR(rule[mean])} (${num(rule[count])})` : "—")), el("td", RULE[rule.state])); return tr; }));
     const word = { PASS: t("صفقة ورقية"), BLOCK: t("منعها الحارس"), WAIT: t("انتظار") };
-    $("room-log").replaceChildren(...(desk.log.length ? desk.log.slice(0, 7).map(l => { const li = el("li"); li.append(el("span", t`الدورة ${l.cycle}: ${l.name}`), el("b", word[l.verdict]), ...(l.detail || l.exits.length ? [el("small", [l.detail && t("البند: ") + l.detail, ...l.exits.map(x => t`أُغلق ${x.name} ${signed(x.r, 1)}R`)].filter(Boolean).join(" · "))] : [])); return li; }) : [el("li", t("تبدأ الدورة الأولى الآن."))]));
+    $("room-log").replaceChildren(...(desk.log.length ? desk.log.slice(0, 7).map(l => { const li = el("li"); li.append(el("span", t`الدورة ${l.cycle}: ${l.name}`), el("b", word[l.verdict]), ...(l.detail || l.exits.length ? [el("small", [l.detail && t("البند: ") + l.detail, ...l.exits.map(x => t`أُغلق ${x.name} ${inR(x.r, 1)}`)].filter(Boolean).join(" · "))] : [])); return li; }) : [el("li", t("تبدأ الدورة الأولى الآن."))]));
 }
 const isReal = () => $("room-markets").value === "real";
 const clockTime = time => new Date(time).toLocaleString(locale, { weekday: "long", hour: "2-digit", minute: "2-digit" });
@@ -416,10 +422,10 @@ function roomNote(problem = "") {
         t("تعمل الغرفة 24 ساعة، وتبدأ جلسة جديدة كل منتصف ليل بتوقيت الرياض. الأسواق خيالية وأسعارها مولّدة، واتجاهاتها أوضح من الواقع، فلا تقس عليها أي ربح. ")) + t("لا يتصل الوكلاء بأي وسيط ولا ينفذون أوامر حقيقية.");
 }
 // Bring the desk to this moment, keeping the latest passes for the show.
-function catchUp() {
+function catchUp(limit = Infinity) {
     const due = session.due?.() ?? Infinity;
     let fresh = 0;
-    while (desk.view().cycle < due) { const pass = desk.runCycle(); if (!pass) break; recent.push(pass); fresh++; if (recent.length > RECENT) recent.shift(); }
+    while (fresh < limit && desk.view().cycle < due) { const pass = desk.runCycle(); if (!pass) break; recent.push(pass); fresh++; if (recent.length > RECENT) recent.shift(); }
     return fresh;
 }
 async function openRoom() {
@@ -429,7 +435,10 @@ async function openRoom() {
         if (current !== opening) return;
         session = { ...live, loaded: Date.now() };
         desk = D.createDesk({ markets: live.markets.map(m => ({ ...m, name: t(m.name) })), start: live.start, bars: live.bars }); recent = [];
-        if (!catchUp()) throw new Error(t("بدأت الغرفة الحية للتو، وأول قرار بعد إغلاق الساعة الحالية."));
+        // A long season is replayed in slices, so the page stays responsive.
+        let passes = 0;
+        for (let n; (n = catchUp(20)); passes += n) { await new Promise(done => setTimeout(done)); if (current !== opening) return; }
+        if (!passes) throw new Error(t("بدأت الغرفة الحية للتو، وأول قرار بعد إغلاق الساعة الحالية."));
     } catch (error) { if (current !== opening) return; $("room-markets").value = "training"; problem = error.message + t(" نعرض الجلسة التدريبية الآن. "); }
     if (!isReal()) {
         const today = D.trainingSession(Date.now());

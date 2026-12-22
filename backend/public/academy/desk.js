@@ -1,13 +1,14 @@
 "use strict";
 
-// The trading room: eight agents pass one paper idea along a fixed line of rules, on candles the page supplies.
+// The trading room: eight agents pass one paper idea along a fixed line of rules, on candles the page supplies, and an auditor judges the record.
 // Rules follow the Trader skill pack and the Day Trader method (entry timer, exit plan, time machine, day limits). Paper money only.
 (function (root, factory) {
-    if (typeof module === "object" && module.exports) module.exports = factory(require("./engine"), require("./i18n").t, require("./memory"));
-    else root.AcademyDesk = factory(root.AcademyEngine, root.AcademyText.t, root.AcademyMemory);
-})(typeof self !== "undefined" ? self : this, (E, t, M) => {
+    if (typeof module === "object" && module.exports) module.exports = factory(require("./engine"), require("./i18n").t, require("./memory"), require("./auditor"));
+    else root.AcademyDesk = factory(root.AcademyEngine, root.AcademyText.t, root.AcademyMemory, root.AcademyAuditor);
+})(typeof self !== "undefined" ? self : this, (E, t, M, A) => {
     const RULES = Object.freeze({ riskPercent: 1, stopAtr: 2, reward: 2, buffer: 0.1, cap: 0.25, minOrder: 100, maxOpen: 4, maxAtr: 0.035, maxRank: 0.95, votes: 3, fee: 0.1, bars: 5, span: 20, day: 20, dayLoss: 0.03, dayTrades: 3, mature: 200 });
     const WINDOW = 260;
+    const inR = v => "\u2066" + (v > 0 ? "+" : "") + fmt(v, 1) + "R\u2069";
     const fmt = (v, d = 2) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d }).format(v);
 
     function trainingMarkets(seed) {
@@ -22,6 +23,7 @@
         const length = () => Math.min(...markets.map(m => m.candles.length));
         let at = start, cash = balance, cycle = 0;
         const open = [], closed = [], log = [];
+        const auditor = A.createAuditor();
         let practice = []; // imaginary trades on every market, so the team also learns from ideas it refused
         const price = m => m.candles[at - 1].close;
         const equity = () => cash + open.reduce((sum, p) => sum + p.units * price(p.market), 0);
@@ -107,15 +109,18 @@
                 open.push(filled);
             }
             const exits = [];
-            if (memory) for (const b of board) {
-                const fill = b.market.candles[at].open, risk = RULES.stopAtr * b.reading.atr, idea = { market: b.market, note: b.note, side: 1, entry: fill, stop: fill - risk, target: fill + RULES.reward * risk, units: 1, feePercent: RULES.fee, liked: memory.trades >= RULES.mature ? memory.likes(b.note) : undefined };
+            for (const b of board) {
+                const fill = b.market.candles[at].open, risk = RULES.stopAtr * b.reading.atr, idea = { market: b.market, note: b.note, side: 1, entry: fill, stop: fill - risk, target: fill + RULES.reward * risk, units: 1, feePercent: RULES.fee, liked: memory?.trades >= RULES.mature ? memory.likes(b.note) : undefined, opened: at };
+                // A shorter replay than the desk's own, for every market, so the auditor can also judge the time machine.
+                const plan = { entry: b.reading.price, stop: b.reading.price - risk, target: b.reading.price + RULES.reward * risk, replays: 1000 };
+                idea.marks = { trend: b.rules[0].pass, votes: b.reading.lobes.slice(0, 4).filter(l => l.state === "up").length >= RULES.votes, close: b.signal.triggered, calm: b.rules[1].pass, time: plan.stop > 0 ? !test(b.market, at, plan).verdict.endsWith("stop") : undefined, memory: idea.liked };
                 idea.riskMoney = risk + (fill + idea.stop) * RULES.fee / 100;
                 if (idea.stop > 0) practice.push(idea);
             }
             for (let i = 0; i < bars; i++) {
                 practice = practice.filter(idea => {
                     const done = E.stepTrade(idea, idea.market.candles[at]);
-                    if (done) memory.learn(idea.note, done.r, idea.liked);
+                    if (done) { memory?.learn(idea.note, done.r, idea.liked); auditor.add(idea.marks, done.r, idea.opened); }
                     return !done;
                 });
                 for (const p of [...open]) {
@@ -129,14 +134,17 @@
                 at++;
             }
             curve.push({ at, equity: equity(), benchmark: benchmark() });
-            const news = exits.length ? t` أُغلق ${exits.map(x => `${x.name} (${x.r > 0 ? "+" : ""}${fmt(x.r, 1)}R)`).join(t("، "))}.` : "";
+            const news = exits.length ? t` أُغلق ${exits.map(x => `${x.name} (${inR(x.r)})`).join(t("، "))}.` : "";
             say("PAPER_BROKER", (filled ? t`كتبت التذكرة ونفذتها ورقيًا: ${market.name} عند ${fmt(filled.entry)}.` : verdict === "BLOCK" ? t("لن أنفذ أمرًا رفضه الحارس.") : t("لا تذكرة في هذه الدورة.")) + news, { verdict });
             const lost = exits.find(x => x.r < 0), cause = lost && memory && memory.trades >= RULES.mature ? memory.worst(lost.note) : null;
-            say("TRADING_PROFESSOR", cause?.effect < -0.02 ? t`نتعلم من هذه الخسارة: «${cause.situation}» خفّضت نتائجنا ${fmt(-cause.effect)}R في المتوسط. سجّلناها في الذاكرة.` : exits.some(x => x.r < 0) ? t("خسارة ضمن الخطة ليست فشلًا. اسألوا: هل اتبعنا القاعدة؟") : verdict === "BLOCK" ? t("المنع أهم لحظة في هذه القاعة. القاعدة تُكتب قبل أن نرغب في كسرها.") : verdict === "WAIT" ? t("لاحظوا أننا لم نتداول. الانتظار حين يغيب الدليل مهارة.") : t("رأيتم كيف مرّت الفكرة على ثمانية عقول؟ النتيجة احتمال، والانضباط قرار."));
+            say("TRADING_PROFESSOR", cause?.effect < -0.02 ? t`نتعلم من هذه الخسارة: «${cause.situation}» خفّضت نتائجنا ${"\u2066" + fmt(-cause.effect) + "R\u2069"} في المتوسط. سجّلناها في الذاكرة.` : exits.some(x => x.r < 0) ? t("خسارة ضمن الخطة ليست فشلًا. اسألوا: هل اتبعنا القاعدة؟") : verdict === "BLOCK" ? t("المنع أهم لحظة في هذه القاعة. القاعدة تُكتب قبل أن نرغب في كسرها.") : verdict === "WAIT" ? t("لاحظوا أننا لم نتداول. الانتظار حين يغيب الدليل مهارة.") : t("رأيتم كيف مرّت الفكرة على ثمانية عقول؟ النتيجة احتمال، والانضباط قرار."));
+            const audited = audit();
+            say("HONEST_AUDITOR", A.line(audited), { verdict: audited.state === "harmful" ? "BLOCK" : undefined });
             log.unshift({ cycle, name: market.name, verdict, detail: checks.find(c => !c.pass)?.name ?? null, exits });
             return { cycle, before, time: market.candles[before - 1].time, steps, market, reading, verdict, exits };
         }
-        return { memory, proof: () => M.proof(closed.map(c => c.r)), markets, runCycle, log, closed, open, curve, view: () => ({ at, cycle, cash, equity: equity(), benchmark: benchmark(), positions: open.length, trades: closed.length, wins: closed.filter(c => c.pnl > 0).length }) };
+        const audit = () => auditor.verdict(closed.map(c => c.r), curve);
+        return { memory, audit, proof: () => M.proof(closed.map(c => c.r)), markets, runCycle, log, closed, open, curve, view: () => ({ at, cycle, cash, equity: equity(), benchmark: benchmark(), positions: open.length, trades: closed.length, wins: closed.filter(c => c.pnl > 0).length }) };
     }
     // The training room runs around the clock: the date picks the markets and the time of day picks the cycle,
     // so every visitor sees the same session at the same moment without anything being stored.

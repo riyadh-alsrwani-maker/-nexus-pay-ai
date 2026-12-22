@@ -88,6 +88,8 @@ test("growth uses backed-up operations storage, owner-only workflows, and one da
     assert.equal((await api("leads", { ...lead, organization: "  EXAMPLE   COOPERATIVE " })).status, 409);
     assert.equal((await api("research", { title: "Demand notes", market: "Retail", summary: "Review evidence", source: "Public briefing" })).status, 201);
     const draft = { title: "Workflow", language: "en", body: "Review a sample workflow." };
+    const promise = await api("drafts", { title: "أكاديمية التداول", language: "ar", body: "تداول معنا وربح مضمون كل شهر." });
+    assert.equal(promise.status, 422); assert.equal(promise.data.problems.length, 2);
     const saved = await api("drafts", draft);
     assert.equal(saved.status, 201);
     assert.equal((await api("ai-draft", draft)).status, 503);

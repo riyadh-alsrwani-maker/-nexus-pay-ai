@@ -68,7 +68,7 @@ test("the trading room never breaks its own limits and its account always adds u
         const desk = D.createDesk({ markets: D.trainingMarkets(seed * 1000) });
         for (let cycle; (cycle = desk.runCycle());) {
             seen.add(cycle.verdict);
-            assert.deepEqual(cycle.steps.map(s => s.agent), ["MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER", "TRADING_PROFESSOR"]);
+            assert.deepEqual(cycle.steps.map(s => s.agent), ["MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER", "TRADING_PROFESSOR", "HONEST_AUDITOR"]);
             const view = desk.view();
             assert.ok(view.cash >= 0 && view.positions <= D.RULES.maxOpen);
         }
@@ -230,7 +230,7 @@ test("every visible string has an English version and the lessons match one to o
         assert.ok(!arabic.test(value), value);
         assert.deepEqual((value.match(/\{\d\}/g) ?? []).sort(), (key.match(/\{\d\}/g) ?? []).sort(), key);
     }
-    for (const file of ["academy.js", "desk.js", "memory.js", "floor3d.js"]) {
+    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js"]) {
         const code = fs.readFileSync(path.join(dir, file), "utf8");
         for (const [, key] of code.matchAll(/\bt\("([^"]*)"\)/g)) if (!(key in table)) missing.push(key);
         // With every t("…") removed, Arabic may remain only inside tagged templates, comments and the language button.
@@ -409,4 +409,49 @@ test("the hourly decision uses the forming candle's open and matches the record 
     const fresh = seen.filter(Boolean).flatMap(d => d.open.filter(p => p.isNew).map(p => p.key));
     assert.ok(fresh.length > 3);
     for (const key of fresh.slice(0, -1)) assert.ok(real.has(key), key);
+});
+
+test("the honest auditor accuses only on evidence, stops new demo trades, and never resumes them", async () => {
+    const A = require("../public/academy/auditor"), { createAuditor, weekOf } = require("../services/auditor");
+    // One rule clearly hurts, one clearly helps, one does nothing; the block effect is shared by every idea in it.
+    const judge = A.createAuditor();
+    for (let i = 0; i < 3000; i++) judge.add({ trend: i % 2 === 0, votes: i % 3 === 0, close: i % 5 === 0 }, (i % 2 ? 0.6 : -0.6) + (i % 3 ? -0.5 : 0.5) + ((i * 7) % 11 - 5) / 5 + Math.sin(Math.floor(i / 2 / 60)) / 3, Math.floor(i / 2));
+    const flat = [{ equity: 100, benchmark: 100 }, { equity: 90, benchmark: 120 }, { equity: 95, benchmark: 110 }], states = r => Object.fromEntries(r.rules.map(x => [x.id, x.state]));
+    const verdict = judge.verdict([1, -1], flat);
+    assert.deepEqual(states(verdict), { trend: "harmful", votes: "useful", close: "unproven", calm: "collecting", time: "collecting", memory: "collecting" });
+    assert.equal(verdict.state, "harmful");
+    assert.ok(Math.abs(verdict.drop + 0.1) < 1e-9 && Math.abs(verdict.holdDrop + 1 / 12) < 1e-9);
+    const quiet = A.createAuditor();
+    assert.equal(quiet.verdict(Array(99).fill(-1), flat).state, "collecting");
+    assert.equal(quiet.verdict(Array.from({ length: 200 }, (_, i) => (i % 5 ? -1 : 2)), flat).state, "harmful");
+    assert.equal(quiet.verdict(Array.from({ length: 200 }, (_, i) => (i % 3 ? -1 : 2)), flat).state, "unproven");
+    const strong = Array.from({ length: 200 }, (_, i) => (i % 2 ? -1 : 2));
+    assert.equal(quiet.verdict(strong, flat).state, "unproven", "good trades that trail holding prove nothing");
+    assert.equal(quiet.verdict(strong, [flat[0], { equity: 130, benchmark: 110 }]).state, "proven");
+
+    const db = new Database(":memory:"); let now = Date.parse("2026-12-26T20:59:00Z"), facts = null, paused = false; const trail = [];
+    assert.equal(weekOf(now), "2026-12-20"); assert.equal(weekOf(now + 60_000), "2026-12-27"); // Sunday 00:00 in Riyadh
+    const auditor = createAuditor(db, { room: () => facts && { audit: facts }, okx: { view: () => ({ paused }), setPaused: v => { paused = v; } }, clock: () => now, audit: a => trail.push(a) });
+    assert.equal(auditor.check(), null);
+    facts = quiet.verdict([1], flat); assert.equal(auditor.check(), null, "no ideas, no report");
+    facts = verdict; assert.equal(auditor.check().state, "harmful"); assert.equal(paused, true);
+    paused = false; assert.equal(auditor.check(), null); assert.equal(paused, false, "one report a week; the owner's choice stands until then");
+    now += 7 * 86_400_000; auditor.check(); assert.equal(paused, true);
+    now += 7 * 86_400_000; facts = { ...verdict, state: "unproven", rules: [] }; auditor.check(); assert.equal(paused, true, "only the owner resumes");
+    assert.deepEqual(auditor.list().map(r => [r.state, r.stopped]), [["unproven", false], ["harmful", true], ["harmful", true]]);
+    assert.ok(auditor.list()[1].stop.length >= 2 && trail.includes("honest_auditor_stopped_demo"));
+});
+
+test("the auditor blocks promises the record does not support and lets honest wording through", () => {
+    const { checkClaims } = require("../services/claimCheck"), notice = " محتوى تعليمي، والتداول قد يؤدي إلى خسارة رأس المال.";
+    for (const text of ["تداول معنا وربح مضمون كل شهر.", "تداول بدون مخاطرة.", "توصيات يومية للأسهم.", "الذكاء الاصطناعي يتداول نيابة عنك.", "ضاعف أموالك مع التداول.", "تداول بنسبة نجاح 90٪.", "تعلّم التداول واربح 500 ريال يوميًا.",
+        "انضم لأكاديمية التداول وحقق 20٪ شهريًا.", "تعلّم التداول وحقّق أرباحًا خيالية.", "لا تفوّت أرباحًا مضمونة من التداول.", "وكلاؤنا يتفوقون؟ نعم، تداولنا يهزم السوق."]) assert.equal(checkClaims(text + notice).verdict, "BLOCK", text);
+    for (const text of ["Guaranteed profits from AI trading.", "Risk-free crypto trading.", "Daily VIP signals for stocks.", "Our AI trades for you.", "Make $500 a day trading.", "Trading with a 90% win rate."]) assert.equal(checkClaims(text + " Trading can lose capital: you can lose money.").verdict, "BLOCK", text);
+    for (const text of ["تعلّم التداول وإدارة المخاطرة. لا نقدّم توصيات، ولا نعد بأي ربح مضمون.", "غرفة تداول وهمية تتعلم فيها. لا يوجد ربح مضمون في التداول."]) assert.equal(checkClaims(text + notice).verdict, "PASS", text);
+    assert.equal(checkClaims("Learn trading and risk management. We do not give signals and never promise guaranteed profit. You can lose money.").verdict, "PASS");
+    assert.deepEqual(checkClaims("تعلّم التداول مع بروفيسور.").problems.map(p => p.reason), ["لا يوجد تنبيه مخاطر"]);
+    assert.deepEqual(checkClaims("عطر عود فاخر بخصم 20٪."), { trading: false, verdict: "PASS", problems: [] });
+    const guide = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../docs/AI-TRADING-PROFESSOR.md"), "utf8");
+    const listing = guide.split("\n").filter(l => l.startsWith("> ")).join("\n");
+    assert.deepEqual(checkClaims(listing), { trading: true, verdict: "PASS", problems: [] });
 });
