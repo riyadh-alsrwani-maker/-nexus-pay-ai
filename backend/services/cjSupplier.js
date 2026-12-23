@@ -100,16 +100,18 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         },
         // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
-        async search(queries, { perQuery = 3, country = "SA", maxShipDays, minStock, known = new Set(), stats = {} }) {
+        async search(queries, { perQuery = 3, country = "SA", maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
-                const data = await call("/product/listV2", { params: { keyWord, page: 1, size: 100, orderBy: 1, sort: "desc", countryCode: "CN", startWarehouseInventory: minStock } });
+                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: "CN", startWarehouseInventory: minStock } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
                 // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
                 const single = [], unknown = [];
                 for (const item of found) {
                     seen.add(item.id);
+                    // A variant SKU starts with its product's SKU, so products we hold are recognised without opening them.
+                    if (item.sku && [...known].some(sku => sku.startsWith(item.sku))) { count("known"); continue; }
                     const size = variantCount(item);
                     if (size > 1) count("variants"); else (size === 1 ? single : unknown).push(item);
                 }

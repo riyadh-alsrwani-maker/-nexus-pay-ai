@@ -69,8 +69,9 @@ test("the autopilot sources only after the owner's switch, stops at the test siz
     await pilot.start(1);
     assert.equal(queries.length, 0);
     pilot.update(1, { autoSource: true });
-    assert.deepEqual((({ sourced, listed }) => ({ sourced, listed }))(await pilot.start(1)), { sourced: 4, listed: 2 });
-    assert.deepEqual(queries[0], ["winter shawl"]);
+    assert.equal((await pilot.start(1)).listed, 2);
+    assert.equal(pilot.view(1).catalogue.total, 4); // the same four products, whichever phrase found them
+    assert.ok(queries.some(q => q[0] === "winter shawl"));
     now.value += 86_400_000; // the daily number starts again
     assert.equal((await pilot.start(1)).listed, 1);
     const before = asked.length, done = await pilot.start(1);
@@ -127,4 +128,41 @@ test("CJ search opens single-variant products first, asks for stock when it is m
     assert.deepEqual(opened, ["s", "u"]);
     assert.deepEqual(rows.map(row => [row.sku, row.stock]), [["s", 40]]);
     assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18 });
+});
+
+test("the choice grows towards 500 from changing phrases, and stops there", async () => {
+    let made = 0; const phrases = [];
+    const supplier = { configured: () => true, async search(q, o) { phrases.push(q[0] + "/" + o.page); return Array.from({ length: o.perQuery }, () => feedRow("C" + String(++made).padStart(4, "0"))); }, async refresh(sku) { return feedRow(sku); } };
+    const { pilot } = pilotWith(supplier);
+    pilot.update(1, { enabled: true, mode: "review", autoSource: true, dailyLimit: 1 });
+    for (let i = 0; i < 20; i++) await pilot.start(1);
+    const { total } = pilot.view(1).catalogue;
+    assert.equal(total, 500);
+    assert.ok(new Set(phrases).size > 20);
+    pilot.close();
+});
+
+test("a full store trades one week-old product for a stronger one, and only when the scout names it", async () => {
+    const now = { value: Date.parse("2026-12-22T09:00:00Z") }, db = new Database(":memory:"), tasks = new Map(), hidden = [], prompts = [];
+    let research = { ideas: [], picks: [{ sku: "A1", score: 90, why: "طلب" }] };
+    const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent, input) {
+        assert.ok(input.length <= 4000); prompts.push(input);
+        const id = String(tasks.size + 1);
+        tasks.set(id, { status: "completed", text: JSON.stringify(agent === "ARABIC_COPYWRITER" ? { title: "منتج", intro: "أنيق", benefits: ["خفيف"] } : agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "مناسب" } : research) });
+        return id;
+    } };
+    const pilot = createAutopilot(db, { runtime, pollMs: 1, clock: () => now.value, publisher: { configured: () => true, async list(_s, item) { return { id: item.sku, url: null }; }, async hide(_s, id) { hidden.push(id); } } });
+    pilot.importRows(1, ["A1", "B2", ...Array.from({ length: 200 }, (_, i) => "Z" + i)].map(sku => feedRow(sku, { supplier: "mine", name: "A fairly long supplier product name for " + sku })));
+    pilot.update(1, { enabled: true, mode: "publish", maxProducts: 1, dailyLimit: 3 });
+    assert.equal((await pilot.start(1)).listed, 1);
+    research = { ideas: [], picks: [{ sku: "B2", score: 95, why: "أقوى" }], drop: { sku: "A1", why: "طلب أضعف" } };
+    now.value += 2 * 86_400_000;
+    assert.equal((await pilot.start(1)).full, true); // too new to replace
+    now.value += 6 * 86_400_000;
+    const kept = research; research = { ideas: [], picks: kept.picks };
+    assert.equal((await pilot.start(1)).listed, 0); // nothing named: the store stays as it is
+    research = kept;
+    const swapped = await pilot.start(1);
+    assert.deepEqual([swapped.listed, swapped.swapped, hidden], [1, 1, ["A1"]]);
+    pilot.close();
 });
