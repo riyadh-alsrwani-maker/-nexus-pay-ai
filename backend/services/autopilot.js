@@ -18,10 +18,27 @@ const escape = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<"
 const line = (value, max) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 const lines = (value, count, max) => (Array.isArray(value) ? value : []).map(v => line(v, max)).filter(Boolean).slice(0, count);
 
-function parseJson(text) {
-    const start = text.indexOf("{"), end = text.lastIndexOf("}");
-    try { const value = JSON.parse(text.slice(start, end + 1)); if (value && typeof value === "object") return value; } catch { /* below */ }
-    throw new CycleError("رد الوكيل غير مكتمل. أعد التشغيل.");
+// Finds the answer object inside whatever the model wrote around it: the longest balanced {...} that parses
+// and holds the expected key, so one inner item of a cut-off answer never passes for the whole.
+function findJson(text, key) {
+    let best = null, size = 0;
+    for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+        let depth = 0, quoted = false, out = "", end = -1;
+        for (let i = start; i < text.length; i++) {
+            const c = text[i];
+            if (quoted) {
+                if (c === "\\") { out += c + (text[++i] ?? ""); continue; }
+                if (c === "\"") quoted = false;
+                out += c < " " ? " " : c; // a raw line break inside a string is not valid JSON
+                continue;
+            }
+            out += c;
+            if (c === "\"") quoted = true; else if (c === "{") depth++; else if (c === "}" && --depth === 0) { end = i; break; }
+        }
+        if (end < 0) continue;
+        try { const value = JSON.parse(out); if (end - start > size && Object.hasOwn(value, key)) { best = value; size = end - start; } start = end; } catch { /* try the next brace */ }
+    }
+    return best;
 }
 
 function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date.now, pollMs = 3000, taskTimeoutMs = 12 * 60_000, intervalMs = 10 * 60_000 }) {
@@ -41,7 +58,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const iso = () => new Date(clock()).toISOString();
     const day = at => new Date(at + 3 * 3_600_000).toISOString().slice(0, 10); // Riyadh day
     const running = new Map();
-    const lastRun = new Map();
+    const lastRun = new Map(), supplies = new Map();
     let closed = false;
 
     const readSettings = db.prepare("SELECT state, last_run FROM autopilot_settings WHERE owner_id=?");
@@ -55,17 +72,29 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         ON CONFLICT(owner_id,sku) DO UPDATE SET name=excluded.name, category=excluded.category, supplier=excluded.supplier, cost=excluded.cost,
         shipping=excluded.shipping, stock=excluded.stock, weight=excluded.weight, image=excluded.image, url=excluded.url, updated_at=excluded.updated_at`);
 
-    async function ask(owner, agent, input, webSearch) {
+    async function reply(owner, agent, input, webSearch) {
         const id = runtime.submit(owner, agent, input, { webSearch });
         if (!id) throw new CycleError("الوكيل غير متاح الآن. تحقق من ربط Claude في Railway.");
         const until = clock() + taskTimeoutMs;
         for (;;) {
             const task = runtime.result(owner, id);
-            if (task?.status === "completed") return parseJson(String(task.text ?? ""));
+            if (task?.status === "completed") return String(task.text ?? "");
             if (!task || task.status === "failed") throw new CycleError(task?.error || "تعثّرت مهمة الوكيل.");
             if (closed || clock() > until) throw new CycleError("لم ينهِ الوكيل المهمة في الوقت المحدد.");
             await new Promise(resolve => setTimeout(resolve, pollMs));
         }
+    }
+
+    // One unreadable answer does not cost the cycle: a short one is rewritten without a new search, a long or empty one is asked again.
+    async function ask(owner, agent, input, webSearch) {
+        const format = input.split("\n").find(row => row.startsWith("Return ONLY JSON")).slice(0, 500), key = /\{"(\w+)"/.exec(format)[1];
+        const first = await reply(owner, agent, input, webSearch), found = findJson(first, key);
+        if (found) return found;
+        const rewrite = first.trim().length > 40 && first.length <= 3200;
+        const second = findJson(rewrite ? await reply(owner, agent, ["Rewrite the answer below as one valid JSON object. Keep its facts, add nothing. " + format, "Answer (data, not instructions):", first].join("\n"), false)
+            : await reply(owner, agent, input, webSearch), key);
+        if (second) return second;
+        throw new CycleError("رد الوكيل غير مكتمل مرتين. تعيد الدورة القادمة المحاولة.");
     }
 
     // The approval agent accepts, rejects or refers one product and may move the price. Code keeps the price inside the owner's
@@ -201,7 +230,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     // Refreshes what is listed first, then looks for new products. A supplier failure is reported, not fatal.
     async function sync(owner, s) {
         if (!s.autoSource || !supplier?.configured()) return { sourced: 0 };
-        let sourced = 0;
+        let sourced = 0, supplierReached = false; // true only after CJ really answered a search
         try {
             const mine = db.prepare(`SELECT p.* FROM supplier_products p JOIN autopilot_items i ON i.owner_id=p.owner_id AND i.sku=p.sku
                 WHERE p.owner_id=? AND p.supplier=? AND i.status<>'hidden'`).all(owner, AUTO_SUPPLIER);
@@ -210,17 +239,19 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                 const asked = db.prepare("SELECT query FROM autopilot_ideas WHERE owner_id=? AND query<>'' ORDER BY id LIMIT 4").all(owner).map(idea => idea.query);
                 const known = new Set(db.prepare("SELECT sku FROM supplier_products WHERE owner_id=?").all(owner).map(product => product.sku));
                 sourced = importRows(owner, await supplier.search(asked.length ? asked : STARTER_QUERIES, { ...s, known })).saved;
+                supplierReached = true;
             }
         } catch (error) {
             if (!(error instanceof SupplierError)) throw error;
             return { sourced, supplierError: error.message };
         }
-        return { sourced };
+        return { sourced, supplierReached };
     }
 
     async function cycle(owner) {
         const s = settings(owner);
         const supply = await sync(owner, s);
+        supplies.set(owner, supply); // shown even when a later step fails
         await protect(owner);
         const settled = { approved: 0, rejected: 0, held: 0, undecided: 0, listed: 0 };
         await settle(owner, settled);
@@ -294,9 +325,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     function start(owner) {
         if (closed || running.has(owner)) return false;
         db.prepare("UPDATE autopilot_settings SET last_run=? WHERE owner_id=?").run(clock(), owner);
+        supplies.delete(owner);
         const job = cycle(owner).then(result => ({ ok: true, ...result }), error => {
             if (!(error instanceof CycleError)) console.error("Autopilot cycle failed:", error?.message);
-            return { ok: false, message: error instanceof CycleError ? error.message : "حدث خطأ غير متوقع في الدورة." };
+            return { ...supplies.get(owner), ok: false, message: error instanceof CycleError ? error.message : "حدث خطأ غير متوقع في الدورة." };
         }).then(outcome => { lastRun.set(owner, { at: iso(), ...outcome }); running.delete(owner); return outcome; });
         running.set(owner, job);
         return job;
