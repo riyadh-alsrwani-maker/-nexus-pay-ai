@@ -40,7 +40,7 @@ function priceFor(item, s) {
 // Never sold by the autopilot.
 const BLOCKED = /سلاح|أسلحة|ذخير|خمر|كحولي|تبغ|سجائر|سيجارة|معسل|فيب|شيشة|دواء|أدوية|منشط|تخسيس|مكمل|جنسي|مخدر|تقليد|كوبي ون|هاي كوبي|\b(weapon|firearm|ammo|alcohol|tobacco|cigarette|vape|hookah|medicine|drug|steroid|supplement|weight loss|replica|first copy|adult toy)/i;
 // Needs the owner's eyes (licences, safety or brand rights), whatever the mode.
-const REVIEW = /عطر|عطور|بخور|كريم|سيروم|بشرة|مكياج|تجميل|شامبو|طفل|أطفال|رضيع|غذا|طعام|شاحن|بطارية|كهربا|\b(perfume|fragrance|cream|serum|skin|cosmetic|makeup|shampoo|baby|kids|toy|food|charger|battery|electric|nike|adidas|gucci|chanel|dior|apple|samsung|louis vuitton|rolex)/i;
+const REVIEW = /عطر|عطور|بخور|كريم|سيروم|بشرة|مكياج|تجميل|شامبو|طفل|أطفال|رضيع|غذا|طعام|شاحن|بطارية|كهربا|سماعة|بلوتوث|لاسلكي|\b(perfume|fragrance|cream|serum|skin|cosmetic|makeup|shampoo|baby|kids|toy|food|charger|battery|electric|bluetooth|wireless|headset|earbuds?|earphones?|headphones?|nike|adidas|gucci|chanel|dior|apple|samsung|louis vuitton|rolex)/i;
 const CLAIMS = /يعالج|علاج|يشفي|مضمون 100|مضمونة 100|الأفضل في العالم|رقم 1|معتمد من|بدون أي آثار|النتيجة مضمونة|آخر قطعة|ينتهي العرض|\b(cures?|treats|clinically|guaranteed|best in the world|fda|sfda|only \d+ left)\b/i;
 
 const itemText = item => [item.name, item.category].join(" ");

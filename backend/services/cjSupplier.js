@@ -79,6 +79,12 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
             cost: Math.max(Number(option.totalPostageFee) || 0, Number(option.logisticPrice) || 0) }))
             .filter(option => option.cost > 0 && Number.isFinite(option.days));
         const best = priced.filter(option => option.days <= maxShipDays).sort((a, b) => a.cost - b.cost)[0] ?? null;
+        // Counts products whose shipping would cost at most two thirds with a longer wait, and the wait and saving seen.
+        const longer = best && priced.filter(option => option.days > maxShipDays && option.days <= 30 && option.cost <= best.cost * 2 / 3).sort((a, b) => a.cost - b.cost)[0];
+        if (longer) {
+            const seen = stats.cheaper ??= { count: 0, days: 0, now: 0, then: 0 };
+            seen.count++; seen.days = Math.max(seen.days, longer.days); seen.now += best.cost * USD_TO_SAR; seen.then += longer.cost * USD_TO_SAR;
+        }
         if (!best && priced.length) { stats.slow = (stats.slow ?? 0) + 1; stats.fastest = Math.min(stats.fastest ?? Infinity, ...priced.map(option => option.days)); }
         else if (!best) stats.noShipping = (stats.noShipping ?? 0) + 1;
         return best;
