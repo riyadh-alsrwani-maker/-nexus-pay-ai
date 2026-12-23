@@ -333,3 +333,26 @@ test("a US-warehouse product stays hidden until it is in a shipping profile that
     const broken = await run({ linkError: [{ message: "x" }] });
     assert.ok(/بقي المنتج مخفيًا/.test(broken.error) && !broken.names.includes("productUpdate"));
 });
+
+test("a rejected product gives its place to the next choice, within the day's number and a few checks", async () => {
+    const run = async refuse => {
+        const asked = [], tasks = new Map(), listed = [], skus = Array.from({ length: 9 }, (_, i) => "P" + i);
+        const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent, input) {
+            asked.push(agent);
+            const id = String(tasks.size + 1), sku = /Item (P\d)/.exec(input)?.[1];
+            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? copy() : JSON.stringify(agent === "OFFER_PRICING_ANALYST" ? { decision: refuse.includes(sku) ? "reject" : "approve", reason: "سبب " + sku } :
+                asked.filter(a => a === "OPPORTUNITY_SCOUT").length === 1 ? { ideas: [], picks: [{ sku: "P0", score: 95, why: "x" }] } : { picks: skus.map((sku, i) => ({ sku, score: 90 - i, why: "عملي" })) }) });
+            return id;
+        } };
+        const pilot = createAutopilot(new Database(":memory:"), { runtime, clock: () => T0, pollMs: 1, publisher: { configured: () => true, async list(_s, item) { listed.push(item.sku); return { id: item.sku, url: null }; }, async hide() {} } });
+        pilot.importRows(1, skus.map(sku => ({ ...row(sku), name: "Item " + sku })));
+        pilot.update(1, { enabled: true, mode: "publish", dailyLimit: 2 });
+        const result = await pilot.start(1);
+        pilot.close();
+        return { listed, result, checks: asked.filter(a => a === "OFFER_PRICING_ANALYST").length };
+    };
+    const some = await run(["P0", "P2"]);
+    assert.deepEqual([some.listed, some.checks, some.result.refusals.map(x => x.reason)], [["P1", "P3"], 4, ["سبب P0", "سبب P2"]]);
+    const none = await run(["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]);
+    assert.deepEqual([none.listed.length, none.checks], [0, 6]);
+});
