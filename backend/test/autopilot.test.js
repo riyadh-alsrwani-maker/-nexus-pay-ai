@@ -220,6 +220,49 @@ test("anthropic research request carries web search and joins cited text blocks 
     assert.equal(sent.tools, undefined);
 });
 
+test("a paused search turn is continued with its content unchanged, and every step is counted", async () => {
+    const bodies = [], reserved = [];
+    const paused = [{ type: "text", text: "{\"a\":" }, { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "q" } }];
+    const providers = createProviders({ env: { NEXUS_AI_ANTHROPIC_URL: "https://api.example/v1/messages", NEXUS_AI_ANTHROPIC_MODEL: "m", NEXUS_AI_ANTHROPIC_API_KEY: "k" },
+        reserveRequest: name => { reserved.push(name); return true; },
+        fetchImpl: async (_url, options) => { bodies.push(JSON.parse(options.body)); return new Response(JSON.stringify(bodies.length === 1
+            ? { stop_reason: "pause_turn", content: paused } : { stop_reason: "end_turn", content: [{ type: "text", text: "1}" }] })); } });
+    assert.equal(await providers.anthropic.generate("p", { webSearch: true }), "{\"a\":1}");
+    assert.deepEqual(bodies[1].messages, [{ role: "user", content: "p" }, { role: "assistant", content: paused }]);
+    assert.equal(reserved.length, 2);
+});
+
+function scouted(answers) {
+    const asked = [], tasks = new Map();
+    const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_owner, id) => tasks.get(id),
+        submit(_owner, agent, input, options) { const id = String(tasks.size + 1); asked.push({ agent, input, options }); tasks.set(id, { status: "completed", text: answers[asked.length - 1] ?? "" }); return id; } };
+    const pilot = createAutopilot(new Database(":memory:"), { runtime, clock: () => T0, pollMs: 1, publisher: { configured: () => false } });
+    pilot.importRows(1, [row("A1")]);
+    pilot.update(1, { enabled: true });
+    return { pilot, asked };
+}
+const IDEAS = "{\"ideas\":[{\"name\":\"حقيبة\",\"why\":\"سطر\nآخر\",\"source\":\"https://a.example\",\"query\":\"bag\"}],\"picks\":[]}";
+
+test("an answer wrapped in prose with braces and raw line breaks is read without a second request", async () => {
+    const { pilot, asked } = scouted(["وجدت {نتائج} كثيرة:\n```json\n" + IDEAS + "\n```\nانتهى {تم}."]);
+    assert.equal((await pilot.start(1)).ok, true);
+    assert.equal(asked.length, 1);
+    pilot.close();
+});
+
+test("a cut-off answer is rewritten once without a new search; two bad answers stop the cycle", async () => {
+    const cut = IDEAS.slice(0, -14), good = scouted([cut, IDEAS]);
+    assert.equal((await good.pilot.start(1)).ok, true);
+    assert.equal(good.asked.length, 2);
+    assert.equal(good.asked[1].options.webSearch, false);
+    good.pilot.close();
+    const bad = scouted([cut, "لا أستطيع"]), outcome = await bad.pilot.start(1);
+    assert.equal(outcome.ok, false);
+    assert.match(outcome.message, /غير مكتمل مرتين/);
+    assert.equal(bad.asked.length, 2);
+    bad.pilot.close();
+});
+
 test("routes need the owner's switch and supplier permission", async t => {
     const { pilot } = setup();
     const app = express();

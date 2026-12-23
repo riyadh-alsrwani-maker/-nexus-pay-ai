@@ -108,35 +108,50 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 if (webSearch && name !== "anthropic") throw new Error("Provider has no web search");
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
-                const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 4096 : undefined);
+                const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 8192 : undefined);
                 if (webSearch) request.body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5,
                     user_location: { type: "approximate", country: "SA", timezone: "Asia/Riyadh" } }];
                 const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : webSearch ? 180_000 : 90_000));
-                let response;
-                try {
-                    response = await fetchImpl(endpoint, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json", ...request.headers },
-                        body: JSON.stringify(request.body),
-                        redirect: "error",
-                        signal
-                    });
-                } catch {
-                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
+                async function send() {
+                    let response;
+                    try {
+                        response = await fetchImpl(endpoint, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", ...request.headers },
+                            body: JSON.stringify(request.body),
+                            redirect: "error",
+                            signal
+                        });
+                    } catch {
+                        throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
+                    }
+                    if (!response.ok) {
+                        await response.body?.cancel().catch(() => {});
+                        throw new Error(`${name} provider returned HTTP ${response.status}`);
+                    }
+                    try {
+                        const result = await readJson(response, webSearch ? 4 * 1024 * 1024 : undefined);
+                        const usage = reportedUsage(name, native, result);
+                        if (usage) recordUsage?.(name, day, usage);
+                        return result;
+                    } catch {
+                        throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
+                    }
                 }
-                if (!response.ok) {
-                    await response.body?.cancel().catch(() => {});
-                    throw new Error(`${name} provider returned HTTP ${response.status}`);
-                }
-                let output;
-                try {
-                    const result = await readJson(response, webSearch ? 4 * 1024 * 1024 : undefined);
-                    const usage = reportedUsage(name, native, result);
-                    if (usage) recordUsage?.(name, day, usage);
-                    // Cited search answers arrive split into many text blocks; joining without separators keeps JSON intact.
-                    output = webSearch ? result?.content?.filter(part => part.type === "text").map(part => part.text).join("") : adapter.text(result);
-                } catch {
-                    throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider returned invalid data`);
+                let result = await send(), output;
+                // Cited search answers arrive split into many text blocks; joining without separators keeps JSON intact.
+                const searchText = part => (Array.isArray(part?.content) ? part.content : []).filter(block => block.type === "text").map(block => block.text).join("");
+                if (webSearch) {
+                    output = searchText(result);
+                    // A long search turn may pause: the paused content goes back unchanged and the model carries on. Each step is a counted request.
+                    for (let step = 0; step < 2 && result?.stop_reason === "pause_turn"; step++) {
+                        if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
+                        request.body.messages = [...request.body.messages, { role: "assistant", content: result.content }];
+                        result = await send();
+                        output += searchText(result);
+                    }
+                } else {
+                    try { output = adapter.text(result); } catch { throw new Error(`${name} provider returned invalid data`); }
                 }
                 if (typeof output !== "string" || !output.trim()) {
                     throw new Error(`${name} provider returned no text`);
