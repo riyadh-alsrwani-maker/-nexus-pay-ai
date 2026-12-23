@@ -242,3 +242,28 @@ test("US stock is searched, priced and refreshed from the US warehouse for US sh
     assert.deepEqual(hidden, ["U1"]);
     pilot.close();
 });
+
+test("the owner learns when a longer wait makes shipping much cheaper, and a new limit reprices the choices", async () => {
+    const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+        const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "p1" }] }] });
+        if (pathname.endsWith("/product/query")) return ok(products.p1);
+        return ok([{ logisticAging: "5-9", logisticPrice: 16 }, { logisticAging: "10-18", logisticPrice: 4 }, { logisticAging: "30-60", logisticPrice: 1 }]);
+    } });
+    const stats = {}, tight = await supplier.search(["x"], { maxShipDays: 12, minStock: 5, stats });
+    assert.equal(tight[0].shipping, 60);
+    assert.deepEqual(stats.cheaper, { count: 1, days: 18, now: 60, then: 15 });
+    assert.equal((await supplier.search(["x"], { maxShipDays: 20, minStock: 5 }))[0].shipping, 15);
+
+    const pages = [], feed = { configured: () => true, async search() { return [feedRow("S1")]; }, async refresh(sku) { return feedRow(sku); } };
+    const tasks = new Map(), runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent) { const id = String(tasks.size + 1);
+        tasks.set(id, { status: "completed", text: JSON.stringify(agent === "ARABIC_COPYWRITER" ? { title: "مشبك", intro: "أنيق", benefits: ["خفيف"] } : agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "مناسب" } : { ideas: [], picks: [{ sku: "S1", score: 90, why: "x" }] }) }); return id; } };
+    const pilot = createAutopilot(new Database(":memory:"), { runtime, supplier: feed, pollMs: 1, publisher: { configured: () => true, async list(_s, item) { pages.push(item.html); return { id: "1", url: null }; }, async hide() {} } });
+    pilot.importRows(1, [feedRow("S1"), feedRow("S2")]);
+    pilot.update(1, { enabled: true, mode: "publish", autoSource: true, maxShipDays: 20 });
+    assert.equal(pilot.view(1).catalogue.total, 0);
+    assert.equal((await pilot.start(1)).listed, 1);
+    assert.match(pages[0], /حتى 20 يومًا/);
+    pilot.close();
+});
