@@ -127,7 +127,7 @@ test("CJ search opens single-variant products first, asks for stock when it is m
     const stats = {}, rows = await supplier.search(["box"], { maxShipDays: 12, minStock: 5, stats });
     assert.deepEqual(opened, ["s", "u"]);
     assert.deepEqual(rows.map(row => [row.sku, row.stock]), [["s", 40]]);
-    assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18 });
+    assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18, away: { SA: 1 } });
 });
 
 test("the choice grows towards 500 from changing phrases, and stops there", async () => {
@@ -164,5 +164,48 @@ test("a full store trades one week-old product for a stronger one, and only when
     research = kept;
     const swapped = await pilot.start(1);
     assert.deepEqual([swapped.listed, swapped.swapped, hidden], [1, 1, ["A1"]]);
+    pilot.close();
+});
+
+test("with several countries the price carries the dearest shipping, and a product must reach all of them in time", async () => {
+    const freight = { SA: [{ logisticAging: "6-10", logisticPrice: 3 }], AU: [{ logisticAging: "7-11", logisticPrice: 8 }], CA: [{ logisticAging: "15-25", logisticPrice: 4 }] };
+    const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async (url, options) => {
+        const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "p1" }] }] });
+        if (pathname.endsWith("/product/query")) return ok(products.p1);
+        return ok(freight[JSON.parse(options.body).endCountryCode]);
+    } });
+    const look = async countries => { const stats = {}; return { stats, rows: await supplier.search(["x"], { countries, maxShipDays: 12, minStock: 5, stats }) }; };
+    assert.equal((await look(["SA"])).rows[0].shipping, 11.25);
+    assert.equal((await look(["SA", "AU"])).rows[0].shipping, 30);
+    const blocked = await look(["SA", "AU", "CA"]);
+    assert.equal(blocked.rows.length, 0);
+    assert.deepEqual(blocked.stats.away, { CA: 1 });
+    assert.equal((await supplier.refresh("CJ1", { countries: ["SA", "CA"], maxShipDays: 12 })), null);
+});
+
+test("opening the world adds an English page, clears choices priced for the old countries, and keeps prompts in size", async () => {
+    const { COUNTRIES } = require("../services/profitRules"), db = new Database(":memory:"), tasks = new Map(), pages = [];
+    const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent, input) {
+        assert.ok(input.length <= 4000, agent + " " + input.length);
+        const id = String(tasks.size + 1);
+        tasks.set(id, { status: "completed", text: JSON.stringify(input.startsWith("Write the English") ? { title: "Hair clip", intro: "Simple <b>clip</b>.", benefits: ["Light"] } :
+            agent === "ARABIC_COPYWRITER" ? { title: "مشبك", intro: "أنيق", benefits: ["خفيف"] } : agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "مناسب" } :
+            { ideas: [], picks: [{ sku: "S001", score: 90, why: "عملي" }] }) });
+        return id;
+    } };
+    const pilot = createAutopilot(db, { runtime, pollMs: 1, clock: () => Date.parse("2026-12-22T09:00:00Z"), publisher: { configured: () => true, async list(_s, item) { pages.push(item); return { id: "1", url: null }; }, async hide() {} } });
+    assert.throws(() => pilot.update(1, { countries: ["DE"] }), RangeError);
+    assert.throws(() => pilot.update(1, { countries: [] }), RangeError);
+    const rows = Array.from({ length: 80 }, (_, i) => feedRow("S" + String(i).padStart(3, "0"), { name: "A fairly long supplier product name number " + i }));
+    pilot.importRows(1, rows);
+    pilot.update(1, { enabled: true, mode: "publish", dailyLimit: 1, countries: Object.keys(COUNTRIES) });
+    assert.equal(pilot.view(1).catalogue.total, 0);
+    pilot.importRows(1, rows);
+    pilot.update(1, { countries: Object.keys(COUNTRIES).reverse() }); // same countries: nothing is cleared
+    assert.equal((await pilot.start(1)).listed, 1);
+    assert.equal(pages[0].title, "مشبك | Hair clip");
+    assert.match(pages[0].html, /lang="en"><p>Simple &lt;b&gt;clip/);
     pilot.close();
 });

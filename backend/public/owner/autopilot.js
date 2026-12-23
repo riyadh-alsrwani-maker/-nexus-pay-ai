@@ -8,11 +8,13 @@ window.autopilotUI = (() => {
     const FIELD = { sku: "الرمز", name: "الاسم", cost: "التكلفة", shipping: "الشحن", stock: "المخزون", weight: "الوزن" };
     const HEADERS = { sku: ["sku", "الرمز", "رمز المنتج"], name: ["name", "الاسم", "اسم المنتج"], category: ["category", "الفئة", "التصنيف"], cost: ["cost", "التكلفة", "سعر المورد"],
         shipping: ["shipping", "الشحن"], stock: ["stock", "المخزون", "الكمية"], weight: ["weight", "الوزن", "الوزن (كجم)"], image: ["image", "رابط الصورة", "الصورة"], url: ["url", "رابط المنتج", "الرابط"], supplier: ["supplier", "المورد"] };
+    const COUNTRY = {"SA": "السعودية", "AE": "الإمارات", "KW": "الكويت", "QA": "قطر", "BH": "البحرين", "OM": "عُمان", "JO": "الأردن", "CA": "كندا", "AU": "أستراليا", "NZ": "نيوزيلندا", "SG": "سنغافورة", "MY": "ماليزيا"};
     // Why a search that worked brought nothing, in the owner's words.
     function whyEmpty(x) {
         const parts = [x.variants && `${x.variants} له ألوان أو مقاسات متعددة`,
-            x.slow && `${x.slow} توصيله إلى السعودية أطول من ${x.maxShipDays} يومًا (أسرعها ${x.fastest} يومًا)`,
-            x.noShipping && `${x.noShipping} لا يُشحن إلى السعودية`, x.stock && `${x.stock} مخزونه لا يكفي`,
+            x.slow && `${x.slow} توصيله أطول من ${x.maxShipDays} يومًا (أسرعها ${x.fastest} يومًا)`,
+            x.noShipping && `${x.noShipping} لا يُشحن إلى بلد اخترته`, x.stock && `${x.stock} مخزونه لا يكفي`,
+            x.away && Object.keys(x.away).some(code => code !== "SA") && "الدول التي منعت منتجات: " + Object.entries(x.away).map(([code, n]) => `${COUNTRY[code] ?? code} (${n})`).join(" و"),
             x.known && `${x.known} موجود لدينا من قبل`, x.incomplete && `${x.incomplete} بياناته ناقصة`].filter(Boolean);
         return x.found ? ` ظهر في البحث ${x.found} منتجًا` + (parts.length ? "، واستُبعد منها: " + parts.join("، ") : "") + "." : " لم يجد البحث أي منتج بهذه الكلمات.";
     }
@@ -57,6 +59,8 @@ window.autopilotUI = (() => {
         if (!data.running && data.lastRun) $("ap-state").textContent += data.lastRun.ok
             ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر. وكيل الاعتماد: قبل ${data.lastRun.approved ?? 0}، رفض ${data.lastRun.rejected ?? 0}، أحال إليك ${data.lastRun.held ?? 0}` + (data.lastRun.undecided ? `، ولم يحسم ${data.lastRun.undecided}.` : ".") : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
         if (!data.running && data.lastRun?.supplierReached) $("ap-state").textContent += data.lastRun.sourced ? ` CJ متصل، ووصل منه ${data.lastRun.sourced} منتجًا جديدًا.` : " CJ متصل، ولم يصل منه منتج جديد في هذه الدورة." + whyEmpty(data.lastRun.supplierStats ?? {});
+        if (!data.running && data.lastRun?.ok && data.lastRun.picked === 0) $("ap-state").textContent += data.lastRun.catalogue
+            ? ` كان أمام الوكيل ${data.lastRun.catalogue} منتجًا ضمن هامشك، ولم يختر منها شيئًا.` : " لا يوجد منتج ضمن هامشك بعد، فلم يكن أمام الوكيل ما يختاره.";
         if (!data.running && data.lastRun?.swapped) $("ap-state").textContent += " استبدل الوكلاء منتجًا في المتجر بمنتج أقوى.";
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
         if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";
@@ -122,8 +126,9 @@ window.autopilotUI = (() => {
 
     function fillSettings() {
         const form = $("ap-settings");
-        for (const [key, value] of Object.entries(data.settings)) if (key !== "stores" && form.elements[key]) form.elements[key].value = value;
+        for (const [key, value] of Object.entries(data.settings)) if (key !== "stores" && key !== "countries" && form.elements[key]) form.elements[key].value = value;
         for (const box of form.querySelectorAll("[name=stores]")) box.checked = data.settings.stores.includes(box.value);
+        for (const box of form.querySelectorAll("[name=countries]")) box.checked = data.settings.countries.includes(box.value);
     }
     async function refresh(session) {
         const next = await request("autopilot");
@@ -153,8 +158,8 @@ window.autopilotUI = (() => {
     $("ap-run").onclick = () => send("autopilot/run", {}, "ap-state");
     $("ap-settings").onsubmit = event => {
         event.preventDefault();
-        const form = new FormData(event.target), body = Object.fromEntries([...form].filter(([key]) => key !== "stores"));
-        send("autopilot/settings", { ...body, stores: form.getAll("stores") }, "ap-settings-status", "حُفظت الإعدادات. تسري على المنتجات الجديدة.");
+        const form = new FormData(event.target), body = Object.fromEntries([...form].filter(([key]) => key !== "stores" && key !== "countries"));
+        send("autopilot/settings", { ...body, stores: form.getAll("stores"), countries: form.getAll("countries") }, "ap-settings-status", "حُفظت الإعدادات. تسري على المنتجات الجديدة.");
     };
     $("ap-import").onsubmit = async event => {
         event.preventDefault();

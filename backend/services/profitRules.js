@@ -4,10 +4,16 @@
 
 const DEFAULTS = Object.freeze({
     enabled: false, mode: "review", minMargin: 20, targetMargin: 25, maxMargin: 30, feePercent: 3, feeFixed: 1, vatPercent: 0,
-    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"]
+    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"], countries: ["SA"]
 });
 const MODES = ["review", "draft", "publish"];
 const STORES = ["salla", "shopify"];
+// Countries the owner can open today. The EU, UK and US are left out on purpose: selling there first needs a responsible person,
+// a tax registration or prepaid duties, which MIRACLE does not have yet.
+const COUNTRIES = Object.freeze({ SA: "Saudi Arabia", AE: "United Arab Emirates", KW: "Kuwait", QA: "Qatar", BH: "Bahrain", OM: "Oman", JO: "Jordan",
+    CA: "Canada", AU: "Australia", NZ: "New Zealand", SG: "Singapore", MY: "Malaysia" });
+const ARABIC = new Set(["SA", "AE", "KW", "QA", "BH", "OM", "JO"]);
+const needsEnglish = s => s.countries.some(code => !ARABIC.has(code));
 const round = value => Math.round(value * 100) / 100;
 
 // Share of the price the shopper pays (excluding VAT) left after product cost, shipping and payment fees. Ads are not included.
@@ -59,6 +65,10 @@ function cleanSettings(input, current = DEFAULTS) {
         if (!Array.isArray(input.stores) || !input.stores.length || input.stores.some(id => !STORES.includes(id))) throw new RangeError("stores");
         s.stores = [...new Set(input.stores)];
     }
+    if (input.countries !== undefined) {
+        if (!Array.isArray(input.countries) || !input.countries.length || input.countries.some(code => !Object.hasOwn(COUNTRIES, code))) throw new RangeError("countries");
+        s.countries = [...new Set(input.countries)];
+    }
     if (!(s.minMargin <= s.targetMargin && s.targetMargin <= s.maxMargin)) throw new RangeError("margins");
     return s;
 }
@@ -79,4 +89,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { DEFAULTS, MODES, STORES, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, needsEnglish, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
