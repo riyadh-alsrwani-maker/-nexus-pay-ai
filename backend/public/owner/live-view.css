@@ -170,7 +170,7 @@ details .muted, form .muted { color:#c0b19f }
 .ap-item pre { white-space:pre-wrap; font:inherit; line-height:1.7 }
 .ap-item .actions { display:flex; flex-wrap:wrap; gap:.4rem }
 .ap-ideas { display:grid; gap:.5rem; padding-inline-start:1.2rem; line-height:1.7 }
-.ap-stores { display:flex; gap:1.2rem; border:1px solid #ddd7d0; border-radius:.6rem }
+.ap-stores { display:flex; flex-wrap:wrap; gap:.4rem 1.2rem; border:1px solid #ddd7d0; border-radius:.6rem }
 #autopilot .ap-check, #autopilot .ap-stores label { display:flex; gap:.5rem; align-items:center; min-height:2.75rem }
 #autopilot input[type=checkbox] { width:1.25rem; height:1.25rem; min-height:0; flex:none }
 #autopilot .studio-form { max-width:none; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)) }
