@@ -33,7 +33,7 @@ window.adTeamUI = (() => {
         const box = el("article", null, "ad-card"), film = el("video"), body = el("div"), head = el("header"); head.append(el("h4", ad.title), el("span", STATUS[ad.status], "connect-badge"));
         Object.assign(film, { src: ad.film, controls: true, preload: "metadata", playsInline: true }); film.setAttribute("aria-label", "فيديو " + ad.title);
         const trail = el("ul", null, "ad-trail"); trail.append(...ad.trail.map(([who, text]) => { const li = el("li"); li.append(el("b", names[who]), " ", text); return li; }));
-        body.append(head);
+        body.append(head); if (ad.product) { const page = el("a", `${ad.product.name} · ${ad.product.price} ريالًا`, "ad-save"); page.href = ad.product.url; page.target = "_blank"; page.rel = "noopener"; body.append(page); }
         if (ad.status === "review") {
             const label = el("label", "نص الإعلان"), text = el("textarea"), ticks = el("div", null, "ad-channels"); text.rows = 7; text.maxLength = 2000; text.value = ad.caption; label.append(text);
             const boxes = data.connected.map(id => { const tick = el("label"), input = el("input"); input.type = "checkbox"; input.value = id; tick.append(input, " " + data.channels[id]); ticks.append(tick); return input; });
@@ -60,11 +60,11 @@ window.adTeamUI = (() => {
         $("ad-auto").textContent = data.automatic ? "أوقف الإعلان اليومي" : "إعلان كل يوم"; $("ad-auto").setAttribute("aria-pressed", String(data.automatic));
         act($("ad-auto"), async () => { await request("academy/ads/automatic", { body: { on: !data.automatic } }); say(data.automatic ? "توقف التجهيز اليومي." : "سيجهّز الفريق إعلانًا كل يوم وينتظر موافقتك."); });
         // Do not rebuild a card while its text is being edited.
-        if (!$("ad-list").contains(document.activeElement) || document.activeElement.tagName !== "TEXTAREA") $("ad-list").replaceChildren(...(data.ads.length ? data.ads.map(ad => card(ad, data)) : [el("p", "لا إعلانات بعد. اضغط «جهّز إعلانًا الآن».")]));
+        if (!$("ad-list").contains(document.activeElement) || document.activeElement.tagName !== "TEXTAREA") $("ad-list").replaceChildren(...(data.ads.length ? data.ads.map(ad => card(ad, data)) : [el("p", "لا إعلانات بعد. اضغط «جهّز إعلانًا لمنتج».")]));
         $("ad-visits").replaceChildren(...(data.visits.length ? data.visits.map(row => { const li = el("li"); li.append(el("b", data.channels[row.source] ?? "مباشر"), el("span", `${row.visits} زيارة`), el("span", `${row.lessons} درسًا فُتح`)); return li; }) : [el("li", "لا زيارات مسجلة بعد.")]));
         $("ad-links").replaceChildren(...Object.entries(data.channels).map(([id, name]) => { const li = el("li"), code = el("code", `${location.origin}/academy/?from=${id}`); code.dir = "ltr"; li.append(el("b", name), code); return li; }));
         clearTimeout(timer); if (data.ads.some(ad => ad.status === "writing" || Object.values(ad.posts).some(post => post.state === "sending"))) timer = setTimeout(() => refresh().catch(() => {}), 15_000);
     }
-    act($("ad-make"), async () => { say("الفريق يعمل."); await request("academy/ads", { body: {} }); say("جاهز لمراجعتك."); });
+    for (const [id, kind] of [["ad-make", "academy"], ["ad-product", "product"]]) act($(id), async () => { say("الفريق يعمل."); await request("academy/ads", { body: { kind } }); say("جاهز لمراجعتك."); });
     return { start: () => refresh().catch(error => say(error.message)), clear() { session++; clearTimeout(timer); $("ad-list").replaceChildren(); } };
 })();

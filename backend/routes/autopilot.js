@@ -3,6 +3,8 @@
 const express = require("express");
 const { CycleError } = require("../services/autopilot");
 
+const demand = require("../data/demandProducts.json");
+
 function createAutopilotRouter(autopilot, { auth = require("../security/ownerAuth"), audit = () => {} } = {}) {
     const router = express.Router();
     router.use(auth);
@@ -15,6 +17,7 @@ function createAutopilotRouter(autopilot, { auth = require("../security/ownerAut
         }
     };
     router.get("/", (req, res) => res.json(autopilot.view(req.owner.id)));
+    router.get("/demand", (_req, res) => res.json(demand));
     router.post("/settings", wrap(async (req, res) => {
         const s = autopilot.update(req.owner.id, req.body ?? {});
         audit(req.owner.id, "autopilot_settings", { enabled: s.enabled, mode: s.mode, stores: s.stores });
