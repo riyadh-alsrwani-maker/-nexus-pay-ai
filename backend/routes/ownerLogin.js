@@ -66,7 +66,7 @@ router.post("/login", ipLimit, ownerLimit, async (req, res) => {
                 success: false, message: "رقم الجوال المدخل لا يطابق الرقم المعتمد لحساب المالك."
             });
             return res.status(result.status).json({ success: false,
-                message: result.status === 429 ? "تم بلوغ حد طلب رموز التحقق مؤقتًا. حاول لاحقًا." : "تعذّر إرسال رمز التحقق." });
+                message: result.status === 429 ? result.wait === "minute" ? "أُرسل رمز قبل أقل من دقيقة. انتظر دقيقة ثم حاول." : "بلغت حد رموز التحقق خلال 24 ساعة. حاول لاحقًا." : "تعذّر إرسال رمز التحقق." });
         }
 
         // Recheck current account inside an immediate transaction after the async

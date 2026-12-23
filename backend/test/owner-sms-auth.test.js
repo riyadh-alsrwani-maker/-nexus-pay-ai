@@ -130,6 +130,16 @@ test("SMS login authenticates the password and phone, rejects replay and protect
     const saudiChallenge = (await saudi.json()).challenge;
     const saudiCode = /\b\d{6}\b/.exec(delivered[2].body)[0];
     assert.equal((await post("login/sms/verify", { challenge: saudiChallenge, code: saudiCode })).status, 200);
+    // Codes that ended in a sign-in do not lock the owner out; ten unused ones do, and so do forty in all.
+    const owner = db.prepare("SELECT id FROM users WHERE role='owner'").get().id, hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    const fill = (n, used) => { db.prepare("DELETE FROM owner_login_challenges").run();
+        for (let i = 0; i < n; i++) db.prepare("INSERT INTO owner_login_challenges (user_id, token_hash, created_at, expires_at, consumed_at) VALUES (?,?,?,?,?)")
+            .run(owner, crypto.randomBytes(32).toString("hex") + "." + crypto.randomBytes(32).toString("hex"), hourAgo, hourAgo, used ? hourAgo : null); };
+    const saudiLogin = { ...login, phone: "0501234567", phoneCountry: "SA" };
+    fill(10, false); assert.equal((await post("login", saudiLogin)).status, 429);
+    fill(40, true); assert.equal((await post("login", saudiLogin)).status, 429);
+    fill(20, true); assert.equal((await post("login", saudiLogin)).status, 202);
+    delivered.pop();
     db.prepare("UPDATE users SET mfa_enabled=1 WHERE role='owner'").run();
     assert.equal((await post("login", login)).status, 409);
     assert.equal(delivered.length, 3);
