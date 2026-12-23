@@ -9,8 +9,9 @@ class SupplierError extends Error {}
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
-// Shipping above twice the product's cost cannot meet local prices, so such products are left out, and very cheap ones are not searched.
-const MAX_SHIPPING_SHARE = 2, MIN_USD = 5;
+// Cheap products are welcome while their shipping is cheap. Shipping above both twice the cost and 25 SAR cannot meet local prices,
+// and once a cycle has met that several times, its remaining searches start from dearer products.
+const tooDear = row => row.shipping > Math.max(row.cost * 2, 25), DEAR_LIMIT = 5, CHEAP_USD = 1, SOLID_USD = 10;
 // A pasted key often brings its variable name, quotes, spaces or invisible marks along; none of these belong to a CJ key.
 const cleanKey = raw => String(raw ?? "").replace(/^\s*NEXUS_CJ_API_KEY\s*=/, "").replace(/[\s"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 // Says what is wrong with the shape of a refused key without showing any of it.
@@ -135,7 +136,8 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
-                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock, startSellPrice: MIN_USD } });
+                const solid = (stats.dearShipping ?? 0) >= DEAR_LIMIT;
+                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock, startSellPrice: solid ? SOLID_USD : CHEAP_USD } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
                 // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
@@ -149,13 +151,13 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                 }
                 let kept = 0;
                 for (const { id } of [...single, ...unknown].slice(0, 15)) {
-                    if (kept >= perQuery) break;
+                    if (kept >= perQuery || (!solid && (stats.dearShipping ?? 0) >= DEAR_LIMIT)) break;
                     count("opened");
                     const product = await call("/product/query", { params: { pid: id } });
                     if (product?.variants?.length !== 1) { count("variants"); continue; }
                     if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
                     const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
-                    if (row && row.shipping > row.cost * MAX_SHIPPING_SHARE) { count("dearShipping"); continue; }
+                    if (row && tooDear(row)) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
                 }
             }

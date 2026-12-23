@@ -36,15 +36,17 @@ function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(
     return { pilot, calls, db, say };
 }
 
-test("prices land inside the 20-30% margin after cost, shipping and fees, or are refused", () => {
+test("prices keep the smallest margin and at least 5 riyals of profit after cost, shipping and fees", () => {
     for (const cost of [3, 12, 37, 60, 145, 900]) for (const shipping of [0, 25]) for (const vatPercent of [0, 15]) {
         const s = { ...rules.DEFAULTS, vatPercent }, item = { cost, shipping }, offer = rules.priceFor(item, s);
         assert.ok(offer, cost + "/" + shipping);
-        assert.ok(offer.percent >= 20 && offer.percent <= 30, JSON.stringify(offer));
+        assert.ok(offer.percent >= 10 && offer.profit >= 5 && (offer.percent <= 30 || offer.profit <= 8), JSON.stringify(offer));
+        assert.ok(offer.price >= rules.floorPrice(item, s));
         const net = offer.price / (1 + vatPercent / 100);
         assert.ok(Math.abs(offer.profit - (net - cost - shipping - 1 - offer.price * 0.03)) < 0.011);
     }
-    assert.deepEqual(rules.priceFor({ cost: 60, shipping: 25 }, rules.DEFAULTS), { price: 119, profit: 29.43, percent: 24.73 });
+    assert.deepEqual(rules.priceFor({ cost: 60, shipping: 25 }, rules.DEFAULTS), { price: 104, profit: 14.88, percent: 14.31 });
+    assert.deepEqual(rules.priceFor({ cost: 4, shipping: 12 }, rules.DEFAULTS), { price: 24, profit: 6.28, percent: 26.17 });
     assert.throws(() => rules.cleanSettings({ minMargin: 40 }), RangeError);
     assert.throws(() => rules.cleanSettings({ enabled: "yes" }), RangeError);
 });
@@ -74,9 +76,9 @@ test("review mode prepares without listing; publish mode lists safe products wit
     assert.deepEqual((({ prepared, listed }) => ({ prepared, listed }))(await pilot.start(1)), { prepared: 1, listed: 0 });
     assert.equal(calls.list.length, 0);
     const item = pilot.view(1).items[0];
-    assert.equal(item.price, 119);
+    assert.equal(item.price, 104);
     assert.equal(await pilot.listItem(1, item.id, true), "published");
-    assert.equal(calls.list[0].item.price, 119);
+    assert.equal(calls.list[0].item.price, 104);
     assert.match(calls.list[0].item.html, /&lt;b&gt;/);
 
     const auto = setup();
@@ -107,7 +109,7 @@ test("only what the approval agent accepts is listed; a rejected product costs n
     for (const [verdict, status, listed] of [
         [{ decision: "reject", reason: "أغلى من السوق" }, "rejected", 0],
         [{ decision: "hold", reason: "تحقق من الشهادة" }, "review", 0],
-        [{ decision: "approve", reason: "جيد", local: 100, source: "https://shop.example/x" }, "rejected", 0], // 119 against a local 100
+        [{ decision: "approve", reason: "جيد", local: 90, source: "https://shop.example/x" }, "rejected", 0], // 104 against a local 90
         [{ decision: "approve", reason: "جيد", local: 100 }, "published", 1], // a local price without a source is not used
         [{ decision: "yes" }, "review", 0], ["ليس JSON", "review", 0]]) {
         const { pilot, calls } = setup({ verdict });
@@ -122,13 +124,13 @@ test("only what the approval agent accepts is listed; a rejected product costs n
 });
 
 test("the agent may move the price only inside the owner's margin", async () => {
-    for (const [price, expected] of [[115, 115], [90, 119], [400, 119], ["x", 119]]) {
+    for (const [price, expected] of [[99, 99], [115, 115], [90, 104], [400, 104], ["x", 104]]) {
         const { pilot, calls } = setup({ verdict: { decision: "approve", reason: "جيد", price } });
         pilot.importRows(1, [row("A1")]);
         pilot.update(1, { enabled: true, mode: "publish" });
         await pilot.start(1);
         const item = pilot.view(1).items[0];
-        assert.equal(calls.list[0].item.price, expected); assert.ok(item.margin >= 20 && item.margin <= 30); assert.equal(item.verdict.decision, "approve");
+        assert.equal(calls.list[0].item.price, expected); assert.ok(item.margin >= 10 && item.margin <= 30); assert.equal(item.verdict.decision, "approve");
     }
 });
 
@@ -355,4 +357,19 @@ test("a rejected product gives its place to the next choice, within the day's nu
     assert.deepEqual([some.listed, some.checks, some.result.refusals.map(x => x.reason)], [["P1", "P3"], 4, ["سبب P0", "سبب P2"]]);
     const none = await run(["P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]);
     assert.deepEqual([none.listed.length, none.checks], [0, 6]);
+});
+
+test("the first default margins move once to the owner's smaller profit, and margins he chose himself stay", () => {
+    const db = new Database(":memory:"), runtime = { activeOwnerId: () => 1, ready: () => true }, publisher = { configured: () => false };
+    const open = () => createAutopilot(db, { runtime, publisher });
+    open().close();
+    const save = (owner, state) => db.prepare("INSERT OR REPLACE INTO autopilot_settings(owner_id,state) VALUES (?,?)").run(owner, JSON.stringify(state));
+    save(1, { ...rules.DEFAULTS, minMargin: 20, targetMargin: 25, minProfit: undefined, maxShipDays: 20 });
+    save(2, { ...rules.DEFAULTS, minMargin: 22, targetMargin: 28, minProfit: undefined });
+    let pilot = open(), pick = owner => { const { minMargin, targetMargin, minProfit, maxShipDays } = pilot.view(owner).settings; return [minMargin, targetMargin, minProfit, maxShipDays]; };
+    assert.deepEqual([pick(1), pick(2)], [[10, 15, 5, 20], [22, 28, 5, 12]]);
+    pilot.update(1, { minMargin: 20, targetMargin: 25 });
+    pilot.close(); pilot = open();
+    assert.deepEqual(pick(1), [20, 25, 5, 20]); // his later choice is not touched
+    pilot.close();
 });

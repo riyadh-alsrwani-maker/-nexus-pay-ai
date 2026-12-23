@@ -13,7 +13,7 @@ Two jobs only: choose the product and its price; market it.
 
 1. Find. Search every category and source: TikTok trends and best sellers, AliExpress, Alibaba, Temu, Amazon, Noon. A views count is interest, not sales; look for a second sign.
 2. Check. The supplier ships to the buyer's country, and cost, shipping, days, stock and photo permission are known. No brand copies, no medicine, nothing that needs a licence we lack.
-3. Price. Landed cost plus payment fees plus 20-30% margin, and not above the same product in local shops. If it does not fit, drop it.
+3. Price. Landed cost plus payment fees plus a small honest margin (at least 10% and 5 SAR; 5-20 SAR a sale is fine), on the cheapest shipping, and not above the same product in local shops. If it does not fit, drop it.
 4. Film. Study how the best TikTok videos sell: first two seconds, angle, length, sound, call to action. Take the method, never the footage, music, words or face of another account. Every film is our own.
 5. Publish on MIRACLE's accounts (TikTok, Instagram, YouTube, and X @MIRACLE4nm) for the whole world: Arabic for the Gulf, English for the rest, and only to countries the supplier serves.
 6. Measure orders and margin. Repeat what sells, stop what does not.

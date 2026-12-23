@@ -3,7 +3,7 @@
 // Deterministic rules for the reseller autopilot. Prices, margins and publishing gates are computed here, never by a model.
 
 const DEFAULTS = Object.freeze({
-    enabled: false, mode: "review", minMargin: 20, targetMargin: 25, maxMargin: 30, feePercent: 3, feeFixed: 1, vatPercent: 0,
+    enabled: false, mode: "review", minMargin: 10, targetMargin: 15, maxMargin: 30, minProfit: 5, feePercent: 3, feeFixed: 1, vatPercent: 0,
     dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"], countries: ["SA"]
 });
 const MODES = ["review", "draft", "publish"];
@@ -26,14 +26,23 @@ function margin(price, item, s) {
 }
 
 // Picks a price inside the owner's margin range, preferring one that ends in 9. Returns null when none exists.
+// The lowest price that keeps both the owner's smallest margin and smallest profit in riyals.
+function floorPrice(item, s) {
+    const net = 1 / (1 + s.vatPercent / 100), fee = s.feePercent / 100, spent = item.cost + item.shipping + s.feeFixed;
+    const byMargin = net * (1 - s.minMargin / 100) - fee, byProfit = net - fee;
+    if (!(byMargin > 0) || !(byProfit > 0) || !(item.cost > 0)) return null;
+    return Math.ceil(Math.max(spent / byMargin, (spent + s.minProfit) / byProfit) - 1e-9);
+}
+
 function priceFor(item, s) {
-    const share = (1 - s.targetMargin / 100) / (1 + s.vatPercent / 100) - s.feePercent / 100;
-    if (!(share > 0) || !(item.cost > 0)) return null;
-    const target = (item.cost + item.shipping + s.feeFixed) / share;
-    const fits = price => { const m = margin(price, item, s).percent; return m >= s.minMargin && m <= s.maxMargin; };
+    const share = (1 - s.targetMargin / 100) / (1 + s.vatPercent / 100) - s.feePercent / 100, floor = floorPrice(item, s);
+    if (!(share > 0) || floor === null) return null;
+    const target = Math.max(floor, (item.cost + item.shipping + s.feeFixed) / share);
+    // On a cheap product the smallest profit alone may pass the highest margin; a few riyals over it is allowed then.
+    const fits = price => { const m = margin(price, item, s); return price >= floor && m.percent >= s.minMargin && (m.percent <= s.maxMargin || m.profit <= s.minProfit + 3); };
     const base = Math.floor(target / 10) * 10;
-    const nines = [base - 1, base + 9, base + 19].filter(price => price > 0 && fits(price)).sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
-    const price = nines[0] ?? [Math.ceil(target), round(target)].find(fits);
+    const nines = [base - 1, base + 4, base + 9, base + 19].filter(price => price > 0 && fits(price)).sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    const price = nines[0] ?? [Math.ceil(target), floor].find(fits);
     return price === undefined ? null : { price, ...margin(price, item, s) };
 }
 
@@ -57,7 +66,7 @@ function cleanSettings(input, current = DEFAULTS) {
         s[key] = value;
     };
     number("minMargin", 5, 80); number("targetMargin", 5, 80); number("maxMargin", 5, 80);
-    number("feePercent", 0, 20); number("feeFixed", 0, 50); number("vatPercent", 0, 25);
+    number("minProfit", 0, 100); number("feePercent", 0, 20); number("feeFixed", 0, 50); number("vatPercent", 0, 25);
     number("dailyLimit", 1, 10, true); number("minStock", 1, 1000, true);
     number("maxProducts", 1, 200, true); number("maxShipDays", 3, 30, true); number("everyHours", 2, 24, true);
     if (input.autoSource !== undefined) { if (typeof input.autoSource !== "boolean") throw new RangeError("autoSource"); s.autoSource = input.autoSource; }
@@ -91,4 +100,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, lanes, needsEnglish, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

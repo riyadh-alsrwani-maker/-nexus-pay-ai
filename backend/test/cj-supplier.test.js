@@ -301,3 +301,20 @@ test("the CJ check quotes real shipping per country, and a missing quote does no
     empty = true;
     assert.match((await supplier.check()).text, /^متصل/);
 });
+
+test("cheap products pass with cheap shipping; after several costly quotes the search moves to dearer products", async () => {
+    const run = async usd => {
+        const starts = []; let opened = 0;
+        const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+            const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+            if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+            if (pathname.endsWith("/listV2")) { starts.push(searchParams.get("startSellPrice")); return ok({ content: [{ productList: Array.from({ length: 20 }, (_, i) => ({ id: starts.length + "-" + i })) }] }); }
+            if (pathname.endsWith("/product/query")) { opened++; return ok({ productNameEn: "Item", bigImage: "https://a.example/1.jpg", variants: [variant(searchParams.get("pid"), { variantSellPrice: 1 })] }); }
+            return ok([{ logisticAging: "5-9", logisticPrice: usd }]);
+        } });
+        const stats = {}, rows = [...await supplier.search(["a"], { maxShipDays: 12, minStock: 5, stats }), ...await supplier.search(["b"], { maxShipDays: 12, minStock: 5, stats })];
+        return { rows: rows.length, starts, opened };
+    };
+    assert.deepEqual(await run(4), { rows: 6, starts: ["1", "1"], opened: 6 });
+    assert.deepEqual(await run(16), { rows: 0, starts: ["1", "10"], opened: 20 }); // 5 checks, then 15 of the dearer ones
+});
