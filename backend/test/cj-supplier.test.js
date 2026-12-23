@@ -51,6 +51,7 @@ function pilotWith(supplier, now = { value: Date.parse("2026-12-22T09:00:00Z") }
         asked.push(agent);
         const id = String(tasks.size + 1), skus = [...input.matchAll(/^(S\d+) \|/gm)].map(m => m[1]);
         tasks.set(id, { status: "completed", text: JSON.stringify(agent === "ARABIC_COPYWRITER" ? { title: "مشبك", intro: "أنيق", benefits: ["خفيف"] } :
+            agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "سعر مناسب" } :
             { ideas: [{ name: "شال", why: "شتاء", query: "winter shawl" }, { name: "x", why: "y", query: "a&b=c" }], picks: skus.map(sku => ({ sku, score: 90, why: "طلب" })) }) });
         return id;
     } };
@@ -63,13 +64,14 @@ const feedRow = (sku, extra) => ({ sku, name: "Hair clip", category: "Hair", sup
 test("the autopilot sources only after the owner's switch, stops at the test size, and reuses the scout's phrases", async () => {
     const queries = [];
     const supplier = { configured: () => true, async search(q, o) { queries.push(q); assert.equal(o.maxShipDays, 12); return ["S1", "S2", "S3", "S4"].map(sku => feedRow(sku)); }, async refresh(sku) { return feedRow(sku); } };
-    const { pilot, asked } = pilotWith(supplier);
+    const { pilot, asked, now } = pilotWith(supplier);
     pilot.update(1, { enabled: true, mode: "publish", maxProducts: 3, dailyLimit: 2 });
     await pilot.start(1);
     assert.equal(queries.length, 0);
     pilot.update(1, { autoSource: true });
     assert.deepEqual((({ sourced, listed }) => ({ sourced, listed }))(await pilot.start(1)), { sourced: 4, listed: 2 });
     assert.deepEqual(queries[0], ["winter shawl"]);
+    now.value += 86_400_000; // the daily number starts again
     assert.equal((await pilot.start(1)).listed, 1);
     const before = asked.length, done = await pilot.start(1);
     assert.equal(done.full, true);
