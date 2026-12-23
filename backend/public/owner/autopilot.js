@@ -61,6 +61,7 @@ window.autopilotUI = (() => {
         if (!data.running && data.lastRun?.supplierReached) $("ap-state").textContent += data.lastRun.sourced ? ` CJ متصل، ووصل منه ${data.lastRun.sourced} منتجًا جديدًا.` : " CJ متصل، ولم يصل منه منتج جديد في هذه الدورة." + whyEmpty(data.lastRun.supplierStats ?? {});
         if (!data.running && data.lastRun?.ok && data.lastRun.picked === 0) $("ap-state").textContent += data.lastRun.catalogue
             ? ` كان أمام الوكيل ${data.lastRun.catalogue} منتجًا ضمن هامشك، ولم يختر منها شيئًا.` : " لا يوجد منتج ضمن هامشك بعد، فلم يكن أمام الوكيل ما يختاره.";
+        if (!data.running && data.lastRun?.refusals?.length) $("ap-state").textContent += " أسباب الرفض: " + data.lastRun.refusals.map(x => x.name + " (" + x.reason.replace(/[.،\s]+$/, "") + ")").join("؛ ") + ".";
         if (!data.running && data.lastRun?.swapped) $("ap-state").textContent += " استبدل الوكلاء منتجًا في المتجر بمنتج أقوى.";
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
         if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";
