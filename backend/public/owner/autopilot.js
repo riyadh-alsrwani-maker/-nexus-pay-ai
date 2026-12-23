@@ -102,6 +102,10 @@ window.autopilotUI = (() => {
         if (item.status !== "rejected") card.append(details, actions);
         for (const [store, listing] of Object.entries(item.listings)) if (listing.visible && /^https:\/\//.test(listing.url ?? "")) {
             const a = el("a", "افتح في " + STORE[store]); a.href = listing.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
+            // X counts any link as 23 characters; a caption that does not fit gives way to the product title.
+            const caption = item.copy.caption && [...item.copy.caption].length <= 250 ? item.copy.caption : item.copy.title;
+            const x = el("a", "انشره في X"); x.href = "https://x.com/intent/post?" + new URLSearchParams({ text: caption, url: listing.url }); x.target = "_blank"; x.rel = "noopener noreferrer";
+            card.append(" · ", x);
         }
         return card;
     }
