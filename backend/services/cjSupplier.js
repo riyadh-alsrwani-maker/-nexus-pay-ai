@@ -73,8 +73,8 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     }
 
     // Cheapest shipping method whose slowest estimate still meets the owner's delivery limit.
-    async function shipping(vid, { country, maxShipDays, stats = {} }) {
-        const options = await call("/logistic/freightCalculate", { body: { startCountryCode: "CN", endCountryCode: country, products: [{ quantity: 1, vid }] } });
+    async function shipping(vid, { origin = "CN", country, maxShipDays, stats = {} }) {
+        const options = await call("/logistic/freightCalculate", { body: { startCountryCode: origin, endCountryCode: country, products: [{ quantity: 1, vid }] } });
         const priced = (Array.isArray(options) ? options : []).map(option => ({ days: Math.max(...(String(option.logisticAging ?? "").match(/\d+/g) ?? [Infinity]).map(Number)),
             cost: Math.max(Number(option.totalPostageFee) || 0, Number(option.logisticPrice) || 0) }))
             .filter(option => option.cost > 0 && Number.isFinite(option.days));
@@ -85,10 +85,10 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     }
 
     // The product answer usually carries stock per country; when it does not, the stock endpoint is asked.
-    async function chinaStock(variant) {
+    async function stockIn(origin, variant) {
         const places = Array.isArray(variant.inventories) && variant.inventories.length ? variant.inventories
             : await call("/product/stock/queryByVid", { params: { vid: variant.vid } });
-        return (Array.isArray(places) ? places : []).filter(place => place.countryCode === "CN")
+        return (Array.isArray(places) ? places : []).filter(place => place.countryCode === origin)
             .reduce((sum, place) => sum + (Number(place.totalInventory ?? place.totalInventoryNum ?? place.storageNum) || 0), 0);
     }
 
@@ -96,11 +96,11 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         const cost = Number(variant.variantSellPrice), weight = Number(variant.variantWeight);
         const stats = options.stats ?? {}, skip = reason => { stats[reason] = (stats[reason] ?? 0) + 1; return null; };
         if (!(cost > 0) || !(weight > 0) || !variant.vid) return skip("incomplete");
-        const stock = await chinaStock(variant);
+        const origin = options.origin ?? "CN", stock = await stockIn(origin, variant);
         if (!stock || stock < (options.minStock ?? 0)) return skip("stock");
         const freight = await dearestShipping(variant.vid, options);
         return freight && { sku: variant.variantSku, name: product.productNameEn, category: product.categoryName ?? "", supplier: NAME, cost: round(cost * USD_TO_SAR),
-            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, url: "" };
+            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, url: "", origin };
     }
 
     return {
@@ -112,10 +112,10 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         },
         // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
-        async search(queries, { perQuery = 3, countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
+        async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
-                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: "CN", startWarehouseInventory: minStock } });
+                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
                 // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
@@ -134,17 +134,17 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     const product = await call("/product/query", { params: { pid: id } });
                     if (product?.variants?.length !== 1) { count("variants"); continue; }
                     if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
-                    const row = await toRow(product, product.variants[0], { countries, maxShipDays, minStock, stats });
+                    const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
                     if (row) { rows.push(row); kept++; }
                 }
             }
             return rows;
         },
         // Current cost, stock and shipping of one listed SKU. null means it can no longer be sold on these terms.
-        async refresh(sku, { countries = ["SA"], maxShipDays }) {
+        async refresh(sku, { origin = "CN", countries = ["SA"], maxShipDays }) {
             const product = await call("/product/query", { params: { variantSku: sku } });
             const variant = product?.variants?.find(item => item.variantSku === sku);
-            return variant ? toRow(product, variant, { countries, maxShipDays }) : null;
+            return variant ? toRow(product, variant, { origin, countries, maxShipDays }) : null;
         }
     };
 }

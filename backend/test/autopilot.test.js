@@ -301,3 +301,35 @@ test("when the web names no exact product, the scout chooses from the catalogue 
         pilot.close();
     }
 });
+
+test("a US-warehouse product stays hidden until it is in a shipping profile that covers the US alone", async () => {
+    const run = async ({ countries = ["US"], denied = false, linkError = [] } = {}) => {
+        const calls = [], env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "id", NEXUS_SHOPIFY_CLIENT_SECRET: "s" };
+        const publisher = createPublisher({ env, fetchImpl: async (url, options) => {
+            const reply = data => new Response(JSON.stringify(data)), body = options.body && JSON.parse(options.body), q = body?.query ?? "";
+            if (url.endsWith("/access_token")) return reply({ access_token: "t", expires_in: 86399 });
+            if (q.includes("currencyCode")) return reply({ data: { shop: { currencyCode: "SAR" } } });
+            calls.push({ name: /(deliveryProfiles|productSet|deliveryProfileUpdate|productUpdate|publishablePublish|publications)\(/.exec(q)[1], variables: body.variables });
+            if (q.includes("deliveryProfiles(")) return reply(denied ? { errors: [{ message: "Access denied" }] } : { data: { deliveryProfiles: { nodes: [{ id: "gp", name: "General", default: true, profileLocationGroups: [] },
+                { id: "us", name: "MIRACLE US", default: false, profileLocationGroups: [{ locationGroupZones: { nodes: [{ zone: { countries: countries.map(countryCode => ({ code: { countryCode, restOfWorld: false } })) } }] } }] }] } } });
+            if (q.includes("productSet(")) return reply({ data: { productSet: { product: { id: "p", variants: { nodes: [{ id: "v" }] } }, userErrors: [] } } });
+            if (q.includes("deliveryProfileUpdate(")) return reply({ data: { deliveryProfileUpdate: { userErrors: linkError } } });
+            if (q.includes("productUpdate(")) return reply({ data: { productUpdate: { userErrors: [] } } });
+            if (q.includes("publications(")) return reply({ data: { publications: { nodes: [{ id: "pub", name: "Online Store" }] } } });
+            return reply({ data: { publishablePublish: { userErrors: [] } } });
+        } });
+        const item = { sku: "U-1", title: "Clip", html: "<p>x</p>", price: 119, cost: 60, stock: 40, weight: 0.5, image: "https://cdn.example/a.jpg", origin: "US" };
+        const error = await publisher.list("shopify", item, true).then(() => null, e => e.message);
+        return { calls, error, names: calls.map(call => call.name) };
+    };
+    const good = await run();
+    assert.equal(good.error, null);
+    assert.deepEqual(good.names, ["deliveryProfiles", "productSet", "deliveryProfileUpdate", "productUpdate", "publications", "publishablePublish"]);
+    assert.equal(good.calls[1].variables.input.status, "DRAFT");
+    assert.deepEqual(good.calls[2].variables, { id: "us", profile: { variantsToAssociate: ["v"] } });
+    assert.match((await run({ denied: true })).error, /write_shipping/);
+    const wide = await run({ countries: ["US", "SA"] });
+    assert.deepEqual([/دولًا غير أمريكا/.test(wide.error), wide.names], [true, ["deliveryProfiles"]]);
+    const broken = await run({ linkError: [{ message: "x" }] });
+    assert.ok(/بقي المنتج مخفيًا/.test(broken.error) && !broken.names.includes("productUpdate"));
+});

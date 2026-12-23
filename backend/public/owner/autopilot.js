@@ -8,7 +8,7 @@ window.autopilotUI = (() => {
     const FIELD = { sku: "الرمز", name: "الاسم", cost: "التكلفة", shipping: "الشحن", stock: "المخزون", weight: "الوزن" };
     const HEADERS = { sku: ["sku", "الرمز", "رمز المنتج"], name: ["name", "الاسم", "اسم المنتج"], category: ["category", "الفئة", "التصنيف"], cost: ["cost", "التكلفة", "سعر المورد"],
         shipping: ["shipping", "الشحن"], stock: ["stock", "المخزون", "الكمية"], weight: ["weight", "الوزن", "الوزن (كجم)"], image: ["image", "رابط الصورة", "الصورة"], url: ["url", "رابط المنتج", "الرابط"], supplier: ["supplier", "المورد"] };
-    const COUNTRY = {"SA": "السعودية", "AE": "الإمارات", "KW": "الكويت", "QA": "قطر", "BH": "البحرين", "OM": "عُمان", "JO": "الأردن", "CA": "كندا", "AU": "أستراليا", "NZ": "نيوزيلندا", "SG": "سنغافورة", "MY": "ماليزيا"};
+    const COUNTRY = {"SA": "السعودية", "AE": "الإمارات", "KW": "الكويت", "QA": "قطر", "BH": "البحرين", "OM": "عُمان", "JO": "الأردن", "CA": "كندا", "AU": "أستراليا", "NZ": "نيوزيلندا", "SG": "سنغافورة", "MY": "ماليزيا", "US": "أمريكا"};
     // Why a search that worked brought nothing, in the owner's words.
     function whyEmpty(x) {
         const parts = [x.variants && `${x.variants} له ألوان أو مقاسات متعددة`,
