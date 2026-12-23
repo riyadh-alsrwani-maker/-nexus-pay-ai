@@ -15,7 +15,7 @@ window.liveAgentsUI = (() => {
         { id: "academy", name: "أكاديمية التداول", city: "الدوحة", lat: 25.29, lon: 51.53, label: [10, 34], agents: ["TRADING_PROFESSOR", "MARKET_SCREENER", "TRADE_ANALYST", "ENTRY_TIMER", "MARKET_WATCHER", "TIME_MACHINE", "BUDGET_PLANNER", "RISK_GATEKEEPER", "PAPER_BROKER", "HONEST_AUDITOR"] }
     ];
     const AGENTS = {
-        CENTRAL_ORCHESTRATOR: ["المنسّق العام", "يحوّل هدفك إلى خطة قصيرة ويوزّعها على الفرق ويتابع التقدّم."],
+        CENTRAL_ORCHESTRATOR: ["المدير التنفيذي", "تتحدث معه في تبويب «المدير التنفيذي»، فيوزّع العمل على الوكلاء ويراجعه."],
         OPPORTUNITY_SCOUT: ["باحث الفرص", "يبحث يوميًا عن فرص دخل لـ MIRACLE من بيانات متاجرك والأسواق، مع اختبار مجاني لكل فكرة."],
         MARKET_INTELLIGENCE: ["محلل الأسواق", "يقارن أسواق الخليج وإفريقيا بالمؤشرات العامة ويذكر البيانات الناقصة."],
         STORE_STRATEGIST: ["استراتيجي المتاجر", "يحوّل تحليل متجر ناجح إلى خطة إطلاق أصلية لسوق واحد."],

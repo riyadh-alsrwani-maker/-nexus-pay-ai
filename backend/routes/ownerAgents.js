@@ -225,4 +225,18 @@ router.adRuntime = {
         return task && task.input.agent === "CONTENT_CREATOR" ? { status: task.status, text: task.result?.text } : null;
     }
 };
+// Chief executive: plans on the owner's automation model; its researchers may search the web where that model can.
+router.ceoRuntime = {
+    ...router.professorRuntime,
+    submit(ownerId, agent, input, options) {
+        const provider = automationProvider();
+        if (!provider || ownerId !== activeOwnerId()) return null;
+        const result = orchestrator.submit(ownerId, { agent, provider, input }, options);
+        return result.status === 202 ? result.task.id : null;
+    },
+    result(ownerId, id) {
+        const task = id && queue?.get(ownerId, id);
+        return task ? { status: task.status, text: task.result?.text } : null;
+    }
+};
 module.exports = router;

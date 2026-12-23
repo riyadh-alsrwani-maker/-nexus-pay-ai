@@ -36,3 +36,9 @@ providers with fallback. Use it only on your own computer, with your own API key
 npm i -g omniroute            # then open the dashboard on http://localhost:20128
 ANTHROPIC_BASE_URL=http://localhost:20128 claude   # one session through the gateway
 ```
+
+## Design skills — Design DNA, Motion Design, GSAP (all MIT)
+In `.claude/skills/`: `design-dna` (zanwei), `motion-design` (LottieFiles) and six `gsap-*` skills (GreenSock, official).
+They guide interface work on this repository. The GSAP library itself is `backend/public/owner/vendor/gsap.min.js`, under
+GreenSock's standard no-charge licence (https://gsap.com/standard-license). MIRACLE's motion is the calm "Premium" style:
+350–600 ms, no bounce, and still when the device asks for reduced motion.

@@ -25,6 +25,9 @@
 <script src="/owner/ad-team.js" defer></script>
 <script src="/owner/demand.js" defer></script>
 <script src="/owner/arena.js" defer></script>
+<script src="/owner/vendor/gsap.min.js" defer></script>
+<script src="/owner/ceo-map.js" defer></script>
+<script src="/owner/ceo.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
 </head>
@@ -73,6 +76,7 @@
 </form>
 <section id="private" hidden>
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة" id="workspace-tabs">
+<a href="#ceo">المدير التنفيذي</a>
 <a href="#live-view">البث المباشر</a>
 <a href="#autopilot">البيع الآلي</a>
 <a href="#store-studio">استوديو المتاجر</a>
@@ -116,6 +120,23 @@
 <p id="la-status" class="la-status" role="status"></p>
 <div id="la-teams" class="la-teams"></div>
 </div>
+</section>
+<section id="ceo" class="workspace-section ceo" aria-labelledby="ceo-title">
+<header class="ceo-head"><h2 id="ceo-title">المدير التنفيذي</h2><p>تحدث معه وحده. يوزّع العمل على الوكلاء ويراجعه، والنشر في المتجر بموافقتك.</p></header>
+<div class="ceo-layout">
+<div id="ceo-stage" class="ceo-stage"><canvas id="ceo-canvas" role="img" aria-label="خريطة مهارات المدير التنفيذي. القائمة الكاملة أسفل الصفحة."></canvas>
+<div id="ceo-labels" class="ceo-labels"></div><button type="button" id="ceo-core" class="ceo-core">اسأل المدير</button>
+<div class="ceo-zoom"><button type="button" id="ceo-zoom-in" aria-label="تكبير الخريطة">+</button><button type="button" id="ceo-zoom-out" aria-label="تصغير الخريطة">−</button></div>
+<div id="ceo-pick" class="ceo-pick" hidden><b id="ceo-pick-name"></b><p id="ceo-pick-note"></p><div class="actions"><button type="button" id="ceo-pick-use">اطلب هذه المهارة</button><button type="button" id="ceo-pick-close">إغلاق</button></div></div></div>
+<div class="ceo-panel">
+<div id="ceo-talk" class="ceo-talk" role="log" aria-label="المحادثة مع المدير التنفيذي" tabindex="0"></div>
+<p id="ceo-status" class="ceo-status" role="status"></p>
+<div id="ceo-starts" class="ceo-starts"></div>
+<form id="ceo-form" class="ceo-form"><label for="ceo-text">رسالتك</label><textarea id="ceo-text" rows="3" maxlength="1000" required placeholder="مثال: ابحث عن أفضل منتج لرمضان وأعطني سعره"></textarea>
+<div class="actions"><button id="ceo-send">أرسل</button><button type="button" id="ceo-stop" hidden>أوقف العمل</button></div></form>
+</div></div>
+<h3>كل المهارات</h3>
+<div id="ceo-skills" class="ceo-skills"></div>
 </section>
 <section id="autopilot" class="workspace-section" aria-labelledby="ap-title">
 <header class="ap-head"><div><h2 id="ap-title" class="workspace-title">البيع الآلي · منتجات الموردين</h2>
