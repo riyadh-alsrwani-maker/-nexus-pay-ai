@@ -235,7 +235,7 @@ test("a paused search turn is continued with its content unchanged, and every st
 function scouted(answers) {
     const asked = [], tasks = new Map();
     const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_owner, id) => tasks.get(id),
-        submit(_owner, agent, input, options) { const id = String(tasks.size + 1); asked.push({ agent, input, options }); tasks.set(id, { status: "completed", text: answers[asked.length - 1] ?? "" }); return id; } };
+        submit(_owner, agent, input, options) { const id = String(tasks.size + 1); asked.push({ agent, input, options }); tasks.set(id, { status: "completed", text: answers[asked.length - 1] ?? "{\"picks\":[]}" }); return id; } };
     const pilot = createAutopilot(new Database(":memory:"), { runtime, clock: () => T0, pollMs: 1, publisher: { configured: () => false } });
     pilot.importRows(1, [row("A1")]);
     pilot.update(1, { enabled: true });
@@ -246,14 +246,14 @@ const IDEAS = "{\"ideas\":[{\"name\":\"حقيبة\",\"why\":\"سطر\nآخر\",\
 test("an answer wrapped in prose with braces and raw line breaks is read without a second request", async () => {
     const { pilot, asked } = scouted(["وجدت {نتائج} كثيرة:\n```json\n" + IDEAS + "\n```\nانتهى {تم}."]);
     assert.equal((await pilot.start(1)).ok, true);
-    assert.equal(asked.length, 1);
+    assert.equal(asked.length, 2); // the research, then the choice from the catalogue
     pilot.close();
 });
 
 test("a cut-off answer is rewritten once without a new search; two bad answers stop the cycle", async () => {
     const cut = IDEAS.slice(0, -14), good = scouted([cut, IDEAS]);
     assert.equal((await good.pilot.start(1)).ok, true);
-    assert.equal(good.asked.length, 2);
+    assert.equal(good.asked.length, 3);
     assert.equal(good.asked[1].options.webSearch, false);
     good.pilot.close();
     const bad = scouted([cut, "لا أستطيع"]), outcome = await bad.pilot.start(1);
@@ -279,4 +279,25 @@ test("routes need the owner's switch and supplier permission", async t => {
     assert.equal((await post("/settings", { enabled: true })).status, 200);
     assert.equal((await post("/items/none/publish", {})).status, 422);
     assert.equal((await post("/run", {})).status, 202);
+});
+
+test("when the web names no exact product, the scout chooses from the catalogue without a search and approval still decides", async () => {
+    for (const decision of ["approve", "reject"]) {
+        const asked = [], tasks = new Map(), listed = [];
+        const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent, input, options) {
+            asked.push({ agent, input, options });
+            const id = String(tasks.size + 1), scouts = asked.filter(call => call.agent === "OPPORTUNITY_SCOUT").length;
+            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? copy() : JSON.stringify(agent === "OFFER_PRICING_ANALYST" ? { decision, reason: "سبب" } :
+                scouts === 1 ? { ideas: [], picks: [] } : { picks: [{ sku: "A1", score: 80, why: "عملي" }, { sku: "NOPE", score: 99, why: "x" }] }) });
+            return id;
+        } };
+        const pilot = createAutopilot(new Database(":memory:"), { runtime, clock: () => T0, pollMs: 1, publisher: { configured: () => true, async list(_s, item) { listed.push(item.sku); return { id: "9", url: null }; }, async hide() {} } });
+        pilot.importRows(1, [row("A1")]);
+        pilot.update(1, { enabled: true, mode: "publish" });
+        assert.equal((await pilot.start(1)).picked, 1);
+        assert.deepEqual(asked.map(call => [call.agent, call.options.webSearch]).slice(0, 3), [["OPPORTUNITY_SCOUT", true], ["OPPORTUNITY_SCOUT", false], ["OFFER_PRICING_ANALYST", true]]);
+        assert.ok(asked.every(call => call.input.length <= 4000));
+        assert.deepEqual(listed, decision === "approve" ? ["A1"] : []);
+        pilot.close();
+    }
 });
