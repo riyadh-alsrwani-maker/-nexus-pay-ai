@@ -120,7 +120,7 @@
    "agent": "CONTENT_CREATOR",
    "state": "draft",
    "needs": "",
-   "method": "Write one caption for each named platform in plain Gulf Arabic, under 45 words, with up to 4 hashtags. No urgency, no unconfirmed claims."
+   "method": "Write one caption for each named platform in plain Gulf Arabic, under 45 words, with up to 4 hashtags (on X under 280 characters and at most 2). No urgency, no unconfirmed claims."
   },
   {
    "id": "carousel-designer",
@@ -210,7 +210,7 @@
    "agent": "CONTENT_CREATOR",
    "state": "draft",
    "needs": "النشر الآلي يحتاج ربط الحسابات",
-   "method": "Adapt one post to TikTok, Instagram Reels and YouTube Shorts: title, caption, hashtags, first comment. Same facts in all."
+   "method": "Adapt one post to TikTok, Instagram Reels, YouTube Shorts and X (@MIRACLE4nm): title, caption, hashtags, first comment. For X write one post under 280 characters with at most 2 hashtags; the product link goes in the first reply. Same facts in all."
   },
   {
    "id": "comment-replier",

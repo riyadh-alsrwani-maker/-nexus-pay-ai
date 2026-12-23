@@ -6,6 +6,7 @@ window.adTeamUI = (() => {
     const STATUS = { writing: "الكاتب يعمل", review: "ينتظر قرارك", approved: "معتمد", rejected: "مرفوض" };
     const POST = { sending: "يُنشر الآن", posted: "نُشر", shared: "نشرته بنفسك", failed: "لم يُنشر", uncertain: "غير مؤكد: افتح حسابك وتحقق قبل أن تعيد النشر" };
     const DOES = { strategist: "يختار الفكرة", writer: "يكتب النص", director: "يختار الفيديو", auditor: "يفحص الصدق", publisher: "ينشر بعد موافقتك", analyst: "يقيس الزوار" };
+    const X = { account: "MIRACLE4nm", limit: 280 }; // a free X account cannot post longer text
     let session = 0, timer, names = {};
     const say = text => { $("ad-status").textContent = text; };
     const act = (button, work) => { button.onclick = async () => { button.disabled = true; try { await work(); await refresh(); } catch (error) { say(error.message); } finally { button.disabled = false; } }; return button; };
@@ -27,7 +28,9 @@ window.adTeamUI = (() => {
             try { await navigator.share({ files: [film], text: caption }); say("إن لم يظهر النص في التطبيق فألصقه، فقد نسخناه لك."); } catch (error) { if (error.name !== "AbortError") say("لم تُفتح المشاركة. نزّل الفيديو وانشره من التطبيق."); }
         };
         copy.onclick = async () => { try { await navigator.clipboard.writeText(caption); say("نُسخ النص."); } catch { say("تعذّر النسخ. حدّد النص وانسخه."); } };
-        box.append(open, save, copy); return box;
+        const x = el("a", "انشر النص في X", "ad-save"); x.target = "_blank"; x.rel = "noopener noreferrer";
+        x.href = "https://x.com/intent/post?text=" + encodeURIComponent(caption);
+        box.append(open, save, copy, ...([...caption].length <= X.limit ? [x] : [])); return box;
     }
     function card(ad, data) {
         const box = el("article", null, "ad-card"), film = el("video"), body = el("div"), head = el("header"); head.append(el("h4", ad.title), el("span", STATUS[ad.status], "connect-badge"));
@@ -41,7 +44,9 @@ window.adTeamUI = (() => {
             for (const b of boxes) b.onchange = () => { yes.textContent = chosen().length ? "أوافق وانشر في " + chosen().map(id => data.channels[id]).join(" و") : "أوافق على هذا النص"; };
             act(yes, async () => { await request(`academy/ads/${ad.id}/decision`, { body: { approve: true, caption: text.value, channels: chosen() } }); say(chosen().length ? "وافقت. الناشر يعمل الآن." : "وافقت. انشره من جوالك."); });
             act(no, () => request(`academy/ads/${ad.id}/decision`, { body: { approve: false } }));
-            const row = el("div", null, "actions"); row.append(yes, no); body.append(label, ticks, row);
+            const count = el("p", null, "muted"), measure = () => { const n = [...text.value].length; count.textContent = `${n} حرفًا · ` + (n <= X.limit ? `يناسب X (‎@${X.account})` : `أطول من حد X وهو ${X.limit}. اختصره إن أردت نشره هناك`); };
+            text.oninput = measure; measure();
+            const row = el("div", null, "actions"); row.append(yes, no); body.append(label, count, ticks, row);
         } else if (ad.status !== "writing") body.append(el("p", ad.caption, "ad-text"));
         if (ad.status === "approved") {
             body.append(share(ad, ad.caption)); const marks = el("div", null, "ad-channels");

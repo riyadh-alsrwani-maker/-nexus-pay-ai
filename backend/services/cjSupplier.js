@@ -9,10 +9,20 @@ class SupplierError extends Error {}
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
+// A pasted key often brings its variable name, quotes, spaces or invisible marks along; none of these belong to a CJ key.
+const cleanKey = raw => String(raw ?? "").replace(/^\s*NEXUS_CJ_API_KEY\s*=/, "").replace(/[\s"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+// Says what is wrong with the shape of a refused key without showing any of it.
+function keyFault(key) {
+    if (/[*•]/.test(key)) return "المفتاح المحفوظ فيه نجوم، أي نُسخ وهو مخفي. انسخه بأيقونة النسخ في CJ";
+    if (/@mcp@/i.test(key)) return "المحفوظ رمز MCP وليس مفتاح API. اختر النوع API Key في CJ";
+    if (!/^CJ\d+@api@./i.test(key)) return `المفتاح المحفوظ لا يشبه مفتاح CJ (طوله ${key.length} حرفًا). يجب أن يبدأ بـ CJ ثم أرقام ثم @api@`;
+    return `شكل المفتاح صحيح (طوله ${key.length} حرفًا) لكن CJ لا يعرفه. أنشئ مفتاحًا جديدًا وتأكد أن حالته Activated`;
+}
 const round = value => Math.round(value * 100) / 100;
 
 function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, gapMs = 1100, timeoutMs = 30_000 } = {}) {
     let token = null, next = 0;
+    const key = cleanKey(env.NEXUS_CJ_API_KEY);
 
     // CJ limits the request rate per account, so calls run one at a time with a gap.
     async function call(path, { params, body, auth = true } = {}) {
@@ -28,13 +38,14 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         if (response.status === 401) { token = null; throw new SupplierError("CJ: مفتاح الربط غير صالح"); }
         if (response.status === 429) { await response.body?.cancel().catch(() => {}); throw new SupplierError("CJ: تجاوزنا حد الطلبات. نعيد المحاولة في الدورة القادمة"); }
         try { result = await readJson(response, 4 * 1024 * 1024); } catch { throw new SupplierError("CJ: رد غير مفهوم من المورد"); }
+        if (Number(result.code) === 1600005) throw new SupplierError("CJ: " + keyFault(key) + " (1600005)");
         if (!response.ok || result.result !== true) throw new SupplierError("CJ: رفض المورد الطلب (" + (Number(result.code) || response.status) + ")");
         return result.data;
     }
 
     async function accessToken() {
         if (token && token.until > clock()) return token.value;
-        const data = await call("/authentication/getAccessToken", { body: { apiKey: env.NEXUS_CJ_API_KEY }, auth: false });
+        const data = await call("/authentication/getAccessToken", { body: { apiKey: key }, auth: false });
         if (!data?.accessToken) throw new SupplierError("CJ: لم يصدر رمز وصول");
         token = { value: data.accessToken, until: clock() + 12 * 3_600_000 };
         return token.value;
@@ -59,7 +70,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
 
     return {
         NAME,
-        configured: () => Boolean(env.NEXUS_CJ_API_KEY),
+        configured: () => Boolean(key),
         async check() {
             await call("/product/listV2", { params: { keyWord: "organizer", page: 1, size: 1 } });
             return { text: "متصل، والبحث عن المنتجات يعمل" };
