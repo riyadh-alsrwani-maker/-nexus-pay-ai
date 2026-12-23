@@ -7,7 +7,7 @@ const { agentById } = require("../agents/registry");
 
 test("marketing playbooks load, target real agents and stay within the prompt budget", () => {
     const books = catalog();
-    assert.equal(books.length, 40);
+    assert.equal(books.length, 41);
     for (const book of books) {
         assert.match(book.title, /Apache-2\.0|MIT|original MIRACLE/);
         for (const agent of book.agents) assert.ok(agentById.has(agent), agent);
@@ -20,4 +20,16 @@ test("marketing playbooks load, target real agents and stay within the prompt bu
     assert.equal(playbookContext("GLOBAL_RESEARCH"), "");
     assert.match(playbookContext("OUTREACH_WRITER"), /Harvey: email frameworks/);
     assert.match(playbookContext("CALL_COACH"), /Harvey: objection handling/);
+});
+
+test("the owner's commission-only letter reaches the CEO and every selling agent whole, and no trading agent", () => {
+    const letter = catalog().find(book => book.id === "commission-strategy");
+    for (const id of letter.agents) {
+        const context = playbookContext(id);
+        assert.match(context, /we earn the margin between supplier and customer/, id);
+        assert.match(context, /paid ads stay with the owner/, id);
+        assert.ok(context.length <= 7000, id);
+    }
+    assert.match(playbookContext("CENTRAL_ORCHESTRATOR"), /If the owner's idea loses money/);
+    assert.doesNotMatch(playbookContext("TRADING_PROFESSOR"), /commission/i);
 });

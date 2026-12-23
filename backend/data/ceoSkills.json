@@ -30,7 +30,7 @@
    "agent": "OPPORTUNITY_SCOUT",
    "state": "ready",
    "needs": "",
-   "method": "Find up to 5 trends rising now in Saudi Arabia and the Gulf that fit home, kitchen, Ramadan or our products. For each: evidence with date and link, how long it may last, the angle we could film this week."
+   "method": "Find up to 5 product trends rising now on TikTok and the big marketplaces, any category, in the Gulf first and then the world. For each: evidence with date and link, how long it may last, the angle we could film this week."
   },
   {
    "id": "competitor-watch",
@@ -48,7 +48,7 @@
    "agent": "ADS_CREATIVE_STRATEGIST",
    "state": "ready",
    "needs": "",
-   "method": "Study what the first 3 seconds of strong short videos in this niche do. Name the pattern (question, before-after, sound, surprise), why it holds attention, and give 5 original hooks. Never copy wording."
+   "method": "Study what the first 3 seconds of strong TikTok videos for this product do. Name the pattern (question, before-after, sound, surprise), why it holds attention, and give 5 original hooks. Never copy wording."
   },
   {
    "id": "question-miner",
@@ -327,7 +327,7 @@
    "agent": "OPPORTUNITY_SCOUT",
    "state": "ready",
    "needs": "",
-   "method": "Find up to 3 products with dated proof of demand and low trouble: light, not fragile, no plug, no licence, not a brand copy. Give the Saudi price range and links."
+   "method": "Search every category on TikTok, AliExpress, Temu, Amazon and Noon. Find up to 3 products with dated proof of demand and low trouble: light, not fragile, no plug, no licence, not a brand copy. Give the Saudi price range and links."
   },
   {
    "id": "supplier-check",
@@ -336,7 +336,7 @@
    "agent": "OPPORTUNITY_SCOUT",
    "state": "ready",
    "needs": "",
-   "method": "For the named product find suppliers that deliver to Saudi Arabia, Gulf wholesalers included: cost, piece count, shipping cost and days, weight, rating, permission to use photos. Unknown stays unknown."
+   "method": "Find suppliers that ship one order straight to the customer and let us set the price. Start with Makhazen (m5azn.com) and Maksab for Saudi stock, then CJ Dropshipping, AliExpress and other Gulf or world suppliers. Return a supplier card: product, supplier and link, cost, piece count, shipping cost and days, countries served, subscription fee, returns, weight, permission to use photos. Unknown stays unknown."
   },
   {
    "id": "landed-cost",
@@ -345,7 +345,7 @@
    "agent": "OFFER_PRICING_ANALYST",
    "state": "ready",
    "needs": "",
-   "method": "Show step by step: supplier price, shipping, fees, landed cost, price at the owner's margin, break-even price. Repeat with the price after the discount ends."
+   "method": "Show step by step: supplier price, shipping, fees, landed cost, price at the owner's margin, break-even price, profit in SAR and margin %. Repeat with the price after the discount ends."
   },
   {
    "id": "local-price",
