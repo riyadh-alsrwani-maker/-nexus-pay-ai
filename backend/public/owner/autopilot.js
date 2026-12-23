@@ -8,6 +8,14 @@ window.autopilotUI = (() => {
     const FIELD = { sku: "الرمز", name: "الاسم", cost: "التكلفة", shipping: "الشحن", stock: "المخزون", weight: "الوزن" };
     const HEADERS = { sku: ["sku", "الرمز", "رمز المنتج"], name: ["name", "الاسم", "اسم المنتج"], category: ["category", "الفئة", "التصنيف"], cost: ["cost", "التكلفة", "سعر المورد"],
         shipping: ["shipping", "الشحن"], stock: ["stock", "المخزون", "الكمية"], weight: ["weight", "الوزن", "الوزن (كجم)"], image: ["image", "رابط الصورة", "الصورة"], url: ["url", "رابط المنتج", "الرابط"], supplier: ["supplier", "المورد"] };
+    // Why a search that worked brought nothing, in the owner's words.
+    function whyEmpty(x) {
+        const parts = [x.variants && `${x.variants} له ألوان أو مقاسات متعددة`,
+            x.slow && `${x.slow} توصيله إلى السعودية أطول من ${x.maxShipDays} يومًا (أسرعها ${x.fastest} يومًا)`,
+            x.noShipping && `${x.noShipping} لا يُشحن إلى السعودية`, x.stock && `${x.stock} مخزونه لا يكفي`,
+            x.known && `${x.known} موجود لدينا من قبل`, x.incomplete && `${x.incomplete} بياناته ناقصة`].filter(Boolean);
+        return x.found ? ` ظهر في البحث ${x.found} منتجًا` + (parts.length ? "، واستُبعد منها: " + parts.join("، ") : "") + "." : " لم يجد البحث أي منتج بهذه الكلمات.";
+    }
     const CATALOGUE_HINT = "استورد قائمة المورد ليجهّز الوكلاء منتجات قابلة للبيع.";
     let data = null, poll, busy = false, active = 0;
     const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; };
@@ -48,7 +56,8 @@ window.autopilotUI = (() => {
             unlinked.length ? "النظام مفعّل، والإضافة إلى المتجر تنتظر رمز الربط: " + unlinked.join("، ") + "." : `النظام يعمل 24 ساعة، دورة كل ${s.everyHours} ساعات. القادمة نحو ${new Date(data.nextRun ?? Date.now()).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" })}.`;
         if (!data.running && data.lastRun) $("ap-state").textContent += data.lastRun.ok
             ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر. وكيل الاعتماد: قبل ${data.lastRun.approved ?? 0}، رفض ${data.lastRun.rejected ?? 0}، أحال إليك ${data.lastRun.held ?? 0}` + (data.lastRun.undecided ? `، ولم يحسم ${data.lastRun.undecided}.` : ".") : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
-        if (!data.running && data.lastRun?.supplierReached) $("ap-state").textContent += data.lastRun.sourced ? ` CJ متصل، ووصل منه ${data.lastRun.sourced} منتجًا جديدًا.` : " CJ متصل، ولم يصل منه منتج جديد في هذه الدورة.";
+        if (!data.running && data.lastRun?.supplierReached) $("ap-state").textContent += data.lastRun.sourced ? ` CJ متصل، ووصل منه ${data.lastRun.sourced} منتجًا جديدًا.` : " CJ متصل، ولم يصل منه منتج جديد في هذه الدورة." + whyEmpty(data.lastRun.supplierStats ?? {});
+        if (!data.running && data.lastRun?.swapped) $("ap-state").textContent += " استبدل الوكلاء منتجًا في المتجر بمنتج أقوى.";
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
         if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";
         if (!data.running && data.lastRun?.supplierError) $("ap-state").textContent += " " + data.lastRun.supplierError + ".";
@@ -64,7 +73,7 @@ window.autopilotUI = (() => {
             const li = el("li", name + ": " + (ok ? "متصل" : "ينتظر الربط"), "connect-badge"); li.dataset.tone = ok ? "good" : "warn"; return li;
         }));
         const live = data.items.filter(item => Object.values(item.listings).some(l => l.visible)).length;
-        $("ap-cards").replaceChildren(...[["منتجات المورد", data.catalogue.total], ["جاهزة للاختيار ضمن هامشك", data.catalogue.sellable],
+        $("ap-cards").replaceChildren(...[["منتجات المورد", data.catalogue.total], ["خيارات الوكلاء ضمن هامشك (الهدف 500)", data.catalogue.sellable],
             ["تنتظر قرارًا", data.items.filter(item => item.status === "review").length], ["منشورة للعملاء", live]].map(([label, value]) => {
             const card = el("div", null, "studio-card"); card.append(el("span", label), el("strong", String(value))); return card;
         }));

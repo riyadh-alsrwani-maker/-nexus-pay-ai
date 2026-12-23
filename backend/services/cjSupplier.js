@@ -20,6 +20,15 @@ function keyFault(key) {
 }
 const round = value => Math.round(value * 100) / 100;
 
+// How many variants a list entry says it has; 0 when it does not say.
+function variantCount(item) {
+    try {
+        const list = typeof item.variantInventories === "string" ? JSON.parse(item.variantInventories) : item.variantInventories;
+        const ids = Array.isArray(list) ? list.map(entry => entry?.vid ?? entry?.variantId).filter(Boolean) : [];
+        return new Set(ids).size;
+    } catch { return 0; }
+}
+
 function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, gapMs = 1100, timeoutMs = 30_000 } = {}) {
     let token = null, next = 0;
     const key = cleanKey(env.NEXUS_CJ_API_KEY);
@@ -52,17 +61,31 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     }
 
     // Cheapest shipping method whose slowest estimate still meets the owner's delivery limit.
-    async function shipping(vid, { country, maxShipDays }) {
+    async function shipping(vid, { country, maxShipDays, stats = {} }) {
         const options = await call("/logistic/freightCalculate", { body: { startCountryCode: "CN", endCountryCode: country, products: [{ quantity: 1, vid }] } });
-        return (Array.isArray(options) ? options : []).map(option => ({ days: Math.max(...(String(option.logisticAging ?? "").match(/\d+/g) ?? [Infinity]).map(Number)),
+        const priced = (Array.isArray(options) ? options : []).map(option => ({ days: Math.max(...(String(option.logisticAging ?? "").match(/\d+/g) ?? [Infinity]).map(Number)),
             cost: Math.max(Number(option.totalPostageFee) || 0, Number(option.logisticPrice) || 0) }))
-            .filter(option => option.cost > 0 && option.days <= maxShipDays).sort((a, b) => a.cost - b.cost)[0] ?? null;
+            .filter(option => option.cost > 0 && Number.isFinite(option.days));
+        const best = priced.filter(option => option.days <= maxShipDays).sort((a, b) => a.cost - b.cost)[0] ?? null;
+        if (!best && priced.length) { stats.slow = (stats.slow ?? 0) + 1; stats.fastest = Math.min(stats.fastest ?? Infinity, ...priced.map(option => option.days)); }
+        else if (!best) stats.noShipping = (stats.noShipping ?? 0) + 1;
+        return best;
+    }
+
+    // The product answer usually carries stock per country; when it does not, the stock endpoint is asked.
+    async function chinaStock(variant) {
+        const places = Array.isArray(variant.inventories) && variant.inventories.length ? variant.inventories
+            : await call("/product/stock/queryByVid", { params: { vid: variant.vid } });
+        return (Array.isArray(places) ? places : []).filter(place => place.countryCode === "CN")
+            .reduce((sum, place) => sum + (Number(place.totalInventory ?? place.totalInventoryNum ?? place.storageNum) || 0), 0);
     }
 
     async function toRow(product, variant, options) {
         const cost = Number(variant.variantSellPrice), weight = Number(variant.variantWeight);
-        const stock = (variant.inventories ?? []).filter(place => place.countryCode === "CN").reduce((sum, place) => sum + (Number(place.totalInventory) || 0), 0);
-        if (!(cost > 0) || !(weight > 0) || !stock || !variant.vid) return null;
+        const stats = options.stats ?? {}, skip = reason => { stats[reason] = (stats[reason] ?? 0) + 1; return null; };
+        if (!(cost > 0) || !(weight > 0) || !variant.vid) return skip("incomplete");
+        const stock = await chinaStock(variant);
+        if (!stock || stock < (options.minStock ?? 0)) return skip("stock");
         const freight = await shipping(variant.vid, options);
         return freight && { sku: variant.variantSku, name: product.productNameEn, category: product.categoryName ?? "", supplier: NAME, cost: round(cost * USD_TO_SAR),
             shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, url: "" };
@@ -76,19 +99,31 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
             return { text: "متصل، والبحث عن المنتجات يعمل" };
         },
         // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
-        async search(queries, { perQuery = 3, country = "SA", maxShipDays, minStock, known = new Set() }) {
-            const rows = [], seen = new Set();
+        // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
+        async search(queries, { perQuery = 3, country = "SA", maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
+            const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
-                const data = await call("/product/listV2", { params: { keyWord, page: 1, size: 20, orderBy: 1, sort: "desc", countryCode: "CN", startWarehouseInventory: minStock } });
+                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: "CN", startWarehouseInventory: minStock } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
+                stats.found = (stats.found ?? 0) + found.length;
+                // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
+                const single = [], unknown = [];
+                for (const item of found) {
+                    seen.add(item.id);
+                    // A variant SKU starts with its product's SKU, so products we hold are recognised without opening them.
+                    if (item.sku && [...known].some(sku => sku.startsWith(item.sku))) { count("known"); continue; }
+                    const size = variantCount(item);
+                    if (size > 1) count("variants"); else (size === 1 ? single : unknown).push(item);
+                }
                 let kept = 0;
-                for (const { id } of found.slice(0, 8)) {
+                for (const { id } of [...single, ...unknown].slice(0, 15)) {
                     if (kept >= perQuery) break;
-                    seen.add(id);
+                    count("opened");
                     const product = await call("/product/query", { params: { pid: id } });
-                    if (product?.variants?.length !== 1 || known.has(product.variants[0].variantSku)) continue;
-                    const row = await toRow(product, product.variants[0], { country, maxShipDays });
-                    if (row && row.stock >= minStock) { rows.push(row); kept++; }
+                    if (product?.variants?.length !== 1) { count("variants"); continue; }
+                    if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
+                    const row = await toRow(product, product.variants[0], { country, maxShipDays, minStock, stats });
+                    if (row) { rows.push(row); kept++; }
                 }
             }
             return rows;
