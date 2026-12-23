@@ -9,6 +9,8 @@ class SupplierError extends Error {}
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
+// Shipping above twice the product's cost cannot meet local prices, so such products are left out, and very cheap ones are not searched.
+const MAX_SHIPPING_SHARE = 2, MIN_USD = 5;
 // A pasted key often brings its variable name, quotes, spaces or invisible marks along; none of these belong to a CJ key.
 const cleanKey = raw => String(raw ?? "").replace(/^\s*NEXUS_CJ_API_KEY\s*=/, "").replace(/[\s"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 // Says what is wrong with the shape of a refused key without showing any of it.
@@ -112,16 +114,28 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     return {
         NAME,
         configured: () => Boolean(key),
-        async check() {
-            await call("/product/listV2", { params: { keyWord: "organizer", page: 1, size: 1 } });
-            return { text: "متصل، والبحث عن المنتجات يعمل" };
+        // Also quotes one light product, so the owner sees CJ's real shipping prices next to the limit in force.
+        async check({ countries = ["SA"] } = {}) {
+            const data = await call("/product/listV2", { params: { keyWord: "organizer", page: 1, size: 20, countryCode: "CN" } });
+            const ok = "متصل، والبحث عن المنتجات يعمل";
+            const item = (data?.content ?? []).flatMap(block => block.productList ?? []).find(entry => entry.id);
+            const variant = item && (await call("/product/query", { params: { pid: item.id } }))?.variants?.find(entry => entry.vid && Number(entry.variantWeight) > 0);
+            if (!variant) return { text: ok };
+            const quotes = [];
+            for (const country of countries.filter(code => code !== "US").slice(0, 2)) {
+                const options = await call("/logistic/freightCalculate", { body: { startCountryCode: "CN", endCountryCode: country, products: [{ quantity: 1, vid: variant.vid }] } });
+                const list = (Array.isArray(options) ? options : []).map(option => ({ name: String(option.logisticName ?? "").slice(0, 40), days: String(option.logisticAging ?? "?").slice(0, 12),
+                    base: Number(option.logisticPrice) || 0, total: Number(option.totalPostageFee) || 0 })).sort((a, b) => Math.max(a.base, a.total) - Math.max(b.base, b.total)).slice(0, 4);
+                quotes.push(country + ": " + (list.length ? list.map(q => `${q.name} ${q.days} يومًا ${q.base}$` + (q.total && q.total !== q.base ? ` (الإجمالي ${q.total}$)` : "")).join("، ") : "لا توجد طريقة شحن"));
+            }
+            return { text: ok + (quotes.length ? `. أسعار شحن منتج وزنه ${Number(variant.variantWeight)} غرامًا، ${quotes.join(" | ")}` : "") };
         },
         // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
         async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
-                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock } });
+                const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock, startSellPrice: MIN_USD } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
                 // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
@@ -141,6 +155,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     if (product?.variants?.length !== 1) { count("variants"); continue; }
                     if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
                     const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
+                    if (row && row.shipping > row.cost * MAX_SHIPPING_SHARE) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
                 }
             }

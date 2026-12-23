@@ -83,6 +83,9 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         ON CONFLICT(owner_id,sku) DO UPDATE SET name=excluded.name, category=excluded.category, supplier=excluded.supplier, cost=excluded.cost,
         shipping=excluded.shipping, stock=excluded.stock, weight=excluded.weight, image=excluded.image, url=excluded.url, updated_at=excluded.updated_at, origin=excluded.origin`);
 
+    // Prices belong to one delivery limit and one set of countries. If the owner changes them mid-cycle, the cycle stops instead of mixing old prices in.
+    const scope = s => JSON.stringify([s.maxShipDays, [...s.countries].sort()]);
+    const sameScope = (owner, s) => { if (scope(settings(owner)) !== scope(s)) throw new CycleError("غيّرت المدة أو الدول أثناء الدورة. ابدأ دورة جديدة بالإعدادات الجديدة."); };
     const dropUnused = db.prepare(`DELETE FROM supplier_products WHERE owner_id=? AND supplier=? AND updated_at<?
         AND NOT EXISTS (SELECT 1 FROM autopilot_items i WHERE i.owner_id=supplier_products.owner_id AND i.sku=supplier_products.sku)`);
 
@@ -263,6 +266,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             for (const product of mine) importRows(owner, [await refreshed(product, s)]);
             // Unused products older than ten days leave, so the choice keeps turning over.
             dropUnused.run(owner, AUTO_SUPPLIER, new Date(clock() - EXPIRE_MS).toISOString());
+            db.prepare(`DELETE FROM supplier_products WHERE owner_id=? AND supplier=? AND shipping>cost*2
+                AND NOT EXISTS (SELECT 1 FROM autopilot_items i WHERE i.owner_id=supplier_products.owner_id AND i.sku=supplier_products.sku)`).run(owner, AUTO_SUPPLIER);
             const choices = () => db.prepare("SELECT COUNT(*) n FROM supplier_products p WHERE p.owner_id=? AND p.supplier=? AND NOT EXISTS (SELECT 1 FROM autopilot_items i WHERE i.owner_id=p.owner_id AND i.sku=p.sku)")
                 .get(owner, AUTO_SUPPLIER).n;
             if (choices() < CATALOGUE_TARGET) {
@@ -276,7 +281,9 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                     const known = new Set(db.prepare("SELECT sku FROM supplier_products WHERE owner_id=?").all(owner).map(product => product.sku));
                     // Every country is one more freight request, and US stock is a second search.
                     const most = lane.origin === "US" ? 6 : Math.max(3, Math.ceil(12 / lane.countries.length));
-                    sourced += importRows(owner, await supplier.search([phrase], { ...s, ...lane, known, stats, page, perQuery: Math.min(most, space) })).saved;
+                    const found = await supplier.search([phrase], { ...s, ...lane, known, stats, page, perQuery: Math.min(most, space) });
+                    sameScope(owner, s);
+                    sourced += importRows(owner, found).saved;
                 }
                 supplierReached = true;
             }
@@ -362,6 +369,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
         for (const pick of picks) {
             if (closed || result.prepared >= room || !settings(owner).enabled) break; // the owner's switch stops the run between products
+            sameScope(owner, s);
             let item = bySku.get(pick.sku);
             if (item.supplier === AUTO_SUPPLIER && supplier?.configured() && clock() - Date.parse(item.updated_at) > FRESH_MS) { // today's cost and stock before any decision
                 try { importRows(owner, [await refreshed(item, s)]); } catch (error) { if (!(error instanceof SupplierError)) throw error; continue; }
@@ -371,6 +379,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             const licence = rules.needsReview(item), score = Math.min(100, Math.round(Number(pick.score)));
             // Regulated goods wait for the owner whatever an agent thinks, so no model request is spent on them.
             const verdict = licence ? null : await decideOn(owner, item, item.offer, settings(owner)), offer = verdict?.offer ?? item.offer;
+            sameScope(owner, s);
             if (verdict) result[verdict.decision === "approve" ? "approved" : verdict.decision === "reject" ? "rejected" : "held"]++;
             else if (!licence) result.undecided++;
             if (verdict?.decision === "reject") {
@@ -437,7 +446,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             const before = settings(owner), next = rules.cleanSettings(input, before);
             saveSettings.run(owner, JSON.stringify(next));
             // Unused choices were priced for the old countries and delivery limit, so they go; listed products are repriced or hidden by the next cycle.
-            if (before.maxShipDays !== next.maxShipDays || String([...before.countries].sort()) !== String([...next.countries].sort())) dropUnused.run(owner, AUTO_SUPPLIER, "9999");
+            if (scope(before) !== scope(next)) dropUnused.run(owner, AUTO_SUPPLIER, "9999");
             return next;
         },
         view(owner) {
