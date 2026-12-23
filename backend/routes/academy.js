@@ -80,7 +80,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     }
     if (ads) {
         owner.get("/ads", (_req, res) => res.json(ads.view()));
-        owner.post("/ads", wrap(async (req, res) => { const id = ads.create(); audit(req.owner.id, "ad_prepared", { id: Number(id) }); res.status(201).json({ id: Number(id) }); }));
+        owner.post("/ads", wrap(async (req, res) => { const id = ads.create(req.body?.kind); audit(req.owner.id, "ad_prepared", { id: Number(id), kind: req.body?.kind ?? "any" }); res.status(201).json({ id: Number(id) }); }));
         owner.post("/ads/automatic", wrap(async (req, res) => {
             if (typeof req.body?.on !== "boolean") throw new AcademyError(400, "إجراء غير معروف.");
             ads.setAutomatic(req.body.on); audit(req.owner.id, "ad_automatic", { on: req.body.on }); res.json({ automatic: req.body.on });

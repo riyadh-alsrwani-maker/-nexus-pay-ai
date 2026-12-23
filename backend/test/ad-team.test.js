@@ -19,7 +19,9 @@ const writer = text => ({ activeOwnerId: () => 1, ready: () => true, submit: () 
 
 test("every film in the library exists and its caption passes the honest auditor", () => {
     for (const topic of TOPICS) {
-        assert.equal(checkClaims(topic.caption).trading, true, topic.id); assert.equal(checkClaims(topic.caption).verdict, "PASS", topic.id);
+        const product = topic.kind === "product";
+        assert.equal(checkClaims(topic.caption).trading, !product, topic.id); assert.deepEqual(checkClaims(topic.caption, { shop: product }).problems, [], topic.id);
+        if (product) { assert.match(topic.product.url, /^https:\/\//); assert.ok(topic.caption.includes(String(topic.product.price))); }
         assert.ok(fs.statSync(path.join(__dirname, "../public/academy/media", topic.film)).size > 100_000, topic.film);
     }
 });
@@ -90,4 +92,22 @@ test("visits are counted by source only, and the owner's routes need the owner",
     const { ads: [ad] } = await (await fetch(at + "/o/ads", { headers: owner })).json(); assert.equal(ad.film, `/academy/media/${ad.topic}.mp4`);
     assert.equal((await fetch(`${at}/o/ads/${ad.id}/decision`, { method: "POST", headers: owner, body: JSON.stringify({ approve: true, caption: ad.caption, channels: [] }) })).status, 200);
     assert.equal((await fetch(`${at}/o/ads/${ad.id}/shared`, { method: "POST", headers: owner, body: JSON.stringify({ channel: "tiktok" }) })).status, 200);
+});
+
+test("a product ad is chosen on request, and the owner approves it without any mention of trading", async t => {
+    const sent = [], publisher = { channels: () => ["instagram"], publish: async (_channel, post) => { sent.push(post); return "1"; } };
+    const { ads, first } = team(t, { publisher }), id = ads.create("product"); assert.equal(first().kind, "product"); assert.equal(first().product.price, 49);
+    for (const bad of ["الدليل يحقق لك أرباحًا مضمونة كل شهر", "بقي 5 نسخ فقط من الدليل", "أكثر من 500 عميل اشتروا الدليل", "   ", "تعلم التداول مع الدليل"])
+        assert.throws(() => ads.decide(id, { approve: true, caption: bad, channels: [] }), error => error.status === 422, bad);
+    await ads.decide(id, { approve: true, caption: first().caption, channels: ["instagram"] }).pending;
+    assert.equal(sent[0].film, `${SITE}/academy/media/guide-profit.mp4`); assert.throws(() => ads.create("other"), error => error.status === 400);
+    ads.create("academy"); assert.equal(first().kind, "academy");
+    assert.throws(() => ads.decide(first().id, { approve: true, caption: "دليل المتجر بـ49 ريالًا", channels: [] }), error => error.status === 422);
+});
+
+test("a model may reword a product ad but may not bring a new number", t => {
+    const good = team(t, { runtime: writer("بعت بـ100 ريال وبقي لك 10؟ تعلّم الحساب من الدليل بـ49 ريالًا، واكتب «دليل» في التعليقات.") });
+    good.ads.create("product"); good.ads.tick(); assert.match(good.first().caption, /تعلّم الحساب/, "10 follows from the approved figures");
+    const bad = team(t, { runtime: writer("الدليل الآن بـ29 ريالًا فقط، اكتب «دليل» في التعليقات ونرسل لك الرابط.") });
+    bad.ads.create("product"); bad.ads.tick(); assert.match(bad.first().caption, /49/); assert.match(JSON.stringify(bad.first().trail), /رقم غير موجود/);
 });

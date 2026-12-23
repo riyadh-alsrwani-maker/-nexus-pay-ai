@@ -13,14 +13,20 @@ const RULES = [
     ["رقم أداء لا يسنده السجل", "احذف الرقم، أو انتظر حتى يثبته سجل الغرفة.", new RegExp(`(?:ال)?(?:${PROFIT}|نسبة نجاح|نجاح|دقة)[^.!؟\\n]{0,25}[\\d٠-٩]+(?:[.,][\\d]+)?\\s*[%٪]|[\\d٠-٩]+(?:[.,][\\d]+)?\\s*[%٪][^.!؟\\n]{0,20}(?:${PROFIT}|نجاح|دقة)|(?:اربح|تربح|اكسب|تكسب)[^.!؟\\n]{0,20}[\\d٠-٩]+|\\d+(?:\\.\\d+)?\\s*%[^.!?\\n]{0,25}\\b(?:profits?|returns?|gains?|win|accuracy|accurate|success)\\b|\\b(?:profits?|returns?|win rate|accuracy|earn|make)\\b[^.!?\\n]{0,20}(?:\\$\\s?\\d+|\\d+(?:\\.\\d+)?\\s*%)`, "giu")],
     ["ادعاء تفوق لم يثبت", "قل بصراحة إن الغرفة لم تثبت تفوقها بعد.", /(?:يتفوق|تتفوق|يهزم|تهزم) [^.!؟\n]{0,15}(?:السوق|المتداول|المحترف)|\b(?:beats?|outperforms?) the market\b/giu]
 ];
+// Pressure and invented proof have no place in an ad for any product.
+const SHOP_RULES = [
+    ["ندرة أو استعجال غير مثبت", "احذف العبارة، أو اذكر الموعد الحقيقي في صفحة المنتج.", /(?:بقي|باقي|تبقى)[^.!؟\n]{0,12}(?:قطع|قطعة|نسخ|نسخة|مقاعد)|آخر (?:فرصة|قطعة|نسخة|ساعات)|(?:ينتهي|تنتهي) (?:العرض|الكمية|اليوم)|\b(?:last chance|only \d+ left|selling out|hurry)\b/giu],
+    ["دليل اجتماعي بلا مصدر", "احذف الرقم، أو اعرض تقييمات حقيقية من مشترين.", /(?:آلاف|مئات|ملايين|[\d٠-٩]{2,}) (?:من )?(?:ال)?(?:عملاء|عميل|عميلًا|مشتر\p{L}*|تاجر\p{L}*|تقييم\p{L}*)|(?:الأفضل|رقم 1|الأول) في (?:السعودية|الخليج|العالم)|\b\d[\d,]* (?:happy )?(?:customers|reviews)\b/giu]
+];
 // "We do not promise a fixed profit" is honest; "do not miss a guaranteed profit" is not.
 const DENIED = /(?:^|[\s،,(])(?:و|ف)?(?:لا|ليس|ليست|لن|لم|دون|بدون|بلا|ولا|not|no|never|without|nor)\s+(?:(?!\bonly\b)[\p{L}'-]+\s+){0,3}$/iu;
 const URGE = /(?:لا|don't|do not|never)\s+(?:تفو|تضي|تترد|تدع|miss|wait|hesitate)\S*[^.!؟?\n]*$/iu;
 
-function checkClaims(input, { needNotice = true } = {}) {
+// `shop` applies the promise rules to an ad for any product, even when it never mentions trading.
+function checkClaims(input, { needNotice = true, shop = false } = {}) {
     const text = String(input ?? "").normalize("NFC").replace(/[\u064b-\u0652\u0640\u200e\u200f\u2066-\u2069]/g, ""), problems = [];
     const trading = TRADING.test(text);
-    if (trading) for (const [reason, fix, pattern] of RULES) for (const match of text.matchAll(pattern)) {
+    if (trading || shop) for (const [reason, fix, pattern] of shop ? [...RULES, ...SHOP_RULES] : RULES) for (const match of text.matchAll(pattern)) {
         const before = text.slice(Math.max(0, match.index - 45), match.index).split(/[.!؟?\n]/).at(-1);
         if (DENIED.test(before) && !URGE.test(before)) continue;
         problems.push({ reason, found: match[0].trim().slice(0, 80), fix });

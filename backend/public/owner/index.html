@@ -21,6 +21,7 @@
 <script src="/owner/autopilot.js" defer></script>
 <script src="/owner/professor.js" defer></script>
 <script src="/owner/ad-team.js" defer></script>
+<script src="/owner/demand.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
@@ -128,6 +129,8 @@
 <div id="ap-items" class="ap-items"></div>
 <h3>أفكار مطلوبة في السوق</h3>
 <ul id="ap-ideas" class="ap-ideas"></ul>
+<section class="connect" aria-labelledby="demand-title"><h3 id="demand-title">منتجات عليها طلب عالٍ</h3>
+<p id="demand-note" class="studio-lead"></p><ul id="demand-list" class="demand-list"></ul><p id="demand-status" role="status"></p></section>
 <section class="connect" aria-labelledby="ap-import-title"><h3 id="ap-import-title">قائمة منتجات المورد</h3>
 <p class="studio-lead">الصق جدول المورد (CSV) بهذه الأعمدة: الرمز، الاسم، الفئة، التكلفة، الشحن، المخزون، الوزن (كجم)، رابط الصورة، رابط المنتج، المورد. الأسعار بالريال. أعد الاستيراد كلما تغيّر المخزون أو السعر.</p>
 <form id="ap-import" class="studio-form">
@@ -226,9 +229,9 @@
 <p id="pr-state" class="ap-state" role="status"></p>
 <div class="studio-cards" id="pr-cards"></div>
 <section class="connect" aria-labelledby="ad-title"><h3 id="ad-title">فريق الدعاية</h3>
-<p class="studio-lead">ستة وكلاء يجهّزون إعلانًا: فكرة، ونص، وفيديو، وفحص. لا يُنشر شيء قبل موافقتك على النص نفسه.</p>
+<p class="studio-lead">ستة وكلاء يجهّزون إعلانًا لمنتجات متجرك أو لأكاديمية التداول: فكرة، ونص، وفيديو، وفحص. لا يُنشر شيء قبل موافقتك على النص نفسه.</p>
 <ol id="ad-agents" class="ad-agents"></ol>
-<div class="actions"><button type="button" id="ad-make">جهّز إعلانًا الآن</button><button type="button" id="ad-auto" aria-pressed="false">إعلان كل يوم</button></div>
+<div class="actions"><button type="button" id="ad-product">جهّز إعلانًا لمنتج</button><button type="button" id="ad-make">جهّز إعلانًا للأكاديمية</button><button type="button" id="ad-auto" aria-pressed="false">إعلان كل يوم</button></div>
 <p id="ad-status" role="status"></p><div id="ad-list" class="ad-list"></div>
 <h4>من أين جاء الزوار؟ آخر 7 أيام</h4><ul id="ad-visits" class="pr-list"></ul>
 <details><summary>روابط صفحاتك في المنصات</summary><p>ضع لكل منصة رابطها في خانة الموقع، حتى يعرف المحلل من أين جاء الزائر.</p><ul id="ad-links" class="pr-list"></ul></details></section>
