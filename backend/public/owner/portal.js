@@ -48,7 +48,7 @@ function clearSession() {
     window.ownerBankUI?.clear();
     window.liveViewUI?.clear();
     window.storeStudioUI?.clear();
-    window.autopilotUI?.clear();
+    window.autopilotUI?.clear(); window.amazonPicksUI?.clear();
     window.professorUI?.clear(); window.adTeamUI?.clear(); window.demandUI?.clear(); window.ceoUI?.clear(); window.arenaUI?.clear();
     window.liveAgentsUI?.clear();
     clearTimeout(expiration);
@@ -162,7 +162,7 @@ function saveSession(session) {
         clearSession();
         element("message").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
-    setTimeout(() => { window.liveViewUI?.start(); window.liveAgentsUI?.start(); window.storeStudioUI?.start(); window.autopilotUI?.start(); window.professorUI?.start(); window.demandUI?.start(); window.ceoUI?.start(); window.adTeamUI?.start(); window.arenaUI?.start(); window.ownerTabs?.show(); }, 0);
+    setTimeout(() => { window.liveViewUI?.start(); window.liveAgentsUI?.start(); window.storeStudioUI?.start(); window.autopilotUI?.start(); window.amazonPicksUI?.start(); window.professorUI?.start(); window.demandUI?.start(); window.ceoUI?.start(); window.adTeamUI?.start(); window.arenaUI?.start(); window.ownerTabs?.show(); }, 0);
 }
 
 function action(id, eventName, handler, messageId = "message", pendingMessage = "") {

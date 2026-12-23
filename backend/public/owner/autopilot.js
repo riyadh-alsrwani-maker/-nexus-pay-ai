@@ -11,7 +11,7 @@ window.autopilotUI = (() => {
     const COUNTRY = {"SA": "السعودية", "AE": "الإمارات", "KW": "الكويت", "QA": "قطر", "BH": "البحرين", "OM": "عُمان", "JO": "الأردن", "CA": "كندا", "AU": "أستراليا", "NZ": "نيوزيلندا", "SG": "سنغافورة", "MY": "ماليزيا", "US": "أمريكا"};
     // Why a search that worked brought nothing, in the owner's words.
     function whyEmpty(x) {
-        const parts = [x.variants && `${x.variants} له ألوان أو مقاسات متعددة`,
+        const parts = [x.variants && `${x.variants} له مقاسات متعددة`, x.heavy && `${x.heavy} ثقيل وشحنه غالٍ`,
             x.slow && `${x.slow} توصيله أطول من ${x.maxShipDays} يومًا (أسرعها ${x.fastest} يومًا)`,
             x.dearShipping && `${x.dearShipping} شحنه أكثر من ضعف ثمنه`,
             x.noShipping && `${x.noShipping} لا يُشحن إلى بلد اخترته`, x.stock && `${x.stock} مخزونه لا يكفي`,

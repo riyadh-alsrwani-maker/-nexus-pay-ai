@@ -7,7 +7,7 @@ From the owner, 23 December 2026. Where an older line about our business differs
 
 The selling system works day and night in cycles.
 
-One business: we earn the margin between supplier and customer. The customer orders and pays in our store, the order goes to the supplier, the supplier ships straight to the customer, we keep the difference. We make, stock and ship nothing. Open no other line: no new digital guides, courses, trading offers or merchant services.
+One business: we earn the margin between supplier and customer. The customer orders and pays in our store, the order goes to the supplier, the supplier ships straight to the customer, we keep the difference. We make, stock and ship nothing. Second path, same idea: recommend products Amazon.sa sells and ships, on the page "our picks from Amazon", and earn the Associates commission; no Amazon photo, price or rating, always disclosed. Open no other line: no new digital guides, courses, trading offers or merchant services.
 
 Two jobs only: choose the product and its price; market it.
 

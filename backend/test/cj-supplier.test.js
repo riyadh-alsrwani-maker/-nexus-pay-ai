@@ -63,7 +63,7 @@ const feedRow = (sku, extra) => ({ sku, name: "Hair clip", category: "Hair", sup
 
 test("the autopilot sources only after the owner's switch, stops at the test size, and reuses the scout's phrases", async () => {
     const queries = [];
-    const supplier = { configured: () => true, async search(q, o) { queries.push(q); assert.equal(o.maxShipDays, 12); return ["S1", "S2", "S3", "S4"].map(sku => feedRow(sku)); }, async refresh(sku) { return feedRow(sku); } };
+    const supplier = { configured: () => true, async search(q, o) { queries.push(q); assert.equal(o.maxShipDays, 26); return ["S1", "S2", "S3", "S4"].map(sku => feedRow(sku)); }, async refresh(sku) { return feedRow(sku); } };
     const { pilot, asked, now } = pilotWith(supplier);
     pilot.update(1, { enabled: true, mode: "publish", maxProducts: 3, dailyLimit: 2 });
     await pilot.start(1);
@@ -121,13 +121,13 @@ test("CJ search opens single-variant products first, asks for stock when it is m
         if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
         if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: list }] });
         if (pathname.endsWith("/queryByVid")) return ok([{ countryCode: "CN", totalInventoryNum: 40 }]);
-        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", variants: [variant(id, { inventories: undefined })] }); }
+        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", variants: id[0] === "m" ? ["S", "M"].map(size => variant(id + size, { variantKey: "Black-" + size })) : [variant(id, { inventories: undefined })] }); }
         return ok([{ logisticAging: opened.at(-1) === "u" ? "10-18" : "6-10", logisticPrice: 3 }]);
     } });
     const stats = {}, rows = await supplier.search(["box"], { maxShipDays: 12, minStock: 5, stats });
-    assert.deepEqual(opened, ["s", "u"]);
+    assert.deepEqual([opened.slice(0, 2), opened.length], [["s", "u"], 20]);
     assert.deepEqual(rows.map(row => [row.sku, row.stock]), [["s", 40]]);
-    assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18, away: { SA: 1 } });
+    assert.deepEqual(stats, { found: 32, variants: 18, opened: 20, slow: 1, fastest: 18, away: { SA: 1 } });
 });
 
 test("the choice grows towards 500 from changing phrases, and stops there", async () => {
@@ -316,5 +316,22 @@ test("cheap products pass with cheap shipping; after several costly quotes the s
         return { rows: rows.length, starts, opened };
     };
     assert.deepEqual(await run(4), { rows: 6, starts: ["1", "1"], opened: 6 });
-    assert.deepEqual(await run(16), { rows: 0, starts: ["1", "10"], opened: 20 }); // 5 checks, then 15 of the dearer ones
+    assert.deepEqual(await run(16), { rows: 0, starts: ["1", "10"], opened: 25 }); // 5 checks, then 20 of the dearer ones
+});
+
+test("a product with colours is sold as one named option, sizes and heavy goods are left out", async () => {
+    const colours = [["Black", 40], ["Sky Blue", 900]].map(([variantKey, totalInventory]) => variant("CC-" + variantKey.replace(" ", ""), { variantKey, variantImage: "https://cf.example/" + variantKey.length + ".jpg", inventories: [{ countryCode: "CN", totalInventory }] }));
+    const goods = { colour: colours, size: ["Black-S", "Black-XL"].map(variantKey => variant(variantKey, { variantKey })), shoe: ["Red 38", "Red 39"].map(variantKey => variant(variantKey, { variantKey })),
+        unnamed: [variant("n1"), variant("n2")], heavy: [variant("h1", { variantWeight: 2500 })] };
+    const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+        const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: Object.keys(goods).map(id => ({ id })) }] });
+        if (pathname.endsWith("/product/query")) return ok({ productNameEn: "Bag", bigImage: "https://cf.example/big.jpg", variants: goods[searchParams.get("pid")] ?? colours });
+        return ok([{ logisticAging: "5-9", logisticPrice: 3 }]);
+    } });
+    const stats = {}, rows = await supplier.search(["bag"], { maxShipDays: 26, minStock: 5, stats });
+    assert.deepEqual(rows.map(row => [row.sku, row.name, row.image, row.stock]), [["CC-SkyBlue", "Bag - option: Sky Blue", "https://cf.example/8.jpg", 900]]);
+    assert.deepEqual([stats.variants, stats.heavy], [3, 1]);
+    assert.equal((await supplier.refresh("CC-SkyBlue", { maxShipDays: 26 })).name, "Bag - option: Sky Blue");
 });

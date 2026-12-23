@@ -4,7 +4,7 @@
 
 const DEFAULTS = Object.freeze({
     enabled: false, mode: "review", minMargin: 10, targetMargin: 15, maxMargin: 30, minProfit: 5, feePercent: 3, feeFixed: 1, vatPercent: 0,
-    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"], countries: ["SA"]
+    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 26, everyHours: 4, stores: ["salla"], countries: ["SA"]
 });
 const MODES = ["review", "draft", "publish"];
 const STORES = ["salla", "shopify"];

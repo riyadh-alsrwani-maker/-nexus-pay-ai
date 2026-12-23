@@ -367,8 +367,8 @@ test("the first default margins move once to the owner's smaller profit, and mar
     save(1, { ...rules.DEFAULTS, minMargin: 20, targetMargin: 25, minProfit: undefined, maxShipDays: 20 });
     save(2, { ...rules.DEFAULTS, minMargin: 22, targetMargin: 28, minProfit: undefined });
     let pilot = open(), pick = owner => { const { minMargin, targetMargin, minProfit, maxShipDays } = pilot.view(owner).settings; return [minMargin, targetMargin, minProfit, maxShipDays]; };
-    assert.deepEqual([pick(1), pick(2)], [[10, 15, 5, 20], [22, 28, 5, 12]]);
-    pilot.update(1, { minMargin: 20, targetMargin: 25 });
+    assert.deepEqual([pick(1), pick(2)], [[10, 15, 5, 26], [22, 28, 5, 26]]);
+    pilot.update(1, { minMargin: 20, targetMargin: 25, maxShipDays: 20 });
     pilot.close(); pilot = open();
     assert.deepEqual(pick(1), [20, 25, 5, 20]); // his later choice is not touched
     pilot.close();

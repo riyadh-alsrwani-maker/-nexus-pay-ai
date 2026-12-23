@@ -21,6 +21,7 @@
 <script src="/owner/live-agents.js" defer></script>
 <script src="/owner/store-studio.js" defer></script>
 <script src="/owner/autopilot.js" defer></script>
+<script src="/owner/amazon-picks.js" defer></script>
 <script src="/owner/professor.js" defer></script>
 <script src="/owner/ad-team.js" defer></script>
 <script src="/owner/demand.js" defer></script>
@@ -161,6 +162,13 @@
 <div id="ap-items" class="ap-items"></div>
 <h3>أفكار مطلوبة في السوق</h3>
 <ul id="ap-ideas" class="ap-ideas"></ul>
+<section class="connect" aria-labelledby="az-title"><h3 id="az-title">اختياراتنا من أمازون</h3>
+<p class="studio-lead">يبحث الوكلاء في أمازون السعودية، ويراجع مجلسهم كل منتج، ويكتبون ترشيحًا عربيًا. العميل يشتري ويدفع في أمازون، وأمازون يشحن، ولك عمولة.</p>
+<p id="az-state" class="ap-state" role="status"></p>
+<div class="actions"><button type="button" id="az-run">ابحث في أمازون الآن</button><button type="button" id="az-toggle">إيقاف قسم أمازون</button><a href="/picks" target="_blank" rel="noopener">افتح الصفحة العامة</a></div>
+<form id="az-settings" class="studio-form"><label>معرّف شريك أمازون (ليس سريًا)<input name="tag" maxlength="64" dir="ltr" autocomplete="off" placeholder="miracle-21"></label>
+<div class="actions"><button>احفظ المعرّف</button></div></form><p id="az-tag-note" class="connect-meta"></p><p id="az-tag-status" role="status"></p>
+<div id="az-items" class="ap-items"></div></section>
 <section class="connect" aria-labelledby="demand-title"><h3 id="demand-title">منتجات عليها طلب عالٍ</h3>
 <p id="demand-note" class="studio-lead"></p><ul id="demand-list" class="demand-list"></ul><p id="demand-status" role="status"></p></section>
 <section class="connect" aria-labelledby="ap-import-title"><h3 id="ap-import-title">قائمة منتجات المورد</h3>

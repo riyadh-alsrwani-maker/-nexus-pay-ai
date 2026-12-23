@@ -119,6 +119,11 @@ app.use("/api/owner/system-check", require("./routes/systemCheck").createSystemC
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
+const amazonPicks = require("./services/amazonPicks").createAmazonPicks(db, { runtime: ownerAgents.autopilotRuntime, gate: owner => autopilot.settings(owner).enabled });
+const auditAmazon = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'amazon', ?)");
+app.use("/api/owner/amazon-picks", require("./routes/amazonPicks").createAmazonPicksRouter(amazonPicks, { audit: (ownerId, action, details) => auditAmazon.run(ownerId, action, JSON.stringify(details)) }));
+app.get("/picks", (_req, res) => { res.setHeader("Cache-Control", "public, max-age=300"); res.type("html").send(amazonPicks.page()); });
+app.use("/picks", express.static(require("node:path").join(__dirname, "public", "picks"), { index: false }));
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
 const { marketDataEnabled } = require("./services/binanceMarketData");
 const okxDemo = require("./services/okxDemo").createOkxDemo(db);
@@ -143,7 +148,7 @@ const academyRouters = require("./routes/academy").createAcademyRouters(academy,
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { ceo.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { ceo.close(); autopilot.close(); amazonPicks.close(); tradingRoom.close(); adTeam.close(); arena.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

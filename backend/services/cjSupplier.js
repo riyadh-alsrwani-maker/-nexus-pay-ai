@@ -32,6 +32,19 @@ function variantCount(item) {
     } catch { return 0; }
 }
 
+// The store page sells one exact option, so a product with colours or styles is offered as one named option. Sizes are left out:
+// a single size on sale would be the wrong one for most shoppers.
+const MAX_GRAMS = 700; // freight grows with weight, and heavy goods were the dearest to ship
+const SIZED = /(^|[^a-z])(xxs|xs|s|m|l|\d*x+l|one size|free size)([^a-z]|$)|(^|[^a-z0-9.])\d{2,3}([^a-z0-9.]|$)|size|[\u3400-\u9fff]/i;
+const optionOf = variant => String(variant.variantKey ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+const shelf = (variant, origin) => (variant.inventories ?? []).filter(place => place.countryCode === origin).reduce((sum, place) => sum + (Number(place.totalInventory) || 0), 0);
+function sellable(variants, origin) {
+    if (!Array.isArray(variants) || !variants.length) return null;
+    if (variants.length === 1) return variants[0];
+    if (variants.some(variant => !optionOf(variant) || SIZED.test(optionOf(variant)))) return null;
+    return [...variants].sort((a, b) => shelf(b, origin) - shelf(a, origin))[0];
+}
+
 function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, gapMs = 1100, timeoutMs = 30_000 } = {}) {
     let token = null, next = 0;
     const key = cleanKey(env.NEXUS_CJ_API_KEY);
@@ -108,8 +121,8 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         const origin = options.origin ?? "CN", stock = await stockIn(origin, variant);
         if (!stock || stock < (options.minStock ?? 0)) return skip("stock");
         const freight = await dearestShipping(variant.vid, options);
-        return freight && { sku: variant.variantSku, name: product.productNameEn, category: product.categoryName ?? "", supplier: NAME, cost: round(cost * USD_TO_SAR),
-            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, url: "", origin };
+        return freight && { sku: variant.variantSku, name: product.variants.length > 1 && optionOf(variant) ? String(product.productNameEn).slice(0, 105) + " - option: " + optionOf(variant) : product.productNameEn, category: product.categoryName ?? "", supplier: NAME, cost: round(cost * USD_TO_SAR),
+            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.variants.length > 1 && variant.variantImage || product.bigImage, url: "", origin };
     }
 
     return {
@@ -131,7 +144,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
             }
             return { text: ok + (quotes.length ? `. أسعار شحن منتج وزنه ${Number(variant.variantWeight)} غرامًا، ${quotes.join(" | ")}` : "") };
         },
-        // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
+        // Single-variant products come first, then one named option of products with colours or styles (see sellable).
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
         async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
@@ -140,23 +153,25 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                 const data = await call("/product/listV2", { params: { keyWord, page, size: 100, orderBy: 1, sort: "desc", countryCode: origin, startWarehouseInventory: minStock, startSellPrice: solid ? SOLID_USD : CHEAP_USD } });
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
-                // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
-                const single = [], unknown = [];
+                // Products the list shows as single go first, then the ones it says nothing about, then those with several options.
+                const single = [], unknown = [], several = [];
                 for (const item of found) {
                     seen.add(item.id);
                     // A variant SKU starts with its product's SKU, so products we hold are recognised without opening them.
                     if (item.sku && [...known].some(sku => sku.startsWith(item.sku))) { count("known"); continue; }
                     const size = variantCount(item);
-                    if (size > 1) count("variants"); else (size === 1 ? single : unknown).push(item);
+                    (size === 1 ? single : size ? several : unknown).push(item);
                 }
                 let kept = 0;
-                for (const { id } of [...single, ...unknown].slice(0, 15)) {
+                for (const { id } of [...single, ...unknown, ...several].slice(0, 20)) {
                     if (kept >= perQuery || (!solid && (stats.dearShipping ?? 0) >= DEAR_LIMIT)) break;
                     count("opened");
                     const product = await call("/product/query", { params: { pid: id } });
-                    if (product?.variants?.length !== 1) { count("variants"); continue; }
-                    if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
-                    const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
+                    const variant = sellable(product?.variants, origin);
+                    if (!variant) { count("variants"); continue; }
+                    if (known.has(variant.variantSku)) { count("known"); continue; }
+                    if (Number(variant.variantWeight) > MAX_GRAMS) { count("heavy"); continue; }
+                    const row = await toRow(product, variant, { origin, countries, maxShipDays, minStock, stats });
                     if (row && tooDear(row)) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
                 }
