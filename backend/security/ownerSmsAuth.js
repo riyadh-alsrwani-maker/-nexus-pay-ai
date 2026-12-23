@@ -148,9 +148,11 @@ async function beginSmsLogin(db, owner, phone, channel = "sms") {
         const now = Date.now();
         const recent = db.prepare(`SELECT 1 FROM owner_login_challenges
             WHERE user_id = ? AND created_at > ? LIMIT 1`).get(owner.id, new Date(now - 60_000).toISOString());
-        const daily = db.prepare("SELECT COUNT(*) AS n FROM owner_login_challenges WHERE user_id = ? AND created_at > ?")
-            .get(owner.id, new Date(now - 86_400_000).toISOString()).n;
-        if (recent || daily >= 10) return { status: 429 };
+        // A code that ended in a sign-in proves the owner, so only unused codes count toward the guessing limit of 10.
+        const day = db.prepare("SELECT COUNT(*) AS sent, COALESCE(SUM(consumed_at IS NULL), 0) AS unused FROM owner_login_challenges WHERE user_id = ? AND created_at > ?")
+            .get(owner.id, new Date(now - 86_400_000).toISOString());
+        if (recent) return { status: 429, wait: "minute" };
+        if (day.unused >= 10 || day.sent >= 40) return { status: 429, wait: "day" };
         db.prepare("UPDATE owner_login_challenges SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND consumed_at IS NULL")
             .run(new Date(now).toISOString(), owner.id);
         const expiresAt = new Date(now + 300_000).toISOString();
