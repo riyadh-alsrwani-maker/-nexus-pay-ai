@@ -40,7 +40,8 @@ function createAdTeam(db, { runtime, publisher, siteUrl, clock = Date.now, inter
 
     function create(kind) {
         if (kind !== undefined && !Object.hasOwn(KINDS, kind)) throw new AdError(400, "نوع الإعلان غير معروف.");
-        const pool = kind ? TOPICS.filter(topic => topic.kind === kind) : TOPICS;
+        // The owner's business is products only; an academy ad is made only when he picks it.
+        const pool = TOPICS.filter(topic => topic.kind === (kind ?? "product"));
         if (db.prepare("SELECT COUNT(*) AS n FROM academy_ads WHERE status IN ('writing','review')").get().n >= WAITING) throw new AdError(409, "ثلاثة إعلانات تنتظر قرارك. احسم واحدًا منها أولًا.");
         const last = Object.fromEntries(db.prepare("SELECT topic, MAX(id) AS id FROM academy_ads GROUP BY topic").all().map(row => [row.topic, row.id]));
         const topic = pool.reduce((best, item) => ((last[item.id] ?? 0) < (last[best.id] ?? 0) ? item : best)), best = visits().find(row => row.source !== "direct" && row.visits > 0);

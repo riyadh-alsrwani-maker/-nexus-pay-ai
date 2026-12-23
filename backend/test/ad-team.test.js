@@ -27,27 +27,27 @@ test("every film in the library exists and its caption passes the honest auditor
 });
 
 test("the team works without a model, uses every idea before repeating one, and keeps at most three waiting", t => {
-    const { ads, first } = team(t), used = [];
-    for (let i = 0; i < TOPICS.length; i++) { const id = ads.create(); assert.equal(first().status, "review"); used.push(first().topic); ads.decide(id, { approve: false }); }
-    assert.deepEqual([...used].sort(), TOPICS.map(x => x.id).sort());
+    const { ads, first } = team(t), used = [], products = TOPICS.filter(topic => topic.kind === "product");
+    for (let i = 0; i < products.length; i++) { const id = ads.create(); assert.equal(first().status, "review"); used.push(first().topic); ads.decide(id, { approve: false }); }
+    assert.deepEqual([...used].sort(), products.map(x => x.id).sort(), "products only unless the owner asks for the academy");
     ads.create(); assert.equal(first().topic, used[0]); ads.create(); ads.create();
     assert.throws(() => ads.create(), error => error instanceof AdError && error.status === 409);
 });
 
 test("a caption from the model is used only when the auditor passes it", t => {
     const good = team(t, { runtime: writer("غرفة يتدرب فيها وكلاء ذكاء اصطناعي على التداول بمال وهمي. ادخلها مجانًا من الرابط في الصفحة.") });
-    good.ads.create(); assert.equal(good.first().status, "writing"); good.ads.tick();
+    good.ads.create("academy"); assert.equal(good.first().status, "writing"); good.ads.tick();
     assert.match(good.first().caption, /^غرفة يتدرب[\s\S]*خسارة رأس المال/);
     const bad = team(t, { runtime: writer("تعلم التداول معنا وحقق أرباحًا مضمونة كل يوم، الرابط في الصفحة.") });
-    bad.ads.create(); bad.ads.tick();
+    bad.ads.create("academy"); bad.ads.tick();
     assert.equal(bad.first().caption, TOPICS[0].caption); assert.match(JSON.stringify(bad.first().trail), /أوقفته/);
     let now = Date.now(); const slow = team(t, { runtime: writer(undefined), clock: () => now });
-    slow.ads.create(); slow.ads.tick(); assert.equal(slow.first().status, "writing"); now += 31 * 60_000; slow.ads.tick(); assert.equal(slow.first().status, "review");
+    slow.ads.create("academy"); slow.ads.tick(); assert.equal(slow.first().status, "writing"); now += 31 * 60_000; slow.ads.tick(); assert.equal(slow.first().status, "review");
 });
 
 test("nothing is posted before approval, and the approved text is what goes out", async t => {
     const sent = [], publisher = { channels: () => ["instagram", "facebook"], publish: async (channel, post) => { sent.push([channel, post]); if (channel === "facebook") throw Object.assign(new Error("Meta 500"), { uncertain: true }); return "77"; } };
-    const { ads, first } = team(t, { publisher }), id = ads.create(); ads.setAutomatic(true); ads.tick(); ads.tick();
+    const { ads, first } = team(t, { publisher }), id = ads.create("academy"); ads.setAutomatic(true); ads.tick(); ads.tick();
     assert.equal(sent.length, 0); assert.equal(ads.view().ads.length, 2, "one ad a day");
     assert.throws(() => ads.decide(id, { approve: true, caption: "تداول معنا واربح 500 يوميًا", channels: ["instagram"] }), error => error.status === 422);
     assert.throws(() => ads.decide(id, { approve: true, caption: TOPICS[0].caption, channels: ["tiktok"] }), error => error.status === 400);
@@ -60,7 +60,7 @@ test("nothing is posted before approval, and the approved text is what goes out"
 });
 
 test("a restart never repeats a post that was under way", t => {
-    const { db, ads } = team(t, { publisher: { channels: () => ["instagram"], publish: () => new Promise(() => {}) } }), id = ads.create();
+    const { db, ads } = team(t, { publisher: { channels: () => ["instagram"], publish: () => new Promise(() => {}) } }), id = ads.create("academy");
     ads.decide(id, { approve: true, caption: TOPICS[0].caption, channels: ["instagram"] });
     const again = createAdTeam(db, { siteUrl: SITE }); t.after(() => again.close());
     assert.equal(again.view().ads[0].posts.instagram.state, "uncertain");
