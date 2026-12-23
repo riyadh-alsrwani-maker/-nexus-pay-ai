@@ -15,7 +15,9 @@ const row = (sku, extra = {}) => ({ sku, name: "منظم مكتب خشبي", cat
     image: "https://cdn.example/a.jpg", url: "https://supplier.example/a", ...extra });
 const copy = extra => JSON.stringify({ title: "منظم مكتب خشبي أنيق", intro: "رتّب مكتبك <b>بسهولة</b>.", benefits: ["يجمع أدواتك في مكان واحد"], faq: [], reel: ["مكتب فوضوي"], caption: "رتّب يومك", ...extra });
 
-function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(), publisher } = {}) {
+const T0 = Date.parse("2026-12-22T09:00:00Z");
+function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(), publisher, verdict = { decision: "approve", reason: "سعر مناسب وسهل البيع" } } = {}) {
+    const say = { verdict, now: T0 };
     const calls = { list: [], hide: [], asked: [] };
     const db = new Database(":memory:");
     const tasks = new Map();
@@ -23,15 +25,15 @@ function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(
         submit(_owner, agent, input, options) {
             const id = String(tasks.size + 1);
             calls.asked.push({ agent, input, options });
-            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? text :
+            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? text : agent === "OFFER_PRICING_ANALYST" ? JSON.stringify(say.verdict) :
                 "نتيجة:\n" + JSON.stringify({ ideas: [{ name: "حقيبة سفر", why: "موسم", source: "javascript:alert(1)" }], picks }) });
             return id;
         },
         result: (_owner, id) => tasks.get(id) };
-    const pilot = createAutopilot(db, { runtime, clock: () => Date.parse("2026-12-22T09:00:00Z"), pollMs: 1, publisher: publisher ?? { configured: () => true,
+    const pilot = createAutopilot(db, { runtime, clock: () => say.now, pollMs: 1, publisher: publisher ?? { configured: () => true,
         async list(store, item, visible) { calls.list.push({ store, item, visible }); return { id: "9", url: "https://store.example/9" }; },
         async hide(store, id) { calls.hide.push({ store, id }); } } });
-    return { pilot, calls, db };
+    return { pilot, calls, db, say };
 }
 
 test("prices land inside the 20-30% margin after cost, shipping and fees, or are refused", () => {
@@ -47,8 +49,8 @@ test("prices land inside the 20-30% margin after cost, shipping and fees, or are
     assert.throws(() => rules.cleanSettings({ enabled: "yes" }), RangeError);
 });
 
-test("off by default: no research, no listing, and the daily run happens once per Riyadh day", async () => {
-    const { pilot, calls } = setup();
+test("off by default: no research, no listing, and cycles repeat day and night at the owner's interval", async () => {
+    const { pilot, calls, say } = setup();
     assert.equal(pilot.view(1).settings.enabled, false);
     assert.equal(pilot.tick(), false);
     pilot.update(1, { enabled: true });
@@ -58,6 +60,10 @@ test("off by default: no research, no listing, and the daily run happens once pe
     assert.match(calls.asked[0].input, /No supplier catalogue yet/);
     assert.equal(calls.asked[0].options.webSearch, true);
     assert.equal(pilot.view(1).ideas[0].source, null);
+    assert.equal(pilot.view(1).nextRun, new Date(T0 + 4 * 3_600_000).toISOString());
+    say.now += 4 * 3_600_000 - 1; assert.equal(pilot.tick(), false);
+    say.now += 1; assert.equal((await pilot.tick()).ok, true);
+    pilot.update(1, { everyHours: 2 }); say.now += 2 * 3_600_000; assert.equal((await pilot.tick()).ok, true);
     pilot.close();
 });
 
@@ -89,11 +95,71 @@ test("blocked goods never enter; regulated goods and risky claims wait for the o
         assert.equal(calls.list.length, 0);
         assert.equal(pilot.view(1).items[0].status, "review");
         assert.ok(pilot.view(1).items[0].note);
+        if (extra.name) assert.ok(!calls.asked.some(c => c.agent === "OFFER_PRICING_ANALYST")); // the owner decides on licences
     }
     const { pilot } = setup();
     pilot.importRows(1, [row("A1", { name: "حبوب تخسيس سريعة" }), row("A2", { image: "http://x.example/a.jpg" }), row("A3", { stock: "1" })]);
     assert.equal(pilot.view(1).catalogue.sellable, 0);
     assert.deepEqual(pilot.importRows(1, [row("A4", { cost: "" }), row("A5", { shipping: "" })]).rejected.map(r => r.field), ["cost", "shipping"]);
+});
+
+test("only what the approval agent accepts is listed; a rejected product costs no page and frees its place", async () => {
+    for (const [verdict, status, listed] of [
+        [{ decision: "reject", reason: "أغلى من السوق" }, "rejected", 0],
+        [{ decision: "hold", reason: "تحقق من الشهادة" }, "review", 0],
+        [{ decision: "approve", reason: "جيد", local: 100, source: "https://shop.example/x" }, "rejected", 0], // 119 against a local 100
+        [{ decision: "approve", reason: "جيد", local: 100 }, "published", 1], // a local price without a source is not used
+        [{ decision: "yes" }, "review", 0], ["ليس JSON", "review", 0]]) {
+        const { pilot, calls } = setup({ verdict });
+        pilot.importRows(1, [row("A1")]);
+        pilot.update(1, { enabled: true, mode: "publish" });
+        const result = await pilot.start(1), item = pilot.view(1).items[0];
+        assert.equal(result.ok, true); assert.equal(item.status, status, JSON.stringify(verdict)); assert.equal(result.listed, listed); assert.equal(calls.list.length, listed);
+        assert.equal(calls.asked.some(c => c.agent === "ARABIC_COPYWRITER"), status !== "rejected");
+        if (status === "rejected") await assert.rejects(pilot.listItem(1, item.id, true), /رفض/);
+        assert.equal(calls.asked.find(c => c.agent === "OFFER_PRICING_ANALYST").options.webSearch, true);
+    }
+});
+
+test("the agent may move the price only inside the owner's margin", async () => {
+    for (const [price, expected] of [[115, 115], [90, 119], [400, 119], ["x", 119]]) {
+        const { pilot, calls } = setup({ verdict: { decision: "approve", reason: "جيد", price } });
+        pilot.importRows(1, [row("A1")]);
+        pilot.update(1, { enabled: true, mode: "publish" });
+        await pilot.start(1);
+        const item = pilot.view(1).items[0];
+        assert.equal(calls.list[0].item.price, expected); assert.ok(item.margin >= 20 && item.margin <= 30); assert.equal(item.verdict.decision, "approve");
+    }
+});
+
+test("products prepared earlier are decided next cycle, and approved ones go live once the owner allows publishing", async () => {
+    const { pilot, calls, say } = setup({ verdict: "تعذّر" });
+    pilot.importRows(1, [row("A1")]);
+    pilot.update(1, { enabled: true });
+    assert.equal((await pilot.start(1)).undecided, 1);
+    say.verdict = { decision: "approve", reason: "جيد" };
+    assert.equal((await pilot.start(1)).approved, 1);
+    assert.equal(calls.list.length, 0); // review mode: the agent decides, the owner lists
+    const asked = () => calls.asked.filter(c => c.agent === "OFFER_PRICING_ANALYST").length, before = asked();
+    pilot.update(1, { mode: "publish" });
+    assert.equal((await pilot.start(1)).listed, 1);
+    assert.equal(asked(), before); // not asked twice
+    assert.equal(pilot.view(1).items[0].status, "published");
+    await pilot.hideItem(1, pilot.view(1).items[0].id);
+    await pilot.start(1);
+    assert.equal(calls.list.length, 1); // what the owner hides stays hidden
+});
+
+test("the daily number holds across cycles and starts again the next Riyadh day", async () => {
+    const { pilot, calls, say } = setup({ picks: ["A1", "A2", "A3"].map(sku => ({ sku, score: 90, why: "طلب" })) });
+    pilot.importRows(1, [row("A1"), row("A2"), row("A3")]);
+    pilot.update(1, { enabled: true, mode: "publish", dailyLimit: 2 });
+    assert.equal((await pilot.start(1)).listed, 2);
+    const asked = calls.asked.length; say.now += 4 * 3_600_000;
+    assert.equal((await pilot.start(1)).doneToday, true);
+    assert.equal(calls.asked.length, asked); // no paid request once the day's number is reached
+    say.now += 9 * 3_600_000; // past midnight in Riyadh
+    assert.equal((await pilot.start(1)).listed, 1);
 });
 
 test("a cost rise or empty supplier stock hides a live product, and listing re-checks the margin", async () => {

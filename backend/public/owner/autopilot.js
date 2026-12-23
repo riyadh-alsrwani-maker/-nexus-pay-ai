@@ -3,7 +3,8 @@
 window.autopilotUI = (() => {
     const $ = id => document.getElementById(id);
     const STORE = { salla: "سلة", shopify: "Shopify" };
-    const STATUS = { review: ["ينتظر مراجعتك", "warn"], draft: ["مخفي في المتجر", ""], published: ["منشور", "good"], partial: ["أُضيف جزئيًا", "warn"], hidden: ["مخفي", ""], error: ["لم يُضف", "warn"] };
+    const STATUS = { review: ["ينتظر مراجعتك", "warn"], draft: ["مخفي في المتجر", ""], published: ["منشور", "good"], partial: ["أُضيف جزئيًا", "warn"], hidden: ["مخفي", ""], error: ["لم يُضف", "warn"], rejected: ["رفضه وكيل الاعتماد", ""] };
+    const VERDICT = { approve: "قبله وكيل الاعتماد", reject: "رفضه وكيل الاعتماد", hold: "أحاله وكيل الاعتماد إليك" };
     const FIELD = { sku: "الرمز", name: "الاسم", cost: "التكلفة", shipping: "الشحن", stock: "المخزون", weight: "الوزن" };
     const HEADERS = { sku: ["sku", "الرمز", "رمز المنتج"], name: ["name", "الاسم", "اسم المنتج"], category: ["category", "الفئة", "التصنيف"], cost: ["cost", "التكلفة", "سعر المورد"],
         shipping: ["shipping", "الشحن"], stock: ["stock", "المخزون", "الكمية"], weight: ["weight", "الوزن", "الوزن (كجم)"], image: ["image", "رابط الصورة", "الصورة"], url: ["url", "رابط المنتج", "الرابط"], supplier: ["supplier", "المورد"] };
@@ -44,17 +45,18 @@ window.autopilotUI = (() => {
             !s.enabled ? "النظام متوقف. لن يبحث الوكلاء ولن يضيفوا شيئًا حتى تفعّله." :
             !data.ready ? "النظام مفعّل، لكن البحث الحي ينتظر ربط Claude في Railway." :
             !data.catalogue.total && !s.autoSource ? "النظام مفعّل. " + CATALOGUE_HINT :
-            unlinked.length ? "النظام مفعّل، والإضافة إلى المتجر تنتظر رمز الربط: " + unlinked.join("، ") + "." : "النظام مفعّل ويعمل مرة كل يوم.";
+            unlinked.length ? "النظام مفعّل، والإضافة إلى المتجر تنتظر رمز الربط: " + unlinked.join("، ") + "." : `النظام يعمل 24 ساعة، دورة كل ${s.everyHours} ساعات. القادمة نحو ${new Date(data.nextRun ?? Date.now()).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" })}.`;
         if (!data.running && data.lastRun) $("ap-state").textContent += data.lastRun.ok
-            ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر.` : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
+            ? ` آخر دورة: ${data.lastRun.ideas} أفكار، ${data.lastRun.prepared} منتجات جُهّزت، ${data.lastRun.listed} أُضيفت للمتجر. وكيل الاعتماد: قبل ${data.lastRun.approved ?? 0}، رفض ${data.lastRun.rejected ?? 0}، أحال إليك ${data.lastRun.held ?? 0}` + (data.lastRun.undecided ? `، ولم يحسم ${data.lastRun.undecided}.` : ".") : " تعثّرت آخر دورة: " + explain(data.lastRun.message);
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
+        if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";
         if (!data.running && data.lastRun?.supplierError) $("ap-state").textContent += " " + data.lastRun.supplierError + ".";
         $("ap-source").textContent = s.autoSource ? "إيقاف المورد التلقائي" : "تفعيل المورد التلقائي";
         $("ap-source").setAttribute("aria-pressed", String(s.autoSource));
         $("ap-source").disabled = busy || (!s.autoSource && !data.supplier.configured);
         $("ap-source-note").textContent = !data.supplier.configured ? "المورد التلقائي (CJ Dropshipping) ينتظر مفتاح NEXUS_CJ_API_KEY في Railway." :
             "يجلب الوكلاء منتجات CJ التي تصل السعودية خلال المدة المحددة، ويحدّثون التكلفة والمخزون يوميًا. بالتفعيل تؤكد قبولك شروط CJ لإعادة البيع واستخدام الصور. لا يُنفَّذ أي شراء تلقائيًا.";
-        const used = data.items.filter(item => !["hidden", "error"].includes(item.status)).length;
+        const used = data.items.filter(item => !["hidden", "error", "rejected"].includes(item.status)).length;
         $("ap-test-text").textContent = `تجربة السوق: ${used} من ${s.maxProducts} منتجات`;
         $("ap-test-bar").max = s.maxProducts; $("ap-test-bar").value = Math.min(used, s.maxProducts);
         $("ap-links").replaceChildren(...[["Claude", data.ready], ["المورد CJ", data.supplier.configured], ...data.stores.map(store => [STORE[store.id], store.configured])].map(([name, ok]) => {
@@ -62,7 +64,7 @@ window.autopilotUI = (() => {
         }));
         const live = data.items.filter(item => Object.values(item.listings).some(l => l.visible)).length;
         $("ap-cards").replaceChildren(...[["منتجات المورد", data.catalogue.total], ["جاهزة للاختيار ضمن هامشك", data.catalogue.sellable],
-            ["تنتظر مراجعتك", data.items.filter(item => item.status === "review").length], ["منشورة للعملاء", live]].map(([label, value]) => {
+            ["تنتظر قرارًا", data.items.filter(item => item.status === "review").length], ["منشورة للعملاء", live]].map(([label, value]) => {
             const card = el("div", null, "studio-card"); card.append(el("span", label), el("strong", String(value))); return card;
         }));
         $("ap-run").disabled = busy || data.running || !s.enabled || !data.ready;
@@ -76,22 +78,28 @@ window.autopilotUI = (() => {
 
     function itemCard(item) {
         const card = el("article", null, "ap-item"), [label, tone] = STATUS[item.status] ?? [item.status, ""];
-        const head = el("header"), badge = el("span", label, "connect-badge"); badge.dataset.tone = tone;
+        const undecided = item.status === "review" && !item.note && !item.verdict;
+        const head = el("header"), badge = el("span", undecided ? "ينتظر وكيل الاعتماد" : label, "connect-badge"); badge.dataset.tone = tone;
         head.append(el("h4", item.copy.title), badge);
         const money = el("div", null, "ap-money");
         const price = el("span", "البيع "); price.append(el("strong", sar(item.price)));
-        money.append(price, el("span", "التكلفة والشحن " + sar(item.cost == null ? null : item.cost + item.shipping)), el("span", "الربح " + sar(item.profit) + " (" + item.margin + "٪)"));
+        money.append(price, el("span", "التكلفة والشحن " + sar(item.cost == null ? null : item.cost + item.shipping)), el("span", "نسبتنا " + item.margin + "٪ = " + sar(item.profit)));
         card.append(head, money, el("p", "سبب الاختيار: " + item.why));
-        if (item.note) card.append(el("p", item.note, "ap-note"));
+        if (item.verdict) {
+            const p = el("p", VERDICT[item.verdict.decision] + ": " + item.verdict.reason + (item.verdict.local ? " · السعر المحلي " + sar(item.verdict.local) + " " : " "));
+            if (item.verdict.source) { const a = el("a", "المصدر"); a.href = item.verdict.source; a.target = "_blank"; a.rel = "noopener noreferrer"; p.append(a); }
+            card.append(p);
+        } else if (item.status === "review" && !item.note) card.append(el("p", "ينتظر قرار وكيل الاعتماد في الدورة القادمة."));
+        if (item.note && item.verdict?.decision !== "hold") card.append(el("p", item.note, "ap-note"));
         const details = el("details"), text = [item.copy.intro, ...item.copy.benefits.map(b => "• " + b), ...item.copy.faq.map(f => f.q + "\n" + f.a),
             ...(item.copy.reel.length ? ["سكربت الفيديو:", ...item.copy.reel] : []), ...(item.copy.caption ? ["نص المنشور:", item.copy.caption] : [])].join("\n");
         details.append(el("summary", "نص الصفحة والفيديو"), el("pre", text));
         const actions = el("div", null, "actions"), visible = Object.values(item.listings).some(l => l.visible);
         const act = (name, action) => { const b = el("button", name); b.type = "button"; b.disabled = busy; b.onclick = () => send("autopilot/items/" + item.id + "/" + action, {}, "ap-state"); actions.append(b); };
-        if (!visible || item.status === "partial") act("انشر للعملاء", "publish");
-        if (!visible && item.status !== "draft") act("أضف مخفيًا", "draft");
+        if (item.status !== "rejected" && (!visible || item.status === "partial")) act("انشر للعملاء", "publish");
+        if (!visible && !["draft", "rejected"].includes(item.status)) act("أضف مخفيًا", "draft");
         if (visible) act("أخفِ من المتجر", "hide");
-        card.append(details, actions);
+        if (item.status !== "rejected") card.append(details, actions);
         for (const [store, listing] of Object.entries(item.listings)) if (listing.visible && /^https:\/\//.test(listing.url ?? "")) {
             const a = el("a", "افتح في " + STORE[store]); a.href = listing.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
         }

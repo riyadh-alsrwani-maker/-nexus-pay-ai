@@ -4,7 +4,7 @@
 
 const DEFAULTS = Object.freeze({
     enabled: false, mode: "review", minMargin: 20, targetMargin: 25, maxMargin: 30, feePercent: 3, feeFixed: 1, vatPercent: 0,
-    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, stores: ["salla"]
+    dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"]
 });
 const MODES = ["review", "draft", "publish"];
 const STORES = ["salla", "shopify"];
@@ -51,7 +51,7 @@ function cleanSettings(input, current = DEFAULTS) {
     number("minMargin", 5, 80); number("targetMargin", 5, 80); number("maxMargin", 5, 80);
     number("feePercent", 0, 20); number("feeFixed", 0, 50); number("vatPercent", 0, 25);
     number("dailyLimit", 1, 10, true); number("minStock", 1, 1000, true);
-    number("maxProducts", 1, 200, true); number("maxShipDays", 3, 30, true);
+    number("maxProducts", 1, 200, true); number("maxShipDays", 3, 30, true); number("everyHours", 2, 24, true);
     if (input.autoSource !== undefined) { if (typeof input.autoSource !== "boolean") throw new RangeError("autoSource"); s.autoSource = input.autoSource; }
     if (input.enabled !== undefined) { if (typeof input.enabled !== "boolean") throw new RangeError("enabled"); s.enabled = input.enabled; }
     if (input.mode !== undefined) { if (!MODES.includes(input.mode)) throw new RangeError("mode"); s.mode = input.mode; }

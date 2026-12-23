@@ -149,7 +149,7 @@
 </section>
 <section id="autopilot" class="workspace-section" aria-labelledby="ap-title">
 <header class="ap-head"><div><h2 id="ap-title" class="workspace-title">البيع الآلي · منتجات الموردين</h2>
-<p class="studio-lead">يبحث الوكلاء عن المنتجات المطلوبة، ويطابقونها مع قائمة موردك، ويسعّرونها ضمن هامشك، ويكتبون صفحتها، ثم يضعونها في متاجرك.</p></div>
+<p class="studio-lead">يبحث الوكلاء عن المنتجات المطلوبة، ويطابقونها مع قائمة موردك، ويسعّرونها ضمن هامشك. ثم يقبلها وكيل الاعتماد أو يرفضها، وتُكتب صفحتها وتنزل في متاجرك.</p></div>
 <button type="button" id="ap-toggle" class="ap-toggle" aria-pressed="false">تفعيل النظام</button></header>
 <p id="ap-state" class="ap-state" role="status"></p>
 <div class="ap-test"><p id="ap-test-text"></p><progress id="ap-test-bar" max="10" value="0" aria-labelledby="ap-test-text"></progress>
@@ -182,7 +182,8 @@
 <label>ضريبة القيمة المضافة ٪ (0 إن لم تكن مسجلًا)<input name="vatPercent" type="number" min="0" max="25" step="0.5" required dir="ltr"></label>
 <label>منتجات جديدة يوميًا<input name="dailyLimit" type="number" min="1" max="10" required dir="ltr"></label>
 <label>أقل مخزون للبيع<input name="minStock" type="number" min="1" max="1000" required dir="ltr"></label>
-<label>طريقة العمل<select name="mode"><option value="review">أراجع قبل الإضافة</option><option value="draft">أضف مخفيًا في المتجر</option><option value="publish">انشر تلقائيًا للعملاء</option></select></label>
+<label>دورة العمل<select name="everyHours"><option value="2">كل ساعتين</option><option value="4">كل 4 ساعات</option><option value="6">كل 6 ساعات</option><option value="12">كل 12 ساعة</option><option value="24">مرة كل يوم</option></select></label>
+<label>طريقة العمل<select name="mode"><option value="review">أراجع قبل الإضافة</option><option value="draft">ما يقبله الوكيل يُضاف مخفيًا</option><option value="publish">ما يقبله الوكيل يُنشر تلقائيًا للعملاء</option></select></label>
 <fieldset class="team-brief ap-stores"><legend>المتاجر</legend><label><input type="checkbox" name="stores" value="salla"> سلة</label><label><input type="checkbox" name="stores" value="shopify"> Shopify</label></fieldset>
 <div class="actions"><button>احفظ الإعدادات</button></div></form>
 <p id="ap-settings-status" role="status"></p>
