@@ -1,0 +1,414 @@
+{
+ "source": "33 social roles after the One-Person Social Media Team map by ReStructure AI (role names only; methods are original), plus 10 commerce skills by MIRACLE.",
+ "groups": [
+  {
+   "id": "research",
+   "name": "البحث"
+  },
+  {
+   "id": "studio",
+   "name": "استوديو المحتوى"
+  },
+  {
+   "id": "community",
+   "name": "النشر والمجتمع"
+  },
+  {
+   "id": "growth",
+   "name": "النمو والقياس"
+  },
+  {
+   "id": "commerce",
+   "name": "التجارة"
+  }
+ ],
+ "skills": [
+  {
+   "id": "trend-scout",
+   "group": "research",
+   "name": "كشّاف الترند",
+   "agent": "OPPORTUNITY_SCOUT",
+   "state": "ready",
+   "needs": "",
+   "method": "Find up to 5 trends rising now in Saudi Arabia and the Gulf that fit home, kitchen, Ramadan or our products. For each: evidence with date and link, how long it may last, the angle we could film this week."
+  },
+  {
+   "id": "competitor-watch",
+   "group": "research",
+   "name": "مراقب المنافسين",
+   "agent": "COMPETITIVE_ANALYST",
+   "state": "ready",
+   "needs": "",
+   "method": "Compare up to 4 competitors for the named product: offer, price, piece count, delivery, content style, gap we can fill. Only public pages, each with its link."
+  },
+  {
+   "id": "hook-analyst",
+   "group": "research",
+   "name": "محلل البدايات",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "ready",
+   "needs": "",
+   "method": "Study what the first 3 seconds of strong short videos in this niche do. Name the pattern (question, before-after, sound, surprise), why it holds attention, and give 5 original hooks. Never copy wording."
+  },
+  {
+   "id": "question-miner",
+   "group": "research",
+   "name": "منقّب الأسئلة",
+   "agent": "OPPORTUNITY_SCOUT",
+   "state": "ready",
+   "needs": "",
+   "method": "Collect the real questions and complaints people post in public about this need. Group them by problem, note how often each appears in what you saw, give links, no names or contacts."
+  },
+  {
+   "id": "keyword-finder",
+   "group": "research",
+   "name": "باحث الكلمات",
+   "agent": "SEO_SPECIALIST",
+   "state": "ready",
+   "needs": "",
+   "method": "List Arabic and English search phrases for the product: buying phrases first, then questions, then hashtags. Mark search volume as unknown unless a source states it."
+  },
+  {
+   "id": "audience-profiler",
+   "group": "research",
+   "name": "محلل الجمهور",
+   "agent": "MARKETING",
+   "state": "draft",
+   "needs": "",
+   "method": "Describe up to 3 buyer groups: the situation, the need, the doubt before buying, the words they use, where to reach them. Mark each point as evidence or assumption. No sensitive traits."
+  },
+  {
+   "id": "idea-bank",
+   "group": "research",
+   "name": "بنك الأفكار",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "",
+   "method": "Give 10 content ideas for the named goal: format, hook, scene, product tie. No two with the same angle. Rank by effort against likely effect."
+  },
+  {
+   "id": "content-planner",
+   "group": "research",
+   "name": "مخطط المحتوى",
+   "agent": "CAMPAIGN_PLANNER",
+   "state": "draft",
+   "needs": "",
+   "method": "Write a 7-day calendar: day, platform, format, idea, goal, what must be ready first. At most one post a day per account. Sell only what can be bought now."
+  },
+  {
+   "id": "hook-writer",
+   "group": "studio",
+   "name": "كاتب البدايات",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "draft",
+   "needs": "",
+   "method": "Write 8 original Arabic hooks under 9 words each, spoken Gulf tone, each a different type. Mark the best 2 and why."
+  },
+  {
+   "id": "scriptwriter",
+   "group": "studio",
+   "name": "كاتب السيناريو",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "draft",
+   "needs": "",
+   "method": "Write a 15-second vertical video script as a table: second, picture, on-screen text, sound. The first 2 seconds show the problem. End with one clear action. Only confirmed product facts."
+  },
+  {
+   "id": "caption-writer",
+   "group": "studio",
+   "name": "كاتب التعليق",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "",
+   "method": "Write one caption for each named platform in plain Gulf Arabic, under 45 words, with up to 4 hashtags. No urgency, no unconfirmed claims."
+  },
+  {
+   "id": "carousel-designer",
+   "group": "studio",
+   "name": "مصمم الشرائح",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "يكتب الشرائح ولا يرسمها",
+   "method": "Plan a 6-slide carousel: slide text under 14 words, the picture on it, the reason to swipe. Slide 1 is the hook and slide 6 the action."
+  },
+  {
+   "id": "thumbnail-maker",
+   "group": "studio",
+   "name": "مصمم الغلاف",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "draft",
+   "needs": "يكتب وصف الغلاف ولا يرسمه",
+   "method": "Describe 3 cover pictures: subject, framing, text under 4 words, colours from espresso, ivory and champagne, no blue or green."
+  },
+  {
+   "id": "clip-cutter",
+   "group": "studio",
+   "name": "قاصّ المقاطع",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "draft",
+   "needs": "يحتاج نص المقطع الطويل",
+   "method": "From the supplied transcript choose up to 4 clips of 15-40 seconds: start and end words, the hook to add, why it stands alone. Without a transcript, say so and stop."
+  },
+  {
+   "id": "video-editor",
+   "group": "studio",
+   "name": "المونتير",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "draft",
+   "needs": "يكتب خطة المونتاج، والملف يُصنع خارج البوابة",
+   "method": "Write an edit plan: shot list with lengths, cuts, on-screen text, sound, safe margins for a 1080x1920 film."
+  },
+  {
+   "id": "voiceover",
+   "group": "studio",
+   "name": "التعليق الصوتي",
+   "agent": "ARABIC_COPYWRITER",
+   "state": "draft",
+   "needs": "يكتب النص، ويلزم صوتك أو خدمة صوت",
+   "method": "Write a spoken Arabic voice-over for the given length at about 2 words a second, with pauses and stress marked. Vowel marks only where a word may be misread."
+  },
+  {
+   "id": "broll-finder",
+   "group": "studio",
+   "name": "باحث اللقطات",
+   "agent": "ADS_CREATIVE_STRATEGIST",
+   "state": "ready",
+   "needs": "",
+   "method": "List the extra shots the video needs, how to film each at home with a phone, and free-licence libraries that may hold it with the licence to check. Never suggest taking another seller's video."
+  },
+  {
+   "id": "brand-checker",
+   "group": "studio",
+   "name": "مدقق الهوية",
+   "agent": "BRAND_GUARDIAN",
+   "state": "draft",
+   "needs": "",
+   "method": "Check the supplied text: name MIRACLE in English only, warm and honest tone, no unconfirmed claims, no fake urgency. Give each fault with its replacement, then PASS or FIX."
+  },
+  {
+   "id": "approval-queue",
+   "group": "community",
+   "name": "طابور الموافقات",
+   "agent": "CENTRAL_ORCHESTRATOR",
+   "state": "ready",
+   "needs": "",
+   "method": "Built in: every store action waits for the owner's tap."
+  },
+  {
+   "id": "scheduler",
+   "group": "community",
+   "name": "منسّق المواعيد",
+   "agent": "CAMPAIGN_PLANNER",
+   "state": "draft",
+   "needs": "يقترح المواعيد، والنشر بعد موافقتك",
+   "method": "Propose posting times for the named posts in Riyadh time with the reason for each. Say which are assumptions until our own numbers exist."
+  },
+  {
+   "id": "cross-poster",
+   "group": "community",
+   "name": "ناشر المنصات",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "النشر الآلي يحتاج ربط الحسابات",
+   "method": "Adapt one post to TikTok, Instagram Reels and YouTube Shorts: title, caption, hashtags, first comment. Same facts in all."
+  },
+  {
+   "id": "comment-replier",
+   "group": "community",
+   "name": "مجيب التعليقات",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "مسودات فقط، وتنسخ الرد بنفسك",
+   "method": "Draft a short, warm reply for each supplied comment. Complaints: apologise once, give the next step, never argue. Unknown facts: say we will check."
+  },
+  {
+   "id": "dm-responder",
+   "group": "community",
+   "name": "مجيب الرسائل",
+   "agent": "CONTENT_CREATOR",
+   "state": "draft",
+   "needs": "مسودات فقط، وتنسخ الرد بنفسك",
+   "method": "Draft replies to the supplied message types: price, delivery, return, complaint. Never ask for card or password. Only facts given in the order."
+  },
+  {
+   "id": "lead-tagger",
+   "group": "community",
+   "name": "مصنّف المهتمين",
+   "agent": "SALES_LEAD",
+   "state": "draft",
+   "needs": "يصنّف ما تلصقه له دون أسماء",
+   "method": "Sort the supplied messages by intent: ready to buy, question, complaint, partner, spam. Give the next step for each group. Leave out names and contacts."
+  },
+  {
+   "id": "email-capture",
+   "group": "community",
+   "name": "قائمة المشتركين",
+   "agent": "EMAIL_MARKETER",
+   "state": "draft",
+   "needs": "يحتاج صفحة تسجيل برضا الزائر",
+   "method": "Design an opt-in: what the visitor gets, page text, consent line, welcome email, unsubscribe line. Only people who sign up themselves."
+  },
+  {
+   "id": "collab-manager",
+   "group": "community",
+   "name": "منسّق التعاون",
+   "agent": "OUTREACH_WRITER",
+   "state": "draft",
+   "needs": "مسودات فقط، والإرسال منك",
+   "method": "Draft a collaboration offer to one kind of creator: why they fit, what they get, that the ad must be disclosed, what we measure. No sending."
+  },
+  {
+   "id": "analytics-tracker",
+   "group": "growth",
+   "name": "محلل الأرقام",
+   "agent": "PERFORMANCE_ANALYST",
+   "state": "draft",
+   "needs": "يحتاج أرقام الحسابات ملصقة في الرسالة",
+   "method": "Read the supplied numbers: what rose, what fell, what is too small to judge, one change to test. Never fill in a missing number."
+  },
+  {
+   "id": "link-tracker",
+   "group": "growth",
+   "name": "متتبع الروابط",
+   "agent": "PERFORMANCE_ANALYST",
+   "state": "draft",
+   "needs": "زوار الأكاديمية مسجلون، وروابط المنتجات لم تُربط",
+   "method": "Plan a naming scheme for links by platform and post, and say what each visit count can and cannot prove."
+  },
+  {
+   "id": "revenue-tracker",
+   "group": "growth",
+   "name": "متتبع الدخل",
+   "agent": "PERFORMANCE_ANALYST",
+   "state": "draft",
+   "needs": "",
+   "method": "From the supplied orders and costs work out sales, landed cost, fees and profit step by step. Orders without a cost stay out of the profit and are listed."
+  },
+  {
+   "id": "hook-scorer",
+   "group": "growth",
+   "name": "مقيّم البدايات",
+   "agent": "CONVERSION_AUDITOR",
+   "state": "draft",
+   "needs": "",
+   "method": "Score each supplied hook from 1 to 5 on clarity, curiosity, truth and fit to the product. Explain the lowest mark and rewrite it. The score is a judgement, not a forecast."
+  },
+  {
+   "id": "ab-tester",
+   "group": "growth",
+   "name": "مختبِر البدائل",
+   "agent": "CONVERSION_AUDITOR",
+   "state": "draft",
+   "needs": "",
+   "method": "Design one test: a single change, two versions, the measure, the sample or days needed, the rule for stopping, written before it starts."
+  },
+  {
+   "id": "ads-manager",
+   "group": "growth",
+   "name": "مدير الإعلانات",
+   "agent": "MARKETING",
+   "state": "draft",
+   "needs": "الصرف بأمرك أنت فقط",
+   "method": "Draft a paid test for later approval: goal, audience, daily cap, stop-loss, break-even cost per order from the supplied margin. Nothing is switched on."
+  },
+  {
+   "id": "daily-brief",
+   "group": "growth",
+   "name": "الموجز اليومي",
+   "agent": "CENTRAL_ORCHESTRATOR",
+   "state": "ready",
+   "needs": "",
+   "method": "Built in: ask the chief executive for the state of the project."
+  },
+  {
+   "id": "product-hunter",
+   "group": "commerce",
+   "name": "صيّاد المنتجات",
+   "agent": "OPPORTUNITY_SCOUT",
+   "state": "ready",
+   "needs": "",
+   "method": "Find up to 3 products with dated proof of demand and low trouble: light, not fragile, no plug, no licence, not a brand copy. Give the Saudi price range and links."
+  },
+  {
+   "id": "supplier-check",
+   "group": "commerce",
+   "name": "فاحص المورد",
+   "agent": "OPPORTUNITY_SCOUT",
+   "state": "ready",
+   "needs": "",
+   "method": "For the named product find suppliers that deliver to Saudi Arabia, Gulf wholesalers included: cost, piece count, shipping cost and days, weight, rating, permission to use photos. Unknown stays unknown."
+  },
+  {
+   "id": "landed-cost",
+   "group": "commerce",
+   "name": "حاسب التكلفة والسعر",
+   "agent": "OFFER_PRICING_ANALYST",
+   "state": "ready",
+   "needs": "",
+   "method": "Show step by step: supplier price, shipping, fees, landed cost, price at the owner's margin, break-even price. Repeat with the price after the discount ends."
+  },
+  {
+   "id": "local-price",
+   "group": "commerce",
+   "name": "فاحص السعر المحلي",
+   "agent": "COMPETITIVE_ANALYST",
+   "state": "ready",
+   "needs": "",
+   "method": "Find 3 to 5 Saudi listings of the same size and piece count with price, delivery and link. Say plainly if our price loses."
+  },
+  {
+   "id": "product-page",
+   "group": "commerce",
+   "name": "كاتب صفحة المنتج",
+   "agent": "ARABIC_COPYWRITER",
+   "state": "draft",
+   "needs": "",
+   "method": "Write the page: title, opening line, 4 benefits, what is in the box, delivery and returns with blanks for unknown facts, 4 questions and answers."
+  },
+  {
+   "id": "permit-check",
+   "group": "commerce",
+   "name": "فاحص الأنظمة",
+   "agent": "COMMERCE_COMPLIANCE_REVIEWER",
+   "state": "ready",
+   "needs": "",
+   "method": "List the Saudi rules that touch this product (conformity, food contact, cosmetics, electrical, labelling, returns) with official links, and what a specialist must confirm."
+  },
+  {
+   "id": "season-planner",
+   "group": "commerce",
+   "name": "مخطط المواسم",
+   "agent": "CAMPAIGN_PLANNER",
+   "state": "draft",
+   "needs": "",
+   "method": "Work back from the named season to dates for supplier order, delivery, filming, teasers and last safe order day, using the stated delivery time."
+  },
+  {
+   "id": "after-sale",
+   "group": "commerce",
+   "name": "رعاية ما بعد البيع",
+   "agent": "EMAIL_MARKETER",
+   "state": "draft",
+   "needs": "",
+   "method": "Draft order received, shipped, delivered and problem messages, plus an honest review request to real buyers with no reward for a good rating."
+  },
+  {
+   "id": "returns-analyst",
+   "group": "commerce",
+   "name": "محلل المرتجعات",
+   "agent": "PERFORMANCE_ANALYST",
+   "state": "draft",
+   "needs": "يحتاج أسباب المرتجعات",
+   "method": "Group the supplied return reasons, name the cause that costs most, and propose one fix on the page, the product or the supplier."
+  },
+  {
+   "id": "truth-check",
+   "group": "commerce",
+   "name": "مدقق الصدق",
+   "agent": "HONEST_AUDITOR",
+   "state": "draft",
+   "needs": "",
+   "method": "Check the supplied claims and numbers. For each: supported, unsupported or wrong, and the honest replacement."
+  }
+ ]
+}
