@@ -8,11 +8,13 @@ const DEFAULTS = Object.freeze({
 });
 const MODES = ["review", "draft", "publish"];
 const STORES = ["salla", "shopify"];
-// Countries the owner can open today. The EU, UK and US are left out on purpose: selling there first needs a responsible person,
-// a tax registration or prepaid duties, which MIRACLE does not have yet.
+// Countries the owner can open today. The EU and UK are left out on purpose: selling there first needs a responsible person or a
+// tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
 const COUNTRIES = Object.freeze({ SA: "Saudi Arabia", AE: "United Arab Emirates", KW: "Kuwait", QA: "Qatar", BH: "Bahrain", OM: "Oman", JO: "Jordan",
-    CA: "Canada", AU: "Australia", NZ: "New Zealand", SG: "Singapore", MY: "Malaysia" });
+    CA: "Canada", AU: "Australia", NZ: "New Zealand", SG: "Singapore", MY: "Malaysia", US: "United States" });
 const ARABIC = new Set(["SA", "AE", "KW", "QA", "BH", "OM", "JO"]);
+// Two separate lanes: Chinese stock for every chosen country but the US, and US stock for US shoppers only.
+const lanes = s => [{ origin: "CN", countries: s.countries.filter(code => code !== "US") }, { origin: "US", countries: s.countries.filter(code => code === "US") }].filter(lane => lane.countries.length);
 const needsEnglish = s => s.countries.some(code => !ARABIC.has(code));
 const round = value => Math.round(value * 100) / 100;
 
@@ -79,7 +81,7 @@ function cleanProduct(row) {
     const https = value => { try { const url = new URL(String(value)); return url.protocol === "https:" && !url.username ? url.href.slice(0, 1000) : null; } catch { return null; } };
     const item = { sku: text(row?.sku, 60), name: text(row?.name, 160), category: text(row?.category, 80), supplier: text(row?.supplier, 80),
         cost: number(row?.cost), shipping: number(row?.shipping), stock: number(row?.stock), weight: number(row?.weight),
-        image: https(row?.image), url: https(row?.url) };
+        image: https(row?.image), url: https(row?.url), origin: row?.origin === "US" ? "US" : "CN" };
     if (!/^[\w.-]{1,60}$/.test(item.sku)) return { error: "sku" };
     if (item.name.length < 3) return { error: "name" };
     if (!(item.cost > 0 && item.cost < 100_000)) return { error: "cost" };
@@ -89,4 +91,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, needsEnglish, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, lanes, needsEnglish, margin, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

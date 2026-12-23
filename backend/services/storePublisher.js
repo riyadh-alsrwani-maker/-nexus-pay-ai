@@ -8,6 +8,7 @@ const { readJson } = require("./boundedJson");
 class PublishError extends Error {}
 const SHOPIFY_VERSION = "2026-10";
 
+const US_PROFILE = "MIRACLE US";
 function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
     let shopifyToken = null;
 
@@ -73,19 +74,39 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             if (!publications?.nodes?.some(node => node.name === "Online Store")) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
             return { text: "متصل بمتجر " + String(shop.name).slice(0, 60) };
         },
+        async usProfile() {
+            let found;
+            try { found = (await this.graphql("query { deliveryProfiles(first: 50) { nodes { id name default profileLocationGroups { locationGroupZones(first: 20) { nodes { zone { countries { code { countryCode restOfWorld } } } } } } } } }")).deliveryProfiles; }
+            catch { throw new PublishError("Shopify: منتجات أمريكا تحتاج صلاحيتي read_shipping و write_shipping لتطبيق MIRACLE Agents"); }
+            const profile = found?.nodes?.find(node => node.name === US_PROFILE && !node.default);
+            const countries = (profile?.profileLocationGroups ?? []).flatMap(group => group.locationGroupZones.nodes).flatMap(node => node.zone.countries).map(country => country.code);
+            if (!countries.length || countries.some(code => code.restOfWorld || code.countryCode !== "US")) throw new PublishError(`Shopify: ملف الشحن «${US_PROFILE}» غير موجود أو يشمل دولًا غير أمريكا`);
+            return profile.id;
+        },
         async list(item, visible) {
             const handle = "miracle-" + item.sku.toLowerCase().replace(/[^a-z0-9]+/g, "-");
             const { shop } = await this.graphql("query { shop { currencyCode } }");
             if (shop?.currencyCode !== "SAR") throw new PublishError("Shopify: عملة المتجر ليست الريال، والأسعار محسوبة بالريال");
+            // US stock ships inside the US only. The product stays hidden until it sits in the US-only shipping profile, so nobody else can order it.
+            const profile = item.origin === "US" ? await this.usProfile() : null;
             const { productSet } = await this.graphql(`mutation($identifier: ProductSetIdentifiers, $input: ProductSetInput!) {
-                productSet(identifier: $identifier, input: $input, synchronous: true) { product { id onlineStoreUrl } userErrors { field message } } }`,
-            { identifier: { handle }, input: { handle, title: item.title, descriptionHtml: item.html, vendor: "MIRACLE", status: visible ? "ACTIVE" : "DRAFT",
+                productSet(identifier: $identifier, input: $input, synchronous: true) { product { id onlineStoreUrl variants(first: 1) { nodes { id } } } userErrors { field message } } }`,
+            { identifier: { handle }, input: { handle, title: item.title, descriptionHtml: item.html, vendor: "MIRACLE", status: visible && !profile ? "ACTIVE" : "DRAFT",
                 files: [{ originalSource: item.image, contentType: "IMAGE", alt: item.title }],
                 productOptions: [{ name: "Title", values: [{ name: "Default Title" }] }],
                 variants: [{ optionValues: [{ optionName: "Title", name: "Default Title" }], price: String(item.price), sku: item.sku,
                     inventoryItem: { cost: String(item.cost), tracked: false, requiresShipping: true, measurement: { weight: { value: item.weight, unit: "KILOGRAMS" } } } }] } });
             if (productSet?.userErrors?.length || !productSet?.product?.id) throw new PublishError("Shopify: رفض المتجر بيانات المنتج");
             const id = productSet.product.id;
+            if (profile) {
+                const { deliveryProfileUpdate } = await this.graphql(`mutation($id: ID!, $profile: DeliveryProfileInput!) {
+                    deliveryProfileUpdate(id: $id, profile: $profile) { userErrors { message } } }`, { id: profile, profile: { variantsToAssociate: productSet.product.variants.nodes.map(node => node.id) } });
+                if (!deliveryProfileUpdate || deliveryProfileUpdate.userErrors?.length) throw new PublishError("Shopify: بقي المنتج مخفيًا لأن ربطه بشحن أمريكا لم ينجح");
+                if (visible) {
+                    const { productUpdate } = await this.graphql("mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { userErrors { message } } }", { product: { id, status: "ACTIVE" } });
+                    if (!productUpdate || productUpdate.userErrors?.length) throw new PublishError("Shopify: تعذّر إظهار المنتج");
+                }
+            }
             if (visible) {
                 const { publications } = await this.graphql("query { publications(first: 20) { nodes { id name } } }");
                 const online = publications?.nodes?.find(node => node.name === "Online Store");

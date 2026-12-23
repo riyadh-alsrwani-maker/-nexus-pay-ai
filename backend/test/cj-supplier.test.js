@@ -31,7 +31,7 @@ function cj(override = {}) {
 test("CJ feed keeps single-variant products that arrive in time, in SAR, and never orders", async () => {
     const { supplier, seen } = cj();
     const rows = await supplier.search(["hair clip"], { maxShipDays: 12, minStock: 5 });
-    assert.deepEqual(rows, [{ sku: "CJ1", name: "Hair claw clip", category: "Hair", supplier: NAME, cost: 15, shipping: 22.5, stock: 300, weight: 0.12, image: "https://cf.example/1.jpg", url: "" }]);
+    assert.deepEqual(rows, [{ sku: "CJ1", name: "Hair claw clip", category: "Hair", supplier: NAME, cost: 15, shipping: 22.5, stock: 300, weight: 0.12, image: "https://cf.example/1.jpg", url: "", origin: "CN" }]);
     assert.equal(seen.filter(c => c.pathname.endsWith("/getAccessToken")).length, 1);
     assert.equal(seen.at(-1).headers["CJ-Access-Token"], "tok");
     assert.equal(seen.find(c => c.pathname.endsWith("/freightCalculate")).body.endCountryCode, "SA");
@@ -207,5 +207,38 @@ test("opening the world adds an English page, clears choices priced for the old 
     assert.equal((await pilot.start(1)).listed, 1);
     assert.equal(pages[0].title, "مشبك | Hair clip");
     assert.match(pages[0].html, /lang="en"><p>Simple &lt;b&gt;clip/);
+    pilot.close();
+});
+
+test("US stock is searched, priced and refreshed from the US warehouse for US shoppers only", async () => {
+    const { supplier, seen } = cj();
+    const [found] = await supplier.search(["clip"], { origin: "US", countries: ["US"], maxShipDays: 12, minStock: 5 });
+    assert.equal(found.origin, "US");
+    assert.equal(found.stock, 9); // the US shelf, not the Chinese one
+    assert.equal(seen.find(c => c.pathname.endsWith("/listV2")).searchParams.get("countryCode"), "US");
+    const freight = seen.filter(c => c.pathname.endsWith("/freightCalculate"));
+    assert.ok(freight.length && freight.every(c => c.body.startCountryCode === "US" && c.body.endCountryCode === "US"));
+
+    const lanes = [], hidden = [], pages = [], tasks = new Map(), prompts = [], now = { value: Date.parse("2026-12-22T09:00:00Z") };
+    const feed = { configured: () => true, async search(_q, o) { lanes.push(o.origin + ":" + o.countries); return [feedRow(o.origin === "US" ? "U1" : "C1", { origin: o.origin })]; },
+        async refresh(sku, o) { lanes.push("refresh " + sku + ":" + o.origin + ":" + o.countries); return feedRow(sku, { origin: o.origin }); } };
+    const runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent, input) {
+        prompts.push({ agent, input }); const id = String(tasks.size + 1);
+        tasks.set(id, { status: "completed", text: JSON.stringify(input.startsWith("Write the English") ? { title: "Clip", intro: "Simple.", benefits: ["Light"] } : agent === "ARABIC_COPYWRITER" ? { title: "مشبك", intro: "أنيق", benefits: ["خفيف"] } :
+            agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "مناسب" } : { ideas: [], picks: ["U1", "C1"].map(sku => ({ sku, score: 90, why: "عملي" })) }) });
+        return id;
+    } };
+    const pilot = createAutopilot(new Database(":memory:"), { runtime, supplier: feed, pollMs: 1, clock: () => now.value, publisher: { configured: () => true,
+        async list(store, item) { pages.push(store + ":" + item.sku + ":" + item.title); return { id: item.sku, url: null }; }, async hide(_s, id) { hidden.push(id); } } });
+    pilot.update(1, { enabled: true, mode: "publish", autoSource: true, stores: ["salla", "shopify"], countries: ["SA", "US"] });
+    assert.equal((await pilot.start(1)).listed, 2);
+    assert.deepEqual([...new Set(lanes)].sort(), ["CN:SA", "US:US"]);
+    assert.deepEqual(pages.sort(), ["salla:C1:مشبك", "shopify:C1:مشبك", "shopify:U1:Clip | مشبك"]);
+    const checks = prompts.filter(p => p.agent === "OFFER_PRICING_ANALYST").map(p => /in: ([^.]+)\./.exec(p.input)[1]);
+    assert.deepEqual(checks.sort(), ["Saudi Arabia", "United States"]);
+    pilot.update(1, { countries: ["SA"] });
+    await pilot.start(1);
+    assert.ok(lanes.includes("refresh C1:CN:SA") && !lanes.some(l => l.startsWith("refresh U1")));
+    assert.deepEqual(hidden, ["U1"]);
     pilot.close();
 });
