@@ -230,6 +230,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     // Refreshes what is listed first, then looks for new products. A supplier failure is reported, not fatal.
     async function sync(owner, s) {
         if (!s.autoSource || !supplier?.configured()) return { sourced: 0 };
+        const stats = {};
         let sourced = 0, supplierReached = false; // true only after CJ really answered a search
         try {
             const mine = db.prepare(`SELECT p.* FROM supplier_products p JOIN autopilot_items i ON i.owner_id=p.owner_id AND i.sku=p.sku
@@ -238,14 +239,16 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             if (slotsLeft(owner, s) > 0) {
                 const asked = db.prepare("SELECT query FROM autopilot_ideas WHERE owner_id=? AND query<>'' ORDER BY id LIMIT 4").all(owner).map(idea => idea.query);
                 const known = new Set(db.prepare("SELECT sku FROM supplier_products WHERE owner_id=?").all(owner).map(product => product.sku));
-                sourced = importRows(owner, await supplier.search(asked.length ? asked : STARTER_QUERIES, { ...s, known })).saved;
+                const look = async phrases => importRows(owner, await supplier.search(phrases, { ...s, known, stats })).saved;
+                sourced = await look(asked.length ? asked : STARTER_QUERIES);
+                if (!sourced && asked.length) sourced = await look(STARTER_QUERIES); // the scout's phrases found nothing sellable
                 supplierReached = true;
             }
         } catch (error) {
             if (!(error instanceof SupplierError)) throw error;
-            return { sourced, supplierError: error.message };
+            return { sourced, supplierError: error.message, supplierStats: stats };
         }
-        return { sourced, supplierReached };
+        return { sourced, supplierReached, supplierStats: { ...stats, maxShipDays: s.maxShipDays } };
     }
 
     async function cycle(owner) {

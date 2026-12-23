@@ -111,3 +111,20 @@ test("a pasted key is cleaned, and a refused one is described without being show
     assert.equal(sent[0], "CJ123@api@abcSECRET");
     assert.equal(make('  "" ').configured(), false);
 });
+
+test("CJ search opens single-variant products first, asks for stock when it is missing, and explains what it left out", async () => {
+    const opened = [], ids = n => JSON.stringify(Array.from({ length: n }, (_, i) => ({ vid: "x" + i })));
+    const list = [...Array.from({ length: 30 }, (_, i) => ({ id: "m" + i, variantInventories: ids(4) })), { id: "u", variantInventories: "not json" }, { id: "s", variantInventories: ids(1) }];
+    const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+        const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: list }] });
+        if (pathname.endsWith("/queryByVid")) return ok([{ countryCode: "CN", totalInventoryNum: 40 }]);
+        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", variants: [variant(id, { inventories: undefined })] }); }
+        return ok([{ logisticAging: opened.at(-1) === "u" ? "10-18" : "6-10", logisticPrice: 3 }]);
+    } });
+    const stats = {}, rows = await supplier.search(["box"], { maxShipDays: 12, minStock: 5, stats });
+    assert.deepEqual(opened, ["s", "u"]);
+    assert.deepEqual(rows.map(row => [row.sku, row.stock]), [["s", 40]]);
+    assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18 });
+});
