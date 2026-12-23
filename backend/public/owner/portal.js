@@ -6,6 +6,19 @@ let expiration;
 let otpChallenge;
 let conversionRetry;
 
+// The full session survives a reload of this tab only, until it expires or the owner signs out.
+const SESSION_KEY = "miracle-owner-session";
+const storedSession = {
+    read() {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY));
+            return /^[a-f0-9]{64}$/i.test(saved?.token) && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
+        } catch { return null; }
+    },
+    write({ token: value, expiresAt }) { try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: value, expiresAt })); } catch { /* private mode: sign in again after a reload */ } },
+    clear() { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* nothing stored */ } }
+};
+
 async function request(path, { body, accept = "application/json", signal } = {}) {
     const headers = { Accept: accept };
     const requestToken = token;
@@ -18,7 +31,8 @@ async function request(path, { body, accept = "application/json", signal } = {})
     if (!response.ok) {
         if (response.status === 401 && requestToken === token && element("private").hidden === false) clearSession();
         const data = await response.json().catch(() => null);
-        const error = new Error(data?.message || "تعذّر إتمام الطلب. حاول مجددًا.");
+        const error = new Error(data?.message || (response.status === 429 ? "طلبات كثيرة خلال وقت قصير. انتظر دقائق ثم حاول." : "تعذّر إتمام الطلب. حاول مجددًا."));
+        error.status = response.status;
         error.requiresExistingAuthenticator = data?.requiresExistingAuthenticator === true;
         throw error;
     }
@@ -27,6 +41,8 @@ async function request(path, { body, accept = "application/json", signal } = {})
 
 function clearSession() {
     token = undefined;
+    storedSession.clear();
+    window.systemCheckUI?.clear();
     quantDashboard.clear();
     clearEnterpriseVerification();
     window.ownerBankUI?.clear();
@@ -140,6 +156,7 @@ function summaryCard(title, fields) {
 
 function saveSession(session) {
     token = session.token;
+    if (!session.requiresMfaSetup) storedSession.write(session);
     clearTimeout(expiration);
     expiration = setTimeout(() => {
         clearSession();
@@ -371,6 +388,25 @@ async function loadOtpConfiguration() {
 }
 
 void loadOtpConfiguration();
+
+async function restoreSession() {
+    const saved = storedSession.read();
+    if (!saved) return storedSession.clear();
+    const message = element("login-message");
+    message.textContent = "جارٍ فتح جلستك…";
+    saveSession(saved);
+    try {
+        await showDashboard();
+        message.textContent = "";
+    } catch (error) {
+        if (token !== saved.token) return;
+        const ended = [401, 403].includes(error.status);
+        clearSession();
+        if (!ended) storedSession.write(saved); // a passing fault is not a sign-out: the next reload tries again
+        message.textContent = ended ? "انتهت الجلسة. سجّل الدخول مجددًا." : "تعذّر الاتصال الآن. حدّث الصفحة بعد قليل.";
+    }
+}
+window.addEventListener("DOMContentLoaded", restoreSession, { once: true });
 
 function clearEnterpriseVerification() {
     element("enterprise-verification").open = false;

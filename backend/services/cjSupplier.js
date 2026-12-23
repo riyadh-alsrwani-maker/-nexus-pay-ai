@@ -60,6 +60,10 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     return {
         NAME,
         configured: () => Boolean(env.NEXUS_CJ_API_KEY),
+        async check() {
+            await call("/product/listV2", { params: { keyWord: "organizer", page: 1, size: 1 } });
+            return { text: "متصل، والبحث عن المنتجات يعمل" };
+        },
         // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
         async search(queries, { perQuery = 3, country = "SA", maxShipDays, minStock, known = new Set() }) {
             const rows = [], seen = new Set();

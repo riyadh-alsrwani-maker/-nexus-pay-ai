@@ -205,7 +205,7 @@ window.liveViewUI = (() => {
     }
 
     async function poll() {
-        if (demo) return;
+        if (demo || document.hidden) return;
         try {
             const data = await request("store-studio/live");
             const known = new Set(state.recent.map(o => o.at + o.amount));

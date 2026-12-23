@@ -41,6 +41,10 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             if (!id) throw new PublishError("سلة: لم يؤكد المتجر إنشاء المنتج");
             return { id: String(id), url: result.data?.urls?.customer ?? result.data?.url ?? null };
         },
+        async check() {
+            await call("سلة", "https://api.salla.dev/admin/v2/products?per_page=1", { headers: this.headers() });
+            return { text: "متصل، ويقرأ المنتجات" };
+        },
         async hide(id) {
             await call("سلة", "https://api.salla.dev/admin/v2/products/" + encodeURIComponent(id), { method: "PUT", headers: this.headers(), body: { status: "hidden" } });
         }
@@ -61,6 +65,13 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
                 { method: "POST", headers: { "X-Shopify-Access-Token": await this.token() }, body: { query, variables } });
             if (result.errors || !result.data) throw new PublishError("Shopify: رفض المتجر الطلب (تحقق من الصلاحيات)");
             return result.data;
+        },
+        // The same three conditions list() depends on, tested before the first product.
+        async check() {
+            const { shop, publications } = await this.graphql("query { shop { name currencyCode } publications(first: 20) { nodes { name } } }");
+            if (shop?.currencyCode !== "SAR") throw new PublishError("Shopify: عملة المتجر ليست الريال، والأسعار محسوبة بالريال");
+            if (!publications?.nodes?.some(node => node.name === "Online Store")) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
+            return { text: "متصل بمتجر " + String(shop.name).slice(0, 60) };
         },
         async list(item, visible) {
             const handle = "miracle-" + item.sku.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -95,6 +106,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
     const stores = { salla, shopify };
     return {
         configured: id => Boolean(stores[id]?.configured()),
+        check: id => stores[id].check(),
         list: (id, item, visible) => stores[id].list(item, visible),
         hide: (id, productId) => stores[id].hide(productId)
     };

@@ -87,3 +87,21 @@ main { max-inline-size:90rem; margin-block:0; padding:clamp(.8rem,3vw,2.3rem) }
 .workspace-nav a[aria-current] { background:#54483a; color:#ffffff; box-shadow:inset 0 -2px #f1c777 }
 .workspace-nav { scroll-margin-block-start:.5rem }
 .workspace-title:focus,.quant-top h2:focus { outline:2px solid #75542c; outline-offset:4px }
+
+/* Refresh and system check */
+.portal-tools { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; margin-block-start:1rem }
+.portal-tools button, .check-panel header button { min-height:2.75rem }
+.portal-tools button:disabled { opacity:.6; cursor:progress }
+.check-panel { margin-block-start:.75rem; padding:1.25rem; color:#f4ede4; background:#1d1914; border:1px solid #574d40; border-radius:.85rem }
+.check-panel header { display:flex; align-items:center; justify-content:space-between; gap:1rem }
+.check-panel h2 { margin:0; color:inherit } .check-panel h3 { margin-block:1rem .25rem; color:inherit }
+.check-panel .muted, .check-list li > div > span { color:#cbbda9 }
+.check-panel details { max-width:none; padding:0; margin-block:1rem; color:inherit; background:none; border:0 }
+.check-panel summary { min-height:2.75rem; align-content:center }
+.check-list { margin:0; padding:0; list-style:none }
+.check-list li { display:flex; align-items:flex-start; gap:.75rem; padding-block:.6rem; border-block-end:1px solid #40382d }
+.check-list li > div { display:grid; min-width:0; overflow-wrap:anywhere }
+.check-badge { flex:none; min-width:4.6rem; padding:.15rem .5rem; text-align:center; font-size:.85rem; border-radius:.4rem; background:#3a332a; color:#e6dccd }
+.check-badge[data-state=ok] { background:#d9bf94; color:#2a2018 }
+.check-badge[data-state=warn] { background:#6b4a12; color:#fff0cf }
+.check-badge[data-state=fail] { background:#9c3f2d; color:#ffffff }

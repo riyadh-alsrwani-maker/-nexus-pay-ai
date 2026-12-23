@@ -103,6 +103,7 @@ window.liveAgentsUI = (() => {
     async function refresh() {
         const current = token;
         if (!current) return;
+        if (document.hidden && state.ready) { clearTimeout(poll); poll = setTimeout(refresh, 15000); return; }
         try {
             const [data, control] = await Promise.all([request("agents"), request("agents/control").catch(() => null)]);
             if (current !== token) return;
