@@ -64,7 +64,7 @@ function createSystemCheck({ agents, autopilot, publisher, supplier, database, c
         try { database(); } catch { base = { ...base, state: "fail", text: "لا تستجيب" }; }
         const items = [base, worker(status), ...await Promise.all([
             claude(),
-            live("cj", "المورد CJ", supplier.configured(), "ينتظر الربط: NEXUS_CJ_API_KEY", () => supplier.check()),
+            live("cj", "المورد CJ", supplier.configured(), "ينتظر الربط: NEXUS_CJ_API_KEY", () => supplier.check({ countries: view.settings?.countries })),
             live("shopify", "Shopify", publisher.configured("shopify"), "ينتظر الربط: مفاتيح Shopify في Railway", () => publisher.check("shopify")),
             live("salla", "سلة", publisher.configured("salla"), "ينتظر الربط", () => publisher.check("salla"))
         ]), selling(view)];

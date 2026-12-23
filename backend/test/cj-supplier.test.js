@@ -252,7 +252,7 @@ test("the owner learns when a longer wait makes shipping much cheaper, and a new
         return ok([{ logisticAging: "5-9", logisticPrice: 16 }, { logisticAging: "10-18", logisticPrice: 4 }, { logisticAging: "30-60", logisticPrice: 1 }]);
     } });
     const stats = {}, tight = await supplier.search(["x"], { maxShipDays: 12, minStock: 5, stats });
-    assert.equal(tight[0].shipping, 60);
+    assert.deepEqual([tight.length, stats.dearShipping], [0, 1]); // 60 of shipping on a 15 product never meets a local price
     assert.deepEqual(stats.cheaper, { count: 1, days: 18, now: 60, then: 15 });
     assert.equal((await supplier.search(["x"], { maxShipDays: 20, minStock: 5 }))[0].shipping, 15);
 
@@ -266,4 +266,55 @@ test("the owner learns when a longer wait makes shipping much cheaper, and a new
     assert.equal((await pilot.start(1)).listed, 1);
     assert.match(pages[0], /حتى 20 يومًا/);
     pilot.close();
+});
+
+test("changing the delivery limit or countries during a cycle stops it, and no old price gets in", async () => {
+    for (const stage of ["search", "approval"]) {
+        let pilot, changed = false;
+        const change = () => { if (!changed) { changed = true; pilot.update(1, { maxShipDays: 20 }); } };
+        const feed = { configured: () => true, async search() { if (stage === "search") change(); return [feedRow("S1")]; }, async refresh(sku) { return feedRow(sku); } };
+        const tasks = new Map(), listed = [], runtime = { activeOwnerId: () => 1, ready: () => true, result: (_o, id) => tasks.get(id), submit(_o, agent) { const id = String(tasks.size + 1);
+            if (agent === "OFFER_PRICING_ANALYST") change();
+            tasks.set(id, { status: "completed", text: JSON.stringify(agent === "ARABIC_COPYWRITER" ? { title: "مشبك", intro: "أنيق", benefits: ["خفيف"] } : agent === "OFFER_PRICING_ANALYST" ? { decision: "approve", reason: "مناسب" } : { ideas: [], picks: [{ sku: "S1", score: 90, why: "x" }] }) }); return id; } };
+        pilot = createAutopilot(new Database(":memory:"), { runtime, supplier: feed, pollMs: 1, publisher: { configured: () => true, async list(_s, item) { listed.push(item.sku); return { id: "1", url: null }; }, async hide() {} } });
+        pilot.update(1, { enabled: true, mode: "publish", autoSource: true });
+        const stopped = await pilot.start(1), view = pilot.view(1);
+        assert.equal(stopped.ok, false);
+        assert.match(stopped.message, /ابدأ دورة جديدة/);
+        assert.deepEqual([view.catalogue.total, view.items.length, listed.length], [0, 0, 0]);
+        assert.equal((await pilot.start(1)).listed, 1);
+        pilot.close();
+    }
+});
+
+test("the CJ check quotes real shipping per country, and a missing quote does not fail it", async () => {
+    let empty = false;
+    const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async (url, options) => {
+        const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok(empty ? null : { content: [{ productList: [{ id: "p1" }] }] });
+        if (pathname.endsWith("/product/query")) return ok(products.p1);
+        return ok(JSON.parse(options.body).endCountryCode === "SA" ? [{ logisticName: "Fast", logisticAging: "5-9", logisticPrice: 6, totalPostageFee: 17 }, { logisticName: "Slow", logisticAging: "10-18", logisticPrice: 5 }] : []);
+    } });
+    const { text } = await supplier.check({ countries: ["SA", "AE", "US"] });
+    assert.match(text, /SA: Slow 10-18 يومًا 5\$، Fast 5-9 يومًا 6\$ \(الإجمالي 17\$\) \| AE: لا توجد طريقة شحن$/);
+    empty = true;
+    assert.match((await supplier.check()).text, /^متصل/);
+});
+
+test("cheap products pass with cheap shipping; after several costly quotes the search moves to dearer products", async () => {
+    const run = async usd => {
+        const starts = []; let opened = 0;
+        const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+            const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+            if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+            if (pathname.endsWith("/listV2")) { starts.push(searchParams.get("startSellPrice")); return ok({ content: [{ productList: Array.from({ length: 20 }, (_, i) => ({ id: starts.length + "-" + i })) }] }); }
+            if (pathname.endsWith("/product/query")) { opened++; return ok({ productNameEn: "Item", bigImage: "https://a.example/1.jpg", variants: [variant(searchParams.get("pid"), { variantSellPrice: 1 })] }); }
+            return ok([{ logisticAging: "5-9", logisticPrice: usd }]);
+        } });
+        const stats = {}, rows = [...await supplier.search(["a"], { maxShipDays: 12, minStock: 5, stats }), ...await supplier.search(["b"], { maxShipDays: 12, minStock: 5, stats })];
+        return { rows: rows.length, starts, opened };
+    };
+    assert.deepEqual(await run(4), { rows: 6, starts: ["1", "1"], opened: 6 });
+    assert.deepEqual(await run(16), { rows: 0, starts: ["1", "10"], opened: 20 }); // 5 checks, then 15 of the dearer ones
 });

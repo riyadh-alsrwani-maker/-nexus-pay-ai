@@ -13,6 +13,7 @@ window.autopilotUI = (() => {
     function whyEmpty(x) {
         const parts = [x.variants && `${x.variants} له ألوان أو مقاسات متعددة`,
             x.slow && `${x.slow} توصيله أطول من ${x.maxShipDays} يومًا (أسرعها ${x.fastest} يومًا)`,
+            x.dearShipping && `${x.dearShipping} شحنه أكثر من ضعف ثمنه`,
             x.noShipping && `${x.noShipping} لا يُشحن إلى بلد اخترته`, x.stock && `${x.stock} مخزونه لا يكفي`,
             x.away && Object.keys(x.away).some(code => code !== "SA") && "الدول التي منعت منتجات: " + Object.entries(x.away).map(([code, n]) => `${COUNTRY[code] ?? code} (${n})`).join(" و"),
             x.known && `${x.known} موجود لدينا من قبل`, x.incomplete && `${x.incomplete} بياناته ناقصة`].filter(Boolean);
@@ -100,7 +101,7 @@ window.autopilotUI = (() => {
         head.append(el("h4", item.copy.title), badge);
         const money = el("div", null, "ap-money");
         const price = el("span", "البيع "); price.append(el("strong", sar(item.price)));
-        money.append(price, el("span", "التكلفة والشحن " + sar(item.cost == null ? null : item.cost + item.shipping)), el("span", "نسبتنا " + item.margin + "٪ = " + sar(item.profit)));
+        money.append(price, ...(item.cost == null ? [] : [el("span", `التكلفة ${sar(item.cost)} والشحن ${sar(item.shipping)}`)]), el("span", "نسبتنا " + item.margin + "٪ = " + sar(item.profit)));
         card.append(head, money, el("p", "سبب الاختيار: " + item.why));
         if (item.verdict) {
             const p = el("p", VERDICT[item.verdict.decision] + ": " + item.verdict.reason + (item.verdict.local ? " · السعر المحلي " + sar(item.verdict.local) + " " : " "));
