@@ -239,4 +239,13 @@ router.ceoRuntime = {
         return task ? { status: task.status, text: task.result?.text } : null;
     }
 };
+// System check: what the queue, the model and each agent last did.
+router.checkRuntime = {
+    status: ownerId => ({ ...orchestrator.status(ownerId), pausedAgents: master.status(ownerId).pausedAgents }),
+    model() {
+        const provider = automationProvider(), today = queue?.dailyUsage(new Date().toISOString().slice(0, 10)) ?? [];
+        return { provider, used: today.find(row => row.provider === provider)?.requests ?? 0, limit: Number(process.env.NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT ?? 0) };
+    },
+    probe: name => orchestrator.probe(name)
+};
 module.exports = router;

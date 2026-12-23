@@ -28,6 +28,7 @@
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
 <script src="/owner/ceo.js" defer></script>
+<script src="/owner/system-check.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
 </head>
@@ -75,6 +76,14 @@
 <button>تفعيل المصادقة</button>
 </form>
 <section id="private" hidden>
+<div class="portal-tools"><button type="button" id="page-refresh">تحديث</button><button type="button" id="system-check">فحص النظام</button></div>
+<section id="check-panel" class="check-panel" aria-labelledby="check-title" hidden>
+<header><h2 id="check-title">فحص النظام</h2><button type="button" id="check-close">إغلاق</button></header>
+<p id="check-summary" role="status"></p>
+<div id="check-result" hidden><p id="check-time" class="muted"></p><h3>الروابط والمهام</h3><ul id="check-items" class="check-list"></ul>
+<details><summary>الوكلاء واحدًا واحدًا</summary><ul id="check-agents" class="check-list"></ul></details>
+<p class="muted">«جاهز» تعني أن الوكيل مسجّل ويستطيع استقبال مهمة، ولا مهمة حديثة تثبت عمله. كل فحص يستخدم طلبًا واحدًا من Claude.</p></div>
+</section>
 <nav class="workspace-nav" aria-label="أقسام مركز القيادة" id="workspace-tabs">
 <a href="#ceo">المدير التنفيذي</a>
 <a href="#live-view">البث المباشر</a>

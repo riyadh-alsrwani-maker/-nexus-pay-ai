@@ -36,16 +36,19 @@ app.use(express.urlencoded({
     limit: "20kb"
 }));
 
+const portalCall = req => /^\/owner\/(?!login|setup|mfa)/.test(req.path) && /^Bearer [a-f0-9]{64}$/i.test(req.get("Authorization") ?? "");
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 100,
     // Behind a proxy that is not trusted every visitor shares one address, so public academy pages get their own, larger allowance.
-    skip: req => req.method === "GET" && req.path.startsWith("/academy/"),
+    // The signed-in portal polls all day, so it has its own allowance below; owner sign-in keeps this limit and its own stricter ones.
+    skip: req => (req.method === "GET" && req.path.startsWith("/academy/")) || portalCall(req),
     standardHeaders: "draft-7",
     legacyHeaders: false
 });
 
 app.use("/api", apiLimiter);
+app.use("/api/owner", rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: "draft-7", legacyHeaders: false, skip: req => !portalCall({ path: "/owner" + req.path, get: name => req.get(name) }) }));
 app.use("/api/academy", rateLimit({ windowMs: 15 * 60 * 1000, limit: 3000, standardHeaders: "draft-7", legacyHeaders: false }));
 
 // الصفحة الرئيسية
@@ -109,8 +112,10 @@ app.use("/api/owner/store-studio", storeStudio.owner);
 app.use("/api/webhooks", storeStudio.webhook);
 ownerRevenue.commerceEvidence = storeStudio.evidence;
 const db = require("./database/db");
-const autopilot = require("./services/autopilot").createAutopilot(db, { runtime: ownerAgents.autopilotRuntime,
-    publisher: require("./services/storePublisher").createPublisher(), supplier: require("./services/cjSupplier").createCjSupplier() });
+const publisher = require("./services/storePublisher").createPublisher(), supplier = require("./services/cjSupplier").createCjSupplier();
+const autopilot = require("./services/autopilot").createAutopilot(db, { runtime: ownerAgents.autopilotRuntime, publisher, supplier });
+app.use("/api/owner/system-check", require("./routes/systemCheck").createSystemCheckRouter(require("./services/systemCheck").createSystemCheck({
+    agents: ownerAgents.checkRuntime, autopilot, publisher, supplier, database: () => db.prepare("SELECT 1").get() })));
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
