@@ -102,3 +102,12 @@ test("a product the supplier dropped, or one not refreshed for 3 days, is hidden
         pilot.close();
     }
 });
+
+test("a pasted key is cleaned, and a refused one is described without being shown", async () => {
+    const sent = [], make = value => createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: value }, fetchImpl: async (_url, options) => {
+        sent.push(JSON.parse(options.body).apiKey); return new Response(JSON.stringify({ code: 1600005, result: false, message: "APIkey is wrong" })); } });
+    for (const [value, says] of [[' NEXUS_CJ_API_KEY="CJ123@api@abcSECRET"\n', /أنشئ مفتاحًا جديدًا/], ["CJ1******SECRET", /نجوم/], ["CJ123@mcp@SECRET", /MCP/], ["SECRET", /لا يشبه/]])
+        await assert.rejects(make(value).check(), error => error instanceof SupplierError && says.test(error.message) && !/SECRET|123/.test(error.message));
+    assert.equal(sent[0], "CJ123@api@abcSECRET");
+    assert.equal(make('  "" ').configured(), false);
+});
