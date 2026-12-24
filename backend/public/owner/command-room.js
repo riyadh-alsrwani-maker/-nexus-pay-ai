@@ -12,7 +12,7 @@ window.commandRoomUI = (() => {
     const ENDED = { target: "بلغت الهدف", stop: "وقف الخسارة", time: "انتهى وقتها" }, REVIEW = { early: ["wait", "مبكر للحكم"], ahead: ["pass", "رابح بعد الرسوم"], behind: ["stop", "خاسر بعد الرسوم"], broken: ["stop", "السجل لا يتوازن"] };
     const NAMES = { market: "بيانات السوق", analysis: "التحليل والمؤشرات", liquidity: "السيولة", core: "المدير التنفيذي", strategy: "الاستراتيجية", risk: "بوابة المخاطر", ledger: "التنفيذ الورقي", monitor: "المراقبة" };
     const ORDER = ["market", "analysis", "liquidity", "core", "strategy", "risk", "ledger", "monitor"];
-    let timer, session = 0, data = null, chosen = null, cells = {}, path = null;
+    let timer, received = 0, session = 0, data = null, chosen = null, cells = {}, path = null;
 
     // One state per cell, and how far the last decision travelled. The 3D room and the cards read the same object.
     function readCells(d) {
@@ -77,10 +77,17 @@ window.commandRoomUI = (() => {
         for (const [pts, stroke, dash] of [[`0,${y(start)} 600,${y(start)}`, "#7f92c4", "4 5"], [points.map(p => `${((p.time - t0) / span * 600).toFixed(1)},${y(p.equity).toFixed(1)}`).join(" "), "#5b9bff", ""]]) { const n = document.createElementNS(NS, "polyline"); for (const [k, a] of Object.entries({ points: pts, stroke, fill: "none", "stroke-width": 2, "stroke-dasharray": dash, "vector-effect": "non-scaling-stroke" })) n.setAttribute(k, a); svg.append(n); }
         const foot = el("p", null, "cr-axis"); foot.append(el("span", when(t0)), el("span", when(points.at(-1).time))); svg.setAttribute("direction", "ltr"); box.replaceChildren(svg, foot);
     }
+    // The price tape: a row flashes only when its price really changed since the last answer.
+    const seen = {};
+    function tape(d) {
+        $("cr-tape").replaceChildren(...d.quotes.map(q => { const li = el("li"), old = seen[q.symbol], move = num(pct(q.change, 2)); move.dataset.sign = q.change >= 0 ? "up" : "down"; if (old && old !== q.bid) li.dataset.move = q.bid > old ? "up" : "down"; seen[q.symbol] = q.bid; li.append(el("b", coin(q.symbol)), num(price(q.bid)), move); return li; }));
+    }
+    function beat() { if (!data) return; const age = data.feed.ok ? Math.max(0, Math.round((Date.now() - received + data.now - data.feed.ok) / 1000)) : null; $("cr-beat").textContent = age === null ? "" : age < 100 ? `آخر تحديث قبل ${age} ثانية. تتحدث الأسعار كل دقيقة.` : `آخر تحديث قبل ${Math.round(age / 60)} دقيقة.`; }
+    setInterval(beat, 1000);
     function render(d) {
-        data = d; ({ cells, path } = readCells(d)); const a = d.account, c = d.completed;
+        data = d; received = Date.now(); tape(d); beat(); ({ cells, path } = readCells(d)); const a = d.account, c = d.completed;
         $("cr-feed").replaceChildren(badge(FEED[d.feed.status])); $("cr-alert").hidden = ["live", "waiting"].includes(d.feed.status);
-        $("cr-alert").textContent = d.feed.status === "off" ? "لتشغيل الغرفة اضبط NEXUS_MARKET_DATA_ENABLED=true في Railway." : `${FEED[d.feed.status][1]}. آخر أسعار وصلت: ${when(d.feed.ok)}. لا تُفتح صفقة جديدة حتى تعود، والسجل محفوظ.`;
+        $("cr-alert").textContent = d.feed.status === "off" ? "لتشغيل الغرفة اضبط NEXUS_MARKET_DATA_ENABLED=true في Railway." : `${FEED[d.feed.status][1]}. آخر أسعار وصلت: ${when(d.feed.ok)}. لا تُفتح صفقة جديدة حتى تعود، والسجل محفوظ.` + (d.feed.detail === "HTTP 403" || d.feed.detail === "HTTP 451" ? ` رفضت OKX الاتصال من منطقة الخادم (${d.feed.detail}). انقل خدمة Railway إلى منطقة أخرى.` : d.feed.detail ? ` السبب: ${d.feed.detail === "timeout" ? "انتهت مهلة الاتصال بـOKX" : d.feed.detail}.` : "");
         const card = (name, value, note, tone) => { const x = el("div", null, "cr-kpi"); if (tone) x.dataset.tone = tone; const b = el("b"); b.append(value); x.append(el("span", name), b, el("small", note)); return x; };
         $("cr-kpis").replaceChildren(card("آخر دورة مكتملة", c ? badge(OUTCOME[c.outcome]) : "لا توجد بعد", c ? when(c.finished) : `دورة كل ${d.everyHours} ساعات`),
             card("قيمة الحساب الورقي", num(usd(a.equity)), "بدأ بـ\u2066" + usd(a.start) + "\u2069 وهمية"), card("ربح محقق بعد الرسوم", num(usd(a.realized, true)), "من الصفقات المغلقة فقط"), card("ربح غير محقق", num(usd(a.unrealized, true)), d.feed.status === "live" ? "من المراكز المفتوحة" : "بآخر سعر معروف"),
@@ -97,11 +104,12 @@ window.commandRoomUI = (() => {
     }
     async function refresh() {
         const current = session; clearTimeout(timer);
-        try { if (!document.hidden && !$("command-room").hidden || !data) { const d = await request("academy/command-room"); if (current !== session) return; $("cr-status").textContent = ""; render(d); } }
+        try { if (!document.hidden && !$("command-room").hidden || !data) { const d = await request("academy/command-room"); if (current !== session) return; if (!data || data.latest?.id !== d.latest?.id) $("cr-status").textContent = ""; render(d); } }
         catch (error) { if (current !== session) return; $("cr-status").textContent = error.message; }
-        timer = setTimeout(refresh, 20_000);
+        timer = setTimeout(refresh, 15_000);
     }
+    $("cr-run").onclick = async () => { const b = $("cr-run"); b.disabled = true; try { $("cr-status").textContent = (await request("academy/command-room/run", { body: {} })).message; setTimeout(refresh, 4000); } catch (error) { $("cr-status").textContent = error.message; } setTimeout(() => { b.disabled = false; }, 5000); };
     $("cr-back").onclick = () => select(null);
     return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
-        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
+        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
 })();

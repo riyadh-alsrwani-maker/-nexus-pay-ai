@@ -20,7 +20,10 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
                 body: body ? JSON.stringify(body) : undefined });
         } catch { throw new PublishError(store + ": تعذّر الاتصال بالمتجر"); }
         if (!response.ok) {
-            await response.body?.cancel().catch(() => {});
+            // Shopify answers a refused link with a short code; only the known ones are turned into advice, the rest stays unread.
+            const said = store === "Shopify" && response.status === 400 && url.endsWith("/access_token") ? String((await response.text().catch(() => "")).slice(0, 4000)) : (await response.body?.cancel().catch(() => {}), "");
+            if (/app_not_installed|application_cannot_be_found|shop_not_permitted|not installed/i.test(said)) throw new PublishError("Shopify: التطبيق غير مثبّت على هذا المتجر، أو أن المتجر والتطبيق ليسا في المؤسسة نفسها. ثبّته من Shopify Dev Dashboard");
+            if (/invalid_client|client_secret/i.test(said)) throw new PublishError("Shopify: معرّف التطبيق أو سرّه غير صحيح في Railway");
             throw new PublishError(store + ": " + (response.status === 401 || response.status === 403 ? "رمز الربط غير صالح أو انتهت صلاحيته" :
                 response.status === 422 ? "رفض المتجر بيانات المنتج" : "رد المتجر HTTP " + response.status));
         }

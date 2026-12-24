@@ -77,6 +77,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
         exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
     if (command) owner.get("/command-room", wrap(async (_req, res) => res.json({ ...command.view(), solana: ownerSolana ? await ownerSolana() : [] })));
     if (command) {
+        owner.post("/command-room/run", (req, res) => { const answer = command.runNow(); if (answer.started) audit(req.owner.id, "command_room_run", {}); res.status(answer.started ? 202 : 409).json({ ...answer, message: answer.started ? "بدأت الدورة." : { off: "مصدر الأسعار غير مفعّل.", running: "دورة تعمل الآن. انتظر نتيجتها.", soon: `انتهت دورة قبل قليل. جرّب بعد ${answer.minutes} دقيقة.` }[answer.reason] }); });
         owner.get("/command-room/lab", (_req, res) => res.json(require("../data/strategyLab.json")));
         owner.get("/command-room/chart/:symbol", wrap(async (req, res) => {
             let data; try { data = await command.chart(req.params.symbol); } catch (error) { throw new AcademyError(error instanceof RangeError ? 400 : 502, error instanceof RangeError ? "الأصل غير متاح." : "تعذّر جلب الشموع من OKX. حاول بعد قليل."); }

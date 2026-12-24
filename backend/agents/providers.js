@@ -22,7 +22,8 @@ const ollama = {
 const adapters = {
     openai: openaiCompatible,
     anthropic: {
-        request: (model, prompt, key, maxTokens = 2048) => ({
+        // A ceiling, not a target. Claude may think before it writes, and at 2,048 the thinking alone could use it up and leave no text.
+        request: (model, prompt, key, maxTokens = 8192) => ({
             headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
             body: { model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }
         }),
@@ -111,7 +112,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 8192 : undefined);
                 if (webSearch) request.body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5,
                     user_location: { type: "approximate", country: "SA", timezone: "Asia/Riyadh" } }];
-                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : webSearch ? 180_000 : 90_000));
+                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : webSearch ? 180_000 : 150_000));
                 async function send() {
                     let response;
                     try {
