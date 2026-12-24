@@ -11,6 +11,8 @@
     const TABLES = { en: {
         "حد اليوم يصمد لو ضُربت كل الأوقاف": "The daily limit holds even if every stop is hit",
         "لو ضُربت كل الأوقاف لتجاوزنا حد اليوم": "If every stop were hit, the daily limit would be passed",
+        "بيانات الفحص مكتملة": "The figures to check are complete",
+        "بيانات الفحص ناقصة": "Figures to check are missing",
         "الصفقات الجديدة مسموحة": "New trades are allowed",
         "أوقف المالك الصفقات الجديدة": "The owner paused new trades",
         "ذهب مرمّز XAUT": "Tokenised gold XAUT",

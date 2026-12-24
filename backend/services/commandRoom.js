@@ -15,6 +15,9 @@ const RULES = Object.freeze({ start: 10_000, fee: 0.001, slip: 0.0005, risk: 0.0
 // skills without it are applied by code. The whole request must stay under the agents' 4,000 characters.
 const SKILLS = Object.freeze([
     { id: "trader-screener-rules", cell: "liquidity", name: "المصفّي", use: "يقيس كل أصل بقواعد مكتوبة مسبقًا", ask: "Screener: judge every row by the same rules; never loosen one for a favourite." },
+    { id: "day-candle-reader", cell: "analysis", name: "قارئ الشموع", use: "يسمّي شكل آخر شمعة مكتملة بتعريف مكتوب. الاسم وصف، وليس سببًا للشراء", ask: "Candle reader and chart scanner: the last column names what closed candles match. No pattern beat chance in our study, so a name alone is never a reason to buy." },
+    { id: "day-chart-scanner", cell: "analysis", name: "ماسح الشارت", use: "يبحث عن خمسة أشكال بقواعد ثابتة، مثل كسر أعلى 20 إغلاقًا" },
+    { id: "day-time-machine", cell: "strategy", name: "آلة الزمن", use: "تعيد شموع الأصل السابقة 10,000 مرة لترى: الهدف أولًا أم الوقف" },
     { id: "day-entry-timer", cell: "analysis", name: "مؤقّت الدخول", use: "شموع مكتملة فقط، وفتيل فوق المستوى لا يكفي", ask: "Entry timer: only completed candles count; chasing a move that already ran is a different trade." },
     { id: "day-exit-planner", cell: "strategy", name: "مخطّط الخروج", use: "الوقف حيث تفشل الفكرة، ويُكتب قبل الدخول", ask: "Exit planner: put the stop where the idea has failed, in ATR, before the entry; the target is a multiple of that risk." },
     { id: "trader-budget-sizing", cell: "risk", name: "مدير الميزانية", use: "يحدد الحجم والنقد الباقي، ويعدّ الذهب تعرّضًا واحدًا", ask: "Budget: XAUT and PAXG are one gold exposure; the server sets the size." },
@@ -55,6 +58,10 @@ function sizeOrder(proposal, quote, account) {
 }
 
 function riskGate({ proposal, quote, atr, account, open, dayStart, proposedAt, now }) {
+    // A missing number is a refusal, not a crash and not a pass.
+    const whole = [proposal?.entry, proposal?.stop, proposal?.target, quote?.ask, quote?.bid, quote?.volume, quote?.time, atr, account?.equity, account?.cash, dayStart, proposedAt, now].every(Number.isFinite)
+        && dayStart > 0 && Array.isArray(open) && open.every(t => [t.paid, t.units, t.stop].every(Number.isFinite));
+    if (!whole) return { order: null, pass: false, checks: [{ id: "completeData", name: "بيانات الفحص مكتملة", fail: "بيانات الفحص ناقصة", pass: false, detail: "—" }] };
     const order = sizeOrder(proposal, quote, account), spread = quote.ask / quote.bid - 1, age = now - quote.time, stopAtr = atr > 0 ? (quote.ask - proposal.stop) / atr : 0;
     const exposed = open.reduce((sum, t) => sum + t.paid, 0), drop = 1 - account.equity / dayStart;
     // What would be left if every open position and this one hit their stops: the day's limit must survive that too, not only today's drop so far.
@@ -138,11 +145,21 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         db.prepare("UPDATE command_cycles SET finished=?,proposed=?,proposal=?,checks=?,outcome=?,reason=?,trade_id=? WHERE id=?")
             .run(clock(), proposed ?? null, proposal ? JSON.stringify(proposal) : null, checks ? JSON.stringify(checks) : null, outcome, reason, trade ?? null, cycle.id);
     }
-    function decide(cycle, result, quotes, now) {
+    // What this asset's own past candles did to a plan like this one, before costs. The owner sees it beside the decision; it opens and refuses nothing.
+    async function replay(proposal, quote) {
+        if (proposal?.action !== "buy" || !quote) return null;
+        try {
+            const { candles } = await market.fetchCandles({ symbol: proposal.symbol, interval: "1h", limit: 400 });
+            const { target, stop, neither, averageR, breakeven, sample, replays } = E.timeMachine(candles, { entry: quote.ask, stop: proposal.stop, target: proposal.target, horizon: RULES.hours });
+            return { target, stop, neither, averageR, breakeven, sample, replays };
+        } catch { return null; }
+    }
+    function decide(cycle, result, quotes, now, odds) {
         if (!result || result.status === "failed") return finish(cycle, "no_answer", "لم يصل جواب النموذج في هذه الدورة.");
         const proposal = parseProposal(result.text), proposed = cycle.proposed ?? now;
         if (!proposal) return finish(cycle, "invalid", "جواب النموذج لا يطابق الصيغة المطلوبة، فلم يُقبل.");
         if (proposal.action === "wait") return finish(cycle, "wait", proposal.why, { proposal, proposed });
+        if (odds) proposal.odds = odds;
         if (control().halted) return finish(cycle, "rejected", "أوقف المالك الصفقات الجديدة.", { proposal, proposed, checks: [{ id: "halted", name: "الصفقات الجديدة مسموحة", fail: "أوقف المالك الصفقات الجديدة", pass: false, detail: "—" }] });
         const quote = quotes.get(proposal.symbol), facts = JSON.parse(cycle.facts).find(f => f.symbol === proposal.symbol);
         if (!quote || !facts) return finish(cycle, "rejected", "لا يوجد سعر حديث لهذه العملة.", { proposal, proposed, checks: [{ id: "fresh", name: "السعر حديث", fail: "السعر قديم", pass: false, detail: "—" }] });
@@ -160,8 +177,8 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         return runtime.submit(owner, ["You are the MIRACLE chief executive commanding a paper trading room with imaginary money, spot and long only. The market covers crypto coins and tokenised gold (XAUT, PAXG). The room's agents prepared this table on your order. Study the table and propose at most one trade, or wait. Waiting is a valid decision and usually right when the evidence is mixed.",
             `A risk gate on the server checks the plan and may refuse it: the stop must sit ${RULES.minStopAtr} to ${RULES.maxStopAtr} ATR below the ask, and the gain after 0.1% fees per side and slippage must be at least ${RULES.minReward} times the loss. The target has no upper limit: with these costs a target nearer than about twice the stop distance usually fails, so name one the chart supports or wait. A position is closed after ${RULES.hours} hours. Already held (do not repeat): ${held}.`,
             "Your trading skills:", ...SKILLS.filter(s => s.ask).map(s => "- " + s.ask),
-            "Columns: symbol, ask, spread %, 24h volume (million USD), 24h change %, hourly RSI14, hourly ATR, distance from EMA50 %, distance from 24h VWAP %.",
-            ...facts.map(f => [f.symbol, f.ask, (f.spread * 100).toFixed(3), Math.round(f.volume / 1e6), (f.change * 100).toFixed(1), f.rsi.toFixed(0), show(f.atr), (f.fromEma * 100).toFixed(2), (f.fromVwap * 100).toFixed(2)].join(",")),
+            "Columns: symbol, ask, spread %, 24h volume (million USD), 24h change %, hourly RSI14, hourly ATR, distance from EMA50 %, distance from 24h VWAP %, chart shapes.",
+            ...facts.map(f => [f.symbol, f.ask, (f.spread * 100).toFixed(3), Math.round(f.volume / 1e6), (f.change * 100).toFixed(1), f.rsi.toFixed(0), show(f.atr), (f.fromEma * 100).toFixed(2), (f.fromVwap * 100).toFixed(2), f.shapes.join("+") || "none"].join(",")),
             'Reply with JSON only. A trade: {"action":"buy","symbol":"XXX-USDT","entry":number,"stop":number,"target":number,"why":"one Arabic sentence naming the numbers you relied on","against":"one Arabic sentence with the strongest reason this may fail"}. Otherwise: {"action":"wait","why":"one Arabic sentence","against":""}.'].join("\n")) || null;
     }
 
@@ -185,15 +202,18 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
                 const c = await market.fetchCandles({ symbol, interval: "1h", limit: 200 }).then(r => r.candles, () => null);
                 if (!c || c.length < 72 || at - Date.parse(last(c).time) > 2 * HOUR + RULES.stale) return null;
                 const closes = c.map(x => x.close), day = vwap(c.slice(-24));
-                return { symbol, ask: quote.ask, bid: quote.bid, spread: quote.ask / quote.bid - 1, volume: quote.volume, change: quote.change, rsi: last(E.rsi(closes)), atr: last(E.atr(c)), ema: last(E.ema(closes, 50)), vwap: day, fromEma: last(closes) / last(E.ema(closes, 50)) - 1, fromVwap: last(closes) / day - 1, time: quote.time, candles: c.slice(-24).map(x => [x.open, x.high, x.low, x.close]) };
+                return { symbol, ask: quote.ask, bid: quote.bid, spread: quote.ask / quote.bid - 1, volume: quote.volume, change: quote.change, rsi: last(E.rsi(closes)), atr: last(E.atr(c)), ema: last(E.ema(closes, 50)), vwap: day, fromEma: last(closes) / last(E.ema(closes, 50)) - 1, fromVwap: last(closes) / day - 1, time: quote.time, shapes: [...E.candlePatterns(c).map(p => p.id), ...E.scanSetups(c).filter(s => s.hit).map(s => s.id)], candles: c.slice(-24).map(x => [x.open, x.high, x.low, x.close]) };
             }))).filter(Boolean);
             if (due && !facts.length) throw new Error("No fresh candles");
+            const planned = answered && result?.status === "completed" ? parseProposal(result.text) : null, odds = await replay(planned, quotes.get(planned?.symbol));
             const done = clock();
             db.transaction(() => {
+                // Under the write lock: if another server process moved the cycle on meanwhile, this pass writes nothing.
+                if (pending()?.id !== cycle?.id || newest()?.id !== latest?.id) return;
                 const keep = db.prepare("INSERT INTO command_quotes VALUES (?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET bid=excluded.bid,ask=excluded.ask,volume=excluded.volume,change=excluded.change,time=excluded.time");
                 for (const q of quotes.values()) if (Math.abs(done - q.time) <= RULES.stale) keep.run(q.id, q.bid, q.ask, q.volume, q.change, q.time);
                 for (const t of openTrades()) if (histories.get(t.id)) settle(t, histories.get(t.id), quotes.get(t.symbol), done);
-                if (answered) decide(cycle, result?.status === "completed" ? result : null, quotes, done);
+                if (answered) decide(cycle, result?.status === "completed" ? result : null, quotes, done, odds);
                 if (due) {
                     forced = false;
                     // Retries without a model leave one line, not a long list of the same notice.

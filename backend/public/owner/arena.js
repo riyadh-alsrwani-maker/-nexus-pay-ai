@@ -44,13 +44,16 @@ window.arenaUI = (() => {
     }
     $("diary-buy").onsubmit = async event => { event.preventDefault(); const form = event.target, v = new FormData(form); await save("", { coin: v.get("coin"), spent: Number(v.get("spent")) }, "سُجّل الشراء."); if ($("diary-status").textContent === "سُجّل الشراء.") form.reset(); };
     async function refresh() {
-        const current = session, data = await request("academy/arena"); if (current !== session) return;
+        // The next look is booked first, so one failed request cannot end the updates.
+        const current = session; clearTimeout(timer); timer = setTimeout(refresh, 5 * 60_000);
+        let data; try { data = await request("academy/arena"); }
+        catch (error) { if (current === session) $("arena-status").textContent = $("arena-board").children.length ? "تعذّر تحديث العرض. المعروض من آخر تحديث ناجح." : error.message; return; }
+        if (current !== session) return;
         $("arena-day").textContent = data.started ? `اليوم ${data.days + 1}` : "لم تبدأ"; $("arena-status").textContent = !data.enabled ? "الساحة تنتظر مصدر الأسعار." : data.failure ? "تعذّر جلب الأسعار في الجولة الأخيرة. نحاول من جديد بعد دقائق." : data.started ? "" : "تبدأ الجولة الأولى خلال دقائق.";
         const most = Math.max(...data.players.map(p => p.equity), data.start); $("arena-board").replaceChildren(...data.players.map((p, i) => lane(p, i, data, most)));
         diary(data.diary);
         const names = Object.fromEntries(data.players.map(p => [p.id, p.name]));
         $("arena-trades").replaceChildren(...(data.trades.length ? data.trades.map(t => { const li = el("li"); li.style.setProperty("--tone", TONE[t.player]); li.append(el("i"), el("b", names[t.player]), el("span", coin(t.symbol)), el("span", ENDED[t.ended]), el("strong", pct(t.gain))); return li; }) : [el("li", "لا صفقات مغلقة بعد.")]));
-        clearTimeout(timer); timer = setTimeout(() => refresh().catch(() => {}), 5 * 60_000);
     }
-    return { start: () => refresh().catch(error => { $("arena-status").textContent = error.message; }), clear() { session++; clearTimeout(timer); $("arena-board").replaceChildren(); $("arena-trades").replaceChildren(); } };
+    return { start: refresh, clear() { session++; clearTimeout(timer); $("arena-board").replaceChildren(); $("arena-trades").replaceChildren(); } };
 })();
