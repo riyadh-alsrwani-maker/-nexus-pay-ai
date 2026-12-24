@@ -151,7 +151,7 @@ const solana = require("./services/solanaReader").createSolanaReader();
 const paper = require("./services/paperDesk").createPaperDesk(db, { room: command, solana, licensed: require("./services/binanceMarketData").marketDisplayLicensed });
 // The owner's Solana addresses come from the wallet registry; they are read, never signed for.
 const ownerSolana = async () => {
-    let wallets = []; try { wallets = require("./services/ownerWallets").listWallets().filter(w => w.asset === "SOL" && w.registrationStatus === "registered").slice(0, 3); } catch { /* registry unreadable */ }
+    let wallets = []; try { wallets = require("./services/ownerWallets").listWallets().filter(w => w.asset === "SOL" && w.registrationStatus === "registered").slice(0, 3); } catch (error) { console.error("Wallet registry could not be read:", error.message); }
     return Promise.all(wallets.map(async w => ({ address: w.address, ...(await solana.read(w.address)) })));
 };
 const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana,

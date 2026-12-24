@@ -101,7 +101,8 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         for (const c of candles.filter(x => Date.parse(x.time) >= trade.checked)) {
             const ended = Date.parse(c.time) + bar;
             if (c.low <= trade.stop) return close(trade, Math.min(trade.stop, c.open) * (1 - RULES.slip), "stop", ended);
-            if (c.high >= trade.target) return close(trade, trade.target, "target", ended);
+            // The bar the trade was opened in also holds prices from before it: the stop is still counted there, the target is not.
+            if (c.high >= trade.target && Date.parse(c.time) >= trade.opened) return close(trade, trade.target, "target", ended);
         }
         if (now - trade.opened >= RULES.hours * HOUR && quote && now - quote.time <= RULES.stale) return close(trade, quote.bid * (1 - RULES.slip), "time", now);
         const end = candles.length ? Date.parse(last(candles).time) + bar : 0;
@@ -128,7 +129,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         if (!gate.pass) return finish(cycle, "rejected", gate.checks.filter(c => !c.pass).map(c => c.fail).join("، "), { proposal, proposed, checks: gate.checks });
         const { fill, units, paid } = gate.order, bar = 5 * MINUTE;
         const { lastInsertRowid } = db.prepare("INSERT INTO command_trades(cycle_id,symbol,units,entry,paid,fees,stop,target,why,opened,checked) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-            .run(cycle.id, proposal.symbol, units, fill, paid, units * fill * RULES.fee, proposal.stop, proposal.target, proposal.why, now, Math.ceil(now / bar) * bar);
+            .run(cycle.id, proposal.symbol, units, fill, paid, units * fill * RULES.fee, proposal.stop, proposal.target, proposal.why, now, Math.floor(now / bar) * bar);
         finish(cycle, "accepted", "اجتاز كل فحوص المخاطر وسُجّل في الحساب الورقي.", { proposal, proposed, checks: gate.checks, trade: Number(lastInsertRowid) });
     }
     function ask(facts) {
@@ -192,6 +193,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         let peak = state.start, drop = 0; for (const e of curve) { peak = Math.max(peak, e); drop = Math.max(drop, 1 - e / peak); }
         return { balanced: adds, average: rows.length ? rows.reduce((a, b) => a + b, 0) / rows.length : null, drop, needed: Math.max(0, RULES.judgeAfter - rows.length), verdict: !adds ? "broken" : rows.length < RULES.judgeAfter ? "early" : state.realized > 0 ? "ahead" : "behind" };
     }
+    const closedSince = (time, limit = -1) => db.prepare("SELECT id,symbol,entry,exit,paid,fees,ended,opened,closed,got-paid AS pnl FROM command_trades WHERE closed>=? ORDER BY closed DESC, id DESC LIMIT ?").all(time, limit);
     function view() {
         const f = feed(), now = clock(), state = account(), current = pending(), rows = db.prepare("SELECT * FROM command_cycles WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 12").all().map(cycleView), completed = rows.find(c => c.outcome !== "no_model" && c.outcome !== "no_answer") ?? null;
         const curve = db.prepare("SELECT time,equity FROM command_equity ORDER BY time").all(), step = Math.max(1, Math.ceil(curve.length / 120)), latest = newest();
@@ -201,7 +203,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
             latest: rows[0] ?? null, completed, decisions: rows, facts: latest ? JSON.parse(latest.facts) : [], factsAt: latest?.started ?? null, account: state, review: { ...reviewed, time: f.ok }, rules: RULES,
             quotes: db.prepare("SELECT * FROM command_quotes ORDER BY volume DESC").all(), curve: curve.filter((_, i) => (curve.length - 1 - i) % step === 0),
             open: openTrades().map(t => { const bid = quoteOf(t.symbol)?.bid ?? t.entry; return { id: t.id, symbol: t.symbol, units: t.units, entry: t.entry, price: bid, priceAt: quoteOf(t.symbol)?.time ?? null, stop: t.stop, target: t.target, paid: t.paid, fees: t.fees, why: t.why, opened: t.opened, pnl: t.units * bid * (1 - RULES.fee) - t.paid }; }),
-            closed: db.prepare("SELECT id,symbol,entry,exit,paid,fees,ended,opened,closed,got-paid AS pnl FROM command_trades WHERE closed IS NOT NULL ORDER BY closed DESC, id DESC LIMIT 20").all() };
+            closed: closedSince(0, 20) };
     }
     // One line for the chief executive's own briefing, so the owner can ask him about the room.
     function evidence() {
@@ -210,6 +212,6 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
     }
     const timer = setInterval(() => { tick().catch(error => console.error("Command room:", error.message)); }, pollMs); timer.unref();
     const first = setTimeout(() => { tick().catch(error => console.error("Command room:", error.message)); }, 25_000); first.unref();
-    return { tick, view, evidence, equityAt, close: () => { clearInterval(timer); clearTimeout(first); } };
+    return { tick, view, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
 }
 module.exports = { createCommandRoom, riskGate, parseProposal, cycleHours, RULES };

@@ -75,6 +75,19 @@ test("a pending answer survives a restart; waiting, nonsense and a missing model
     for (const file of ["commandRoom", "paperDesk"]) assert.ok(!/OK-ACCESS|trade\/order|createHmac|api-key/i.test(require("node:fs").readFileSync(require.resolve("../services/" + file), "utf8")));
 });
 
+test("a subscriber who joins mid-trade is credited only with what happened after joining, beyond the last twenty trades too", async () => {
+    const w = world({ reply: buy() }); await w.go(); await w.go(MIN); w.price["BTC-USDT"] = 104; await w.go(6 * MIN); const early = w.room.view().open[0].pnl; assert.ok(early > 0);
+    const desk = createPaperDesk(w.db, { room: w.room, solana: null, licensed: () => true, clock: () => w.now }), student = { id: 3 }, see = async () => (await desk.view(student)).board; w.now += 1; desk.save(student, { mode: "paper" });
+    let b = await see(); near(b.account.equity, 10_000); near(b.open[0].pnl, 0); assert.ok(b.open[0].before); assert.equal(b.decisions.length, 0);
+    w.price["BTC-USDT"] = 106; await w.go(6 * MIN); b = await see(); assert.ok(b.open[0].pnl > 0 && b.open[0].pnl < w.room.view().open[0].pnl); near(b.account.equity, 10_000 + b.open[0].pnl);
+    const time = Math.ceil(w.now / (5 * MIN)) * 5 * MIN; w.five.push({ symbol: "BTC-USDT", time: new Date(time).toISOString(), open: 106, high: 111, low: 105, close: 110 }); w.now = time + 6 * MIN; await w.go(); b = await see(); assert.equal(b.account.closed, 1); near(b.account.equity, 10_000 + b.account.realized); assert.ok(b.account.realized < w.room.view().account.realized);
+    for (let i = 0; i < 25; i++) w.db.prepare("INSERT INTO command_trades(cycle_id,symbol,units,entry,paid,fees,stop,target,why,opened,checked,exit,got,ended,closed) VALUES (1,'ETH-USDT',1,1,100,0,1,1,'x',?,?,1,101,'target',?)").run(w.now, w.now, w.now); assert.equal((await see()).account.closed, 26); w.room.close();
+});
+
+test("the bar a trade opened in can stop it, but never pays its target", async () => {
+    for (const [high, low, ended] of [[120, 99, undefined], [100, 95, "stop"]]) { const w = world({ reply: buy() }); await w.go(); await w.go(MIN); w.five.push({ symbol: "BTC-USDT", time: new Date(zero).toISOString(), open: 100, high, low, close: 100 }); const v = await w.go(6 * MIN); assert.equal(v.closed[0]?.ended, ended); w.room.close(); }
+});
+
 test("tokenised gold is offered to this room only, and the chief executive's briefing carries the paper result", async () => {
     const { fetchCoins } = require("../services/arenaMarket"), row = instId => ({ instId, last: "2", open24h: "1", bidPx: "1.9", askPx: "2.1", volCcy24h: "9", ts: "7" }), list = ["BTC-USDT", "XAUT-USDT", "PAXG-USDT", "USDC-USDT"], fetchImpl = async url => Response.json({ code: "0", data: url.includes("tickers") ? list.map(row) : list.map(instId => ({ instId, state: "live", listTime: "5" })) });
     assert.deepEqual((await fetchCoins({ fetchImpl, env: {} })).map(c => c.id), ["BTC-USDT"]); assert.deepEqual((await fetchCoins({ fetchImpl, env: {}, metals: true })).map(c => c.id), ["BTC-USDT", "XAUT-USDT", "PAXG-USDT"]);

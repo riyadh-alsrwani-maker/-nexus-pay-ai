@@ -11,13 +11,16 @@ function supportedBrokers(env = process.env) {
     return (env.NEXUS_SUPPORTED_BROKERS ?? "").split(",").map(part => /^\s*([a-z0-9-]{2,30}):([^:<>]{2,60})\s*$/.exec(part)).filter(Boolean).map(([, id, name]) => ({ id, name: name.trim() }));
 }
 function createPaperDesk(db, { room, solana, brokers = supportedBrokers(), licensed = () => false, seal = encryptSecret, clock = Date.now } = {}) {
-    db.exec("CREATE TABLE IF NOT EXISTS paper_setups (code_id INTEGER PRIMARY KEY, joined INTEGER, broker_id TEXT, account TEXT, account_hint TEXT, wallet TEXT, updated INTEGER NOT NULL)");
+    db.exec("CREATE TABLE IF NOT EXISTS paper_setups (code_id INTEGER PRIMARY KEY, joined INTEGER, base TEXT, broker_id TEXT, account TEXT, account_hint TEXT, wallet TEXT, updated INTEGER NOT NULL)");
     const row = student => db.prepare("SELECT * FROM paper_setups WHERE code_id=?").get(student.id);
     const need = student => { if (!student) throw new AcademyError(402, "لوحة التداول الورقي ضمن الاشتراك."); };
     function save(student, { mode, brokerId, accountId, walletAddress } = {}) {
         need(student); const now = clock();
-        const put = (fields, values) => db.prepare(`INSERT INTO paper_setups(code_id,updated,${fields.join()}) VALUES (?,?,${fields.map(() => "?").join()}) ON CONFLICT(code_id) DO UPDATE SET updated=excluded.updated,${fields.map(f => f + "=" + (f === "joined" ? "COALESCE(joined,excluded.joined)" : "excluded." + f)).join()}`).run(student.id, now, ...values);
-        if (mode === "paper") put(["joined"], [now]);
+        const put = (fields, values) => db.prepare(`INSERT INTO paper_setups(code_id,updated,${fields.join()}) VALUES (?,?,${fields.map(() => "?").join()}) ON CONFLICT(code_id) DO UPDATE SET updated=excluded.updated,${fields.map(f => f + "=" + (["joined", "base"].includes(f) ? `COALESCE(${f},excluded.${f})` : "excluded." + f)).join()}`).run(student.id, now, ...values);
+        if (mode === "paper") {
+            // What the room is worth now, and what each open position has already made, belong to the time before this subscriber.
+            const v = room.view(); put(["joined", "base"], [now, JSON.stringify({ equity: v.account.equity, pnl: Object.fromEntries(v.open.map(t => [t.id, t.pnl])) })]);
+        }
         else if (mode === "broker") {
             const account = typeof accountId === "string" ? accountId.trim() : "";
             if (!brokers.some(b => b.id === brokerId)) throw new AcademyError(400, "اختر وسيطًا من القائمة المدعومة.");
@@ -36,16 +39,16 @@ function createPaperDesk(db, { room, solana, brokers = supportedBrokers(), licen
         db.prepare(`UPDATE paper_setups SET ${fields},updated=? WHERE code_id=?`).run(clock(), student.id);
     }
     // The room's result since joining, applied to a fresh paper balance: the subscriber never inherits earlier gains or losses.
-    function board(joined) {
+    function board({ joined, base: saved }) {
         if (!licensed()) return { state: "unlicensed" };
-        const v = room.view(), base = room.equityAt(joined), scale = v.rules.start / base, closed = v.closed.filter(t => t.opened >= joined), won = closed.filter(t => t.pnl > 0).length;
-        return { state: "ready", now: v.now, names: v.names, feed: v.feed, joined, rules: v.rules, account: { start: v.rules.start, equity: v.account.equity * scale, realized: closed.reduce((s, t) => s + t.pnl, 0) * scale, closed: closed.length, winRate: closed.length ? won / closed.length : null },
+        const v = room.view(), base = JSON.parse(saved), scale = v.rules.start / base.equity, own = t => ({ ...t, pnl: (t.pnl - (base.pnl[t.id] ?? 0)) * scale, fees: t.fees * scale, before: t.id in base.pnl }), closed = room.closedSince(joined).map(own), won = closed.filter(t => t.pnl > 0).length;
+        return { state: "ready", now: v.now, names: v.names, feed: v.feed, joined, rules: v.rules, account: { start: v.rules.start, equity: v.account.equity * scale, realized: closed.reduce((s, t) => s + t.pnl, 0), closed: closed.length, winRate: closed.length ? won / closed.length : null },
             curve: [{ time: joined, equity: v.rules.start }, ...v.curve.filter(p => p.time > joined).map(p => ({ time: p.time, equity: p.equity * scale }))],
-            decisions: v.decisions.filter(c => c.proposal).slice(0, 8), open: v.open.map(t => ({ ...t, pnl: t.pnl * scale, paid: t.paid * scale, fees: t.fees * scale, before: t.opened < joined })), closed: closed.map(t => ({ ...t, pnl: t.pnl * scale, fees: t.fees * scale })) };
+            decisions: v.decisions.filter(c => c.proposal && c.finished >= joined).slice(0, 8), open: v.open.map(t => ({ ...own(t), paid: t.paid * scale })), closed: closed.slice(0, 20) };
     }
     async function view(student) {
         need(student); const saved = row(student), broker = saved?.broker_id && brokers.find(b => b.id === saved.broker_id);
-        return { brokers, joined: saved?.joined ?? null, board: saved?.joined ? board(saved.joined) : null,
+        return { brokers, joined: saved?.joined ?? null, board: saved?.joined ? board(saved) : null,
             broker: saved?.broker_id ? { name: broker?.name ?? saved.broker_id, hint: saved.account_hint, status: "awaiting_authorization" } : null,
             wallet: saved?.wallet ? { address: saved.wallet, ...(await solana.read(saved.wallet)) } : null };
     }
