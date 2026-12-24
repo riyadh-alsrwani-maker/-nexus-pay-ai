@@ -4,7 +4,7 @@
 // forming is returned beside them.
 const { readJson } = require("./boundedJson");
 
-const BARS = Object.freeze({ "1h": "1H", "4h": "4H", "1d": "1Dutc" });
+const BARS = Object.freeze({ "5m": "5m", "1h": "1H", "4h": "4H", "1d": "1Dutc" });
 const PAGE = 300;
 
 function okxBase(env = process.env) {

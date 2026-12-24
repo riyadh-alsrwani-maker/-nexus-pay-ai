@@ -140,16 +140,26 @@ const honestAuditor = require("./services/auditor").createAuditor(db, { room: ()
     audit: (action, details) => auditAcademy.run(null, action, JSON.stringify(details)) });
 const adTeam = require("./services/adTeam").createAdTeam(db, { runtime: ownerAgents.adRuntime, publisher: require("./services/adPublisher").createAdPublisher(),
     siteUrl: process.env.NEXUS_PUBLIC_ORIGIN || (process.env.RAILWAY_PUBLIC_DOMAIN && "https://" + process.env.RAILWAY_PUBLIC_DOMAIN) });
-const ceo = require("./services/ceo").createCeo(db, { runtime: ownerAgents.ceoRuntime, autopilot, adTeam, evidence: () => [...storeStudio.evidence(), ...linkTracker.evidence()] });
+const ceo = require("./services/ceo").createCeo(db, { runtime: ownerAgents.ceoRuntime, autopilot, adTeam, evidence: () => [...storeStudio.evidence(), ...linkTracker.evidence(), ...command.evidence()] });
 const auditCeo = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'ceo', ?)");
 app.use("/api/owner/ceo", require("./routes/ceo").createCeoRouter(ceo, { audit: (ownerId, action, details) => auditCeo.run(ownerId, action, JSON.stringify(details)) }));
 const arena = require("./services/arena").createArena(db, { market: require("./services/arenaMarket"), runtime: ownerAgents.arenaRuntime, enabled: marketDataEnabled });
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena,
+const command = require("./services/commandRoom").createCommandRoom(db, { market: require("./services/arenaMarket"), enabled: marketDataEnabled,
+    // The chief executive is the one who proposes; the gate that judges him is plain code.
+    runtime: { ...ownerAgents.ceoRuntime, submit: (ownerId, input) => ownerAgents.ceoRuntime.submit(ownerId, "CENTRAL_ORCHESTRATOR", input) } });
+const solana = require("./services/solanaReader").createSolanaReader();
+const paper = require("./services/paperDesk").createPaperDesk(db, { room: command, solana, licensed: require("./services/binanceMarketData").marketDisplayLicensed });
+// The owner's Solana addresses come from the wallet registry; they are read, never signed for.
+const ownerSolana = async () => {
+    let wallets = []; try { wallets = require("./services/ownerWallets").listWallets().filter(w => w.asset === "SOL" && w.registrationStatus === "registered").slice(0, 3); } catch { /* registry unreadable */ }
+    return Promise.all(wallets.map(async w => ({ address: w.address, ...(await solana.read(w.address)) })));
+};
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { ceo.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { ceo.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

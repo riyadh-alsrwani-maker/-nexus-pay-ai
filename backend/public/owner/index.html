@@ -26,6 +26,8 @@
 <script src="/owner/links.js" defer></script>
 <script src="/owner/demand.js" defer></script>
 <script src="/owner/study.js" defer></script>
+<link rel="stylesheet" href="/owner/command-room.css">
+<script src="/owner/command-room.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
@@ -33,6 +35,7 @@
 <script src="/owner/system-check.js" defer></script>
 <script src="/owner/tabs.js" defer></script>
 <script type="module" src="/owner/live-globe3d.js"></script>
+<script type="module" src="/owner/command-scene.js"></script>
 </head>
 <body>
 <main>
@@ -92,6 +95,7 @@
 <a href="#autopilot">البيع الآلي</a>
 <a href="#link-tracker">تتبع المبيعات</a>
 <a href="#store-studio">استوديو المتاجر</a>
+<a href="#command-room">مِسبار القرار</a>
 <a href="#arena">ساحة التحدي</a>
 <a href="#trading-academy">بروفيسور التداول</a>
 <a href="#quant-console">نظرة عامة</a>
@@ -271,6 +275,17 @@
 </section>
 <details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
 </section>
+<section id="command-room" class="workspace-section cr" aria-labelledby="cr-title">
+<header class="cr-head"><div><h2 id="cr-title">مِسبار القرار</h2><p>المدير التنفيذي يأمر الوكلاء ويقترح الصفقة، وبوابة المخاطر تقرر. عملات رقمية وذهب مرمّز بأسعار السوق، والمال وهمي.</p></div><div><span class="cr-mode">تداول ورقي</span><span id="cr-feed"></span></div></header>
+<p id="cr-alert" class="cr-alert" role="alert" hidden></p><p id="cr-status" role="status"></p>
+<div id="cr-kpis" class="cr-kpis"></div>
+<div class="cr-room"><div class="cr-stage"><canvas id="cr-canvas" role="img" aria-label="غرفة ثلاثية الأبعاد: روبوت المدير التنفيذي وحوله سبع خلايا. حالة كل خلية مكتوبة في القائمة أسفلها."></canvas><div id="cr-tags" class="cr-tags"></div><button type="button" id="cr-back" class="cr-back" hidden>العودة إلى الغرفة</button></div>
+<aside id="cr-panel" class="cr-panel" aria-labelledby="cr-panel-name"><header><h3 id="cr-panel-name"></h3><div id="cr-panel-state" role="status"></div></header><div id="cr-panel-body"></div></aside></div>
+<div id="cr-cells" class="cr-cells" role="group" aria-label="خلايا الغرفة بترتيب مسار القرار"></div>
+<div class="cr-grid"><section id="cr-decision" aria-label="آخر قرار"></section><section><h3>قيمة الحساب الورقي</h3><div id="cr-curve"></div></section>
+<section><h3>المراكز المفتوحة</h3><div id="cr-open"></div></section><section><h3>المراكز المغلقة</h3><ul id="cr-closed" class="cr-lines"></ul></section>
+<section><h3>سجل القرارات</h3><ol id="cr-log" class="cr-lines"></ol></section><section><h3>محفظة Solana، للقراءة فقط</h3><div id="cr-solana" class="cr-list"></div></section></div>
+<nav class="cr-links" aria-label="بقية قسم التداول"><a href="#arena">ساحة التحدي</a><a href="#trading-academy">الاشتراكات والأكاديمية</a></nav></section>
 <section id="arena" class="workspace-section arena" aria-labelledby="arena-title">
 <header class="arena-head"><div><h2 id="arena-title">هل يهزم الذكاء الاصطناعي الحظ؟</h2><p>سبعة متنافسين، ولكل منهم 1,000 دولار وهمية. الأسعار حقيقية، والرسوم محسوبة.</p></div><span id="arena-day" class="arena-day"></span></header>
 <p id="arena-status" role="status"></p><ol id="arena-board" class="arena-board"></ol>

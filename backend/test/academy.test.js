@@ -233,14 +233,16 @@ test("every visible string has an English version and the lessons match one to o
         assert.ok(!arabic.test(value), value);
         assert.deepEqual((value.match(/\{\d\}/g) ?? []).sort(), (key.match(/\{\d\}/g) ?? []).sort(), key);
     }
-    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js", "city3d.js"]) {
+    for (const file of ["academy.js", "desk.js", "memory.js", "auditor.js", "floor3d.js", "city3d.js", "paper.js"]) {
         const code = fs.readFileSync(path.join(dir, file), "utf8");
         for (const [, key] of code.matchAll(/\bt\("([^"]*)"\)/g)) if (!(key in table)) missing.push(key);
         // With every t("…") removed, Arabic may remain only inside tagged templates, comments and the language button.
         const rest = code.replace(/\bt\("[^"]*"\)/g, "").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "").replace('"العربية"', "");
         for (const [, key] of rest.matchAll(/"([^"\n`]*[\u0621-\u064a][^"\n`$]*)"/g)) if (!(key in table)) missing.push(key);
     }
-    const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+    const html = ["index.html", "paper.html"].map(file => fs.readFileSync(path.join(dir, file), "utf8")).join("\n");
+    // What the risk gate and the subscriber desk say is written on the server and translated on the page.
+    for (const file of ["commandRoom.js", "paperDesk.js"]) for (const [, a, b, c] of fs.readFileSync(path.join(__dirname, "../services", file), "utf8").matchAll(/\["\w+", "([^"]*[\u0621-\u064a][^"]*)", "([^"]+)"|AcademyError\(40\d, "([^"]+)"/g)) for (const key of [a, b, c]) if (key && key !== "إجراء غير معروف." && !(key in table)) missing.push(key);
     for (const [, a, b] of html.matchAll(/>([^<]*[\u0600-\u06ff][^<]*)<|(?:aria-label|placeholder|content)="([^"]*[\u0600-\u06ff][^"]*)"/g)) if (!((a ?? b).trim() in table)) missing.push((a ?? b).trim());
     for (const plan of plans) for (const value of [plan.name, plan.period, ...plan.features]) if (value && !(value in table)) missing.push(value);
     assert.deepEqual(missing, []);

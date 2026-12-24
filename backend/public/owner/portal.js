@@ -49,7 +49,7 @@ function clearSession() {
     window.liveViewUI?.clear();
     window.storeStudioUI?.clear();
     window.autopilotUI?.clear();
-    window.professorUI?.clear(); window.adTeamUI?.clear(); window.linksUI?.clear(); window.demandUI?.clear(); window.studyUI?.clear(); window.ceoUI?.clear(); window.arenaUI?.clear();
+    window.professorUI?.clear(); window.adTeamUI?.clear(); window.linksUI?.clear(); window.demandUI?.clear(); window.studyUI?.clear(); window.ceoUI?.clear(); window.arenaUI?.clear(); window.commandRoomUI?.clear();
     window.liveAgentsUI?.clear();
     clearTimeout(expiration);
     element("dashboard").removeAttribute("srcdoc");
@@ -162,7 +162,7 @@ function saveSession(session) {
         clearSession();
         element("message").textContent = "انتهت الجلسة. سجّل الدخول مجددًا.";
     }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
-    setTimeout(() => { window.liveViewUI?.start(); window.liveAgentsUI?.start(); window.storeStudioUI?.start(); window.autopilotUI?.start(); window.professorUI?.start(); window.demandUI?.start(); window.studyUI?.start(); window.ceoUI?.start(); window.adTeamUI?.start(); window.linksUI?.start(); window.arenaUI?.start(); window.ownerTabs?.show(); }, 0);
+    setTimeout(() => { window.liveViewUI?.start(); window.liveAgentsUI?.start(); window.storeStudioUI?.start(); window.autopilotUI?.start(); window.professorUI?.start(); window.demandUI?.start(); window.studyUI?.start(); window.ceoUI?.start(); window.adTeamUI?.start(); window.linksUI?.start(); window.arenaUI?.start(); window.commandRoomUI?.start(); window.ownerTabs?.show(); }, 0);
 }
 
 function action(id, eventName, handler, messageId = "message", pendingMessage = "") {
