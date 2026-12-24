@@ -5,7 +5,7 @@
 
 const { agentById } = require("../agents/registry");
 const { skills, groups } = require("../data/ceoSkills.json");
-const launch = require("../data/launchCandidates.json");
+const study = require("./marketStudy");
 
 const CEO = "CENTRAL_ORCHESTRATOR";
 const RESEARCHERS = new Set(["MARKET_INTELLIGENCE", "MENA_LOCALIZATION"]); // agents that search when ordered without a skill
@@ -57,9 +57,8 @@ function createCeo(db, { runtime, autopilot, adTeam, evidence = () => [], clock 
         out.push(`Ads waiting for the owner: ${ads.filter(ad => ad.status === "review").length}.`);
         if (view.items.length) out.push("Prepared products (ref | name | price SAR | margin % | state):\n" + view.items.slice(0, 6)
             .map(i => `${i.id.slice(0, 8)} | ${flat(i.copy.title, 50)} | ${i.price} | ${i.margin} | ${i.status}`).join("\n"));
-        out.push(`Launch candidates checked ${launch.checkedOn}, cost before shipping, shipping and weight unknown (name | cost | price | local price | verdict):\n` +
-            launch.products.map(p => `${p.name} | ${p.cost} | ${p.price} | ${p.local} | ${p.verdict}`).join("\n"));
-        return out.join("\n").slice(0, 1700);
+        out.push(study.brief(s));
+        return out.join("\n").slice(0, 2400);
     }
     const ACTIONS = "actions the owner can approve with a tap, only when useful now: {\"type\":\"research\"} starts a product search round; {\"type\":\"publish\",\"ref\":\"\"} lists a prepared product; {\"type\":\"hide\",\"ref\":\"\"}; {\"type\":\"ad\"} prepares a product ad.";
 
