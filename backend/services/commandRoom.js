@@ -11,6 +11,18 @@ const SYMBOLS = Object.freeze({ ...coins, ...METALS });
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const RULES = Object.freeze({ start: 10_000, fee: 0.001, slip: 0.0005, risk: 0.01, share: 0.2, exposure: 0.6, cashBuffer: 0.1, maxOpen: 3, minOrder: 10, stale: 2 * MINUTE,
     proposalAge: 30 * MINUTE, moved: 0.01, minVolume: 5_000_000, maxSpread: 0.0015, minStopAtr: 1, maxStopAtr: 4, minReward: 1.5, dayLoss: 0.03, hours: 72, judgeAfter: 50 });
+// The trading skills already kept in agents/playbooks, each with the cell that applies it. `ask` is the short form the chief executive receives;
+// skills without it are applied by code. The whole request must stay under the agents' 4,000 characters.
+const SKILLS = Object.freeze([
+    { id: "trader-screener-rules", cell: "liquidity", name: "المصفّي", use: "يقيس كل أصل بقواعد مكتوبة مسبقًا", ask: "Screener: judge every row by the same rules; never loosen one for a favourite." },
+    { id: "day-entry-timer", cell: "analysis", name: "مؤقّت الدخول", use: "شموع مكتملة فقط، وفتيل فوق المستوى لا يكفي", ask: "Entry timer: only completed candles count; chasing a move that already ran is a different trade." },
+    { id: "day-exit-planner", cell: "strategy", name: "مخطّط الخروج", use: "الوقف حيث تفشل الفكرة، ويُكتب قبل الدخول", ask: "Exit planner: put the stop where the idea has failed, in ATR, before the entry; the target is a multiple of that risk." },
+    { id: "trader-budget-sizing", cell: "risk", name: "مدير الميزانية", use: "يحدد الحجم والنقد الباقي، ويعدّ الذهب تعرّضًا واحدًا", ask: "Budget: XAUT and PAXG are one gold exposure; the server sets the size." },
+    { id: "trader-risk-gate", cell: "risk", name: "مدير المخاطر", use: "رفضه نهائي، ولا يغيّر حدًا بنفسه" },
+    { id: "day-risk-limits", cell: "risk", name: "حدود اليوم", use: "وقف إلزامي، وحد لخسارة اليوم" },
+    { id: "trader-broker-approval", cell: "ledger", name: "منفّذ الأوامر", use: "يسجّل ورقيًا فقط بعد اجتياز الفحوص" },
+    { id: "00-honest-auditor", cell: "monitor", name: "المراجع الصادق", use: "لا حكم قبل عينة كافية، ويقارن بالحظ والاحتفاظ", ask: "Honest auditor: in the 2023-2026 lab no tuned rule beat holding after costs, so demand clear evidence or wait." }
+]);
 const MARK_EVERY = 5 * MINUTE, WAIT_MODEL = 2 * HOUR, RETRY = 10 * MINUTE;
 const ids = Object.keys(SYMBOLS), last = list => list.at(-1);
 const clean = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -51,9 +63,9 @@ function riskGate({ proposal, quote, atr, account, open, dayStart, proposedAt, n
         ["plan", "الوقف تحت الدخول والهدف فوقه", "ترتيب الدخول والوقف والهدف غير صحيح", proposal.stop < quote.ask && proposal.target > quote.ask && proposal.stop < proposal.entry && proposal.target > proposal.entry, `${show(proposal.stop)} < ${show(quote.ask)} < ${show(proposal.target)}`],
         ["moved", "السعر لم يبتعد عن الدخول المقترح", "السعر ابتعد عن الدخول المقترح", Math.abs(quote.ask / proposal.entry - 1) <= RULES.moved, `${pct(Math.abs(quote.ask / proposal.entry - 1))} / ${pct(RULES.moved)}`],
         ["liquidity", "السيولة كافية والفارق ضيق", "السيولة ضعيفة أو الفارق واسع", quote.volume >= RULES.minVolume && spread <= RULES.maxSpread, `$${Math.round(quote.volume / 1e6)}M, ${pct(spread, 3)}`],
-        ["duplicate", "لا مركز مفتوح على العملة نفسها", "يوجد مركز مفتوح على العملة نفسها", !open.some(t => t.symbol === proposal.symbol), proposal.symbol],
+        ["duplicate", "لا مركز مفتوح على العملة نفسها", "يوجد مركز مفتوح على العملة نفسها", !open.some(t => t.symbol === proposal.symbol || (METALS[t.symbol] && METALS[proposal.symbol])), proposal.symbol],
         ["slots", "يوجد مكان لمركز جديد", "بلغنا أقصى عدد للمراكز", open.length < RULES.maxOpen, `${open.length} / ${RULES.maxOpen}`],
-        ["distance", "بُعد الوقف مناسب لتقلب السوق", "بُعد الوقف لا يناسب تقلب السوق", stopAtr >= RULES.minStopAtr && stopAtr <= RULES.maxStopAtr, `${stopAtr.toFixed(1)} ATR`],
+        ["distance", "بُعد الوقف مناسب لتقلب السوق", "بُعد الوقف لا يناسب تقلب السوق", stopAtr >= RULES.minStopAtr - 1e-6 && stopAtr <= RULES.maxStopAtr + 1e-6, `${stopAtr.toFixed(1)} ATR`],
         ["reward", "العائد بعد التكاليف يستحق المخاطرة", "العائد بعد التكاليف لا يستحق المخاطرة", order.reward >= RULES.minReward, `${order.reward.toFixed(2)} / ${RULES.minReward}`],
         ["size", "الحجم ممكن مع الاحتفاظ بنقد", "النقد لا يكفي للحجم المطلوب", order.paid >= RULES.minOrder && account.cash - order.paid >= account.equity * RULES.cashBuffer, `$${order.paid.toFixed(0)}`],
         ["exposure", "التعرّض الكلي ضمن الحد", "التعرّض الكلي يتجاوز الحد", exposed + order.paid <= account.equity * RULES.exposure, `${pct((exposed + order.paid) / account.equity, 0)} / ${pct(RULES.exposure, 0)}`],
@@ -138,6 +150,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const held = openTrades().map(t => t.symbol).join(", ") || "nothing";
         return runtime.submit(owner, ["You are the MIRACLE chief executive commanding a paper trading room with imaginary money, spot and long only. The market covers crypto coins and tokenised gold (XAUT, PAXG). The room's agents prepared this table on your order. Study the table and propose at most one trade, or wait. Waiting is a valid decision and usually right when the evidence is mixed.",
             `A risk gate on the server checks the plan and may refuse it: the stop must sit ${RULES.minStopAtr} to ${RULES.maxStopAtr} ATR below the ask, and the gain after 0.1% fees per side and slippage must be at least ${RULES.minReward} times the loss. A position is closed after ${RULES.hours} hours. Already held (do not repeat): ${held}.`,
+            "Your trading skills:", ...SKILLS.filter(s => s.ask).map(s => "- " + s.ask),
             "Columns: symbol, ask, spread %, 24h volume (million USD), 24h change %, hourly RSI14, hourly ATR, distance from EMA50 %, distance from 24h VWAP %.",
             ...facts.map(f => [f.symbol, f.ask, (f.spread * 100).toFixed(3), Math.round(f.volume / 1e6), (f.change * 100).toFixed(1), f.rsi.toFixed(0), show(f.atr), (f.fromEma * 100).toFixed(2), (f.fromVwap * 100).toFixed(2)].join(",")),
             'Reply with JSON only. A trade: {"action":"buy","symbol":"XXX-USDT","entry":number,"stop":number,"target":number,"why":"one Arabic sentence naming the numbers you relied on","against":"one Arabic sentence with the strongest reason this may fail"}. Otherwise: {"action":"wait","why":"one Arabic sentence","against":""}.'].join("\n")) || null;
@@ -199,11 +212,24 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const curve = db.prepare("SELECT time,equity FROM command_equity ORDER BY time").all(), step = Math.max(1, Math.ceil(curve.length / 120)), latest = newest();
         const status = !enabled() ? "off" : f.failed ? f.failure : !f.ok ? "waiting" : now - f.ok > 3 * MARK_EVERY ? "stale" : "live";
         const reviewed = review(state, curve.map(c => c.equity));
-        return { now, names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
+        return { now, skills: SKILLS.map(({ id, cell, name, use }) => ({ id, cell, name, use })), names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
             latest: rows[0] ?? null, completed, decisions: rows, facts: latest ? JSON.parse(latest.facts) : [], factsAt: latest?.started ?? null, account: state, review: { ...reviewed, time: f.ok }, rules: RULES,
             quotes: db.prepare("SELECT * FROM command_quotes ORDER BY volume DESC").all(), curve: curve.filter((_, i) => (curve.length - 1 - i) % step === 0),
             open: openTrades().map(t => { const bid = quoteOf(t.symbol)?.bid ?? t.entry; return { id: t.id, symbol: t.symbol, units: t.units, entry: t.entry, price: bid, priceAt: quoteOf(t.symbol)?.time ?? null, stop: t.stop, target: t.target, paid: t.paid, fees: t.fees, why: t.why, opened: t.opened, pnl: t.units * bid * (1 - RULES.fee) - t.paid }; }),
             closed: closedSince(0, 20) };
+    }
+    // The owner's chart: closed hourly candles with the same indicators the room reads, fetched on request and kept for five minutes.
+    const charts = new Map();
+    async function chart(symbol) {
+        if (!ids.includes(symbol)) throw new RangeError("Unknown market");
+        if (!enabled()) return null;
+        const now = clock(), known = charts.get(symbol); if (known && now - known.at < MARK_EVERY) return known.pending;
+        const pending = market.fetchCandles({ symbol, interval: "1h", limit: 400 }).then(({ candles: c }) => {
+            if (c.length < 60) throw new Error("Too few candles");
+            const closes = c.map(x => x.close), e50 = E.ema(closes, 50), e200 = E.ema(closes, 200), rsi = E.rsi(closes), atr = E.atr(c), from = Math.max(24, c.length - 120), stale = clock() - Date.parse(last(c).time) > 2 * HOUR + RULES.stale;
+            return { symbol, stale, at: clock(), bars: c.slice(from).map((x, i) => { const n = from + i; return [Date.parse(x.time), x.open, x.high, x.low, x.close, x.volume, e50[n], e200[n] ?? null, vwap(c.slice(n - 23, n + 1)), rsi[n], atr[n]]; }) };
+        });
+        charts.set(symbol, { at: now, pending }); pending.catch(() => charts.delete(symbol)); return pending;
     }
     // One line for the chief executive's own briefing, so the owner can ask him about the room.
     function evidence() {
@@ -212,6 +238,6 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
     }
     const timer = setInterval(() => { tick().catch(error => console.error("Command room:", error.message)); }, pollMs); timer.unref();
     const first = setTimeout(() => { tick().catch(error => console.error("Command room:", error.message)); }, 25_000); first.unref();
-    return { tick, view, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
+    return { tick, view, chart, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
 }
-module.exports = { createCommandRoom, riskGate, parseProposal, cycleHours, RULES };
+module.exports = { SKILLS, createCommandRoom, riskGate, parseProposal, cycleHours, RULES };
