@@ -1,0 +1,343 @@
+{
+ "checkedOn": "2026-12-24",
+ "note": "أسعار السوق من نون وأمازون السعودية وقت الفحص، وقد تتغير. تكلفة المورد والشحن يؤكدها وكيل المورد قبل الإضافة.",
+ "products": [
+  {
+   "id": "fridge-can-dispenser",
+   "name": "موزع علب المشروبات للثلاجة",
+   "query": "soda can organizer dispenser fridge",
+   "local": 56,
+   "source": null,
+   "flags": [],
+   "angle": "ترتيب الثلاجة للعزائم",
+   "note": "وحدة تسع 12 علبة"
+  },
+  {
+   "id": "spice-turntable",
+   "name": "منظم دوّار للبهارات",
+   "query": "rotating spice organizer turntable",
+   "local": 45.98,
+   "source": null,
+   "flags": [],
+   "angle": "ترتيب المطبخ",
+   "note": "الأرخص من مدى 45.98 إلى 64.05"
+  },
+  {
+   "id": "toilet-brush-refills",
+   "name": "فرشاة حمام جدارية برؤوس تُرمى",
+   "query": "disposable toilet brush set wall mounted refill",
+   "local": 54,
+   "source": "https://www.noon.com/saudi-ar/disposable-toilet-brush-cleaning-brush-with-12pc-replaceable-concentrated-detergent-head-long-handle-flush-toliet-cleaner-set-with-storage-base-for-home-bathroom-toilet-brush-set/Z9E3366571311F8C76CA3Z/p/",
+   "flags": [],
+   "angle": "تنظيف، والرؤوس تُشترى مرة أخرى",
+   "note": "طقم المنافس فيه 18 رأسًا"
+  },
+  {
+   "id": "drawer-dividers",
+   "name": "فواصل أدراج قابلة للتمديد، 4 قطع",
+   "query": "expandable drawer divider set",
+   "local": 50.99,
+   "source": "https://www.amazon.sa/%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8-%D8%A7%D9%84%D8%A7%D8%AF%D8%B1%D8%A7%D8%AC/s?k=%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8+%D8%A7%D9%84%D8%A7%D8%AF%D8%B1%D8%A7%D8%AC",
+   "flags": [],
+   "angle": "ترتيب الأدراج، قبل وبعد",
+   "note": "خيزران 43 إلى 55 سم"
+  },
+  {
+   "id": "ramadan-tablecloth",
+   "name": "مفرش طاولة رمضان قماش",
+   "query": "ramadan tablecloth",
+   "local": 39.98,
+   "source": "https://www.amazon.sa/-/en/%D9%85%D9%81%D8%B1%D8%B4-%D8%B7%D8%A7%D9%88%D9%84%D8%A9-%D8%B1%D9%85%D8%B6%D8%A7%D9%86/s?k=%D9%85%D9%81%D8%B1%D8%B4+%D8%B7%D8%A7%D9%88%D9%84%D8%A9+%D8%B1%D9%85%D8%B6%D8%A7%D9%86",
+   "flags": [
+    "season"
+   ],
+   "angle": "سفرة رمضان",
+   "note": "قماش، والبلاستيك يبدأ من 25"
+  },
+  {
+   "id": "coffee-canister",
+   "name": "علبة قهوة زجاجية محكمة",
+   "query": "airtight glass coffee canister",
+   "local": 38.62,
+   "source": null,
+   "flags": [
+    "fragile"
+   ],
+   "angle": "ركن القهوة",
+   "note": "زجاج: خطر كسر"
+  },
+  {
+   "id": "stone-mat",
+   "name": "بساط حجري لتجفيف الصحون",
+   "query": "diatomaceous dish drying mat",
+   "local": 87.94,
+   "source": "https://www.amazon.sa/%D8%AA%D8%AC%D9%81%D9%8A%D9%81-%D8%A3%D8%B1%D8%B6%D9%8A-%D8%AF%D9%8A%D8%A7%D8%AA%D9%88%D9%85%D9%8A-%D9%84%D8%B7%D8%A7%D9%88%D9%84%D8%A7%D8%AA-%D8%A7%D9%84%D9%85%D8%B7%D8%A8%D8%AE/dp/B0CWMT968B",
+   "flags": [
+    "heavy"
+   ],
+   "angle": "الماء يختفي أمام الكاميرا",
+   "note": "الوزن نحو كيلوين"
+  },
+  {
+   "id": "prayer-mat-backrest",
+   "name": "سجادة صلاة بمسند ظهر",
+   "query": "foldable prayer mat backrest",
+   "local": 38,
+   "source": "https://www.amazon.sa/%D8%B3%D8%AC%D8%A7%D8%AF%D8%A9-%D8%B5%D9%84%D8%A7%D8%A9-%D9%82%D8%A7%D8%A8%D9%84%D8%A9-%D9%84%D9%84%D8%B7%D9%8A-%D9%88%D9%85%D8%B3%D9%86%D8%AF/dp/B081TKXT63",
+   "flags": [
+    "heavy"
+   ],
+   "angle": "راحة كبار السن في التراويح",
+   "note": "حجمها قد يرفع الشحن"
+  },
+  {
+   "id": "sink-rack",
+   "name": "مصفاة صحون تُلف فوق المغسلة",
+   "query": "roll up sink dish drying rack",
+   "local": 36.06,
+   "source": "https://www.amazon.sa/-/en/%D8%B3%D9%84%D8%A9-%D8%AA%D9%86%D8%B4%D9%8A%D9%81-%D8%B5%D8%AD%D9%88%D9%86/s?k=%D8%B3%D9%84%D8%A9+%D8%AA%D9%86%D8%B4%D9%8A%D9%81+%D8%B5%D8%AD%D9%88%D9%86",
+   "flags": [],
+   "angle": "مساحة في المطبخ الصغير",
+   "note": ""
+  },
+  {
+   "id": "ramadan-garland",
+   "name": "حبل زينة رمضان بلا كهرباء",
+   "query": "ramadan garland star moon decoration",
+   "local": 30,
+   "source": "https://www.noon.com/saudi-ar/ramadan-decoration-small-hanging-decoration/Z645C1443A0A0787FD600Z/p/",
+   "flags": [
+    "season"
+   ],
+   "angle": "ركن رمضان في البيت",
+   "note": "خفيف، ويصلح أساسًا لباقة"
+  },
+  {
+   "id": "fabric-drawer-organizer",
+   "name": "منظم أدراج قماشي للملابس",
+   "query": "foldable underwear drawer organizer",
+   "local": 28.99,
+   "source": "https://www.amazon.sa/%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8-%D8%A7%D9%84%D8%A7%D8%AF%D8%B1%D8%A7%D8%AC/s?k=%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8+%D8%A7%D9%84%D8%A7%D8%AF%D8%B1%D8%A7%D8%AC",
+   "flags": [],
+   "angle": "ترتيب الدولاب",
+   "note": ""
+  },
+  {
+   "id": "packing-cubes",
+   "name": "منظمات حقيبة السفر، 7 قطع",
+   "query": "travel packing cubes set",
+   "local": 28,
+   "source": "https://www.kanbkam.com/sa/ar/nanao-packing-cubes-7-pcs-travel-luggage-packing-organizers-set-with-toiletry-bag-navy-B08HMYZ78X",
+   "flags": [],
+   "angle": "سفر العمرة والعيد",
+   "note": ""
+  },
+  {
+   "id": "rotary-grater",
+   "name": "مبشرة جبن دوارة يدوية",
+   "query": "rotary cheese grater",
+   "local": 26.5,
+   "source": "https://www.noon.com/saudi-ar/manual-stainless-steel-rotary-grater-with-3-interchangeable-blades-multicolour-26cm/N52225371A/p/",
+   "flags": [],
+   "angle": "",
+   "note": "ترند في أمريكا، لكنها رخيصة هنا"
+  },
+  {
+   "id": "hijab-magnets",
+   "name": "مغناطيس حجاب، 8 قطع",
+   "query": "hijab magnetic pin set",
+   "local": 25.65,
+   "source": "https://www.amazon.sa/%D9%84%D9%84%D8%AA%D9%85%D8%AF%D8%AF-%D8%A7%D9%84%D8%AD%D8%AC%D8%A7%D8%A8%D8%8C-%D8%A7%D9%84%D9%88%D8%B4%D8%A7%D8%AD-%D9%84%D9%84%D9%86%D8%B3%D8%A7%D8%A1-%D8%A7%D9%84%D9%85%D8%B3%D9%84%D9%85%D8%A7%D8%AA%D8%8C/dp/B0BRT8JJVT",
+   "flags": [
+    "light"
+   ],
+   "angle": "",
+   "note": "خفيف جدًا: يصلح داخل باقة"
+  },
+  {
+   "id": "samosa-press",
+   "name": "قوالب سمبوسة، 3 مقاسات",
+   "query": "samosa dumpling maker mold set",
+   "local": 24.99,
+   "source": "https://www.amazon.sa/-/en/%D9%82%D9%88%D8%A7%D9%84%D8%A8-%D8%B3%D9%85%D8%A8%D9%88%D8%B3%D8%A9/s?k=%D9%82%D9%88%D8%A7%D9%84%D8%A8+%D8%B3%D9%85%D8%A8%D9%88%D8%B3%D8%A9",
+   "flags": [
+    "light",
+    "season"
+   ],
+   "angle": "",
+   "note": "خفيف وموسمي: يصلح داخل باقة"
+  },
+  {
+   "id": "lint-remover",
+   "name": "مزيل وبر بمقبض خشبي، قطعتان",
+   "query": "portable lint remover wooden handle",
+   "local": 23.99,
+   "source": "https://www.amazon.sa/%D8%A7%D9%84%D8%AD%D9%8A%D9%88%D8%A7%D9%86%D8%A7%D8%AA-%D8%A7%D9%84%D8%A7%D9%84%D9%8A%D9%81%D8%A9-%D9%88%D9%8A%D8%B2%D8%B4%D9%88%D8%BA%D9%88%D9%84%D8%8C-%D8%A7%D9%84%D9%85%D9%84%D8%A7%D8%A8%D8%B3%D8%8C-%D8%A7%D9%84%D8%B3%D9%88%D9%8A%D8%AA%D8%B1/dp/B0CVWZ5K8H",
+   "flags": [
+    "light"
+   ],
+   "angle": "",
+   "note": ""
+  },
+  {
+   "id": "manual-chopper",
+   "name": "مفرمة يدوية",
+   "query": "manual garlic chopper",
+   "local": 22.41,
+   "source": null,
+   "flags": [],
+   "angle": "",
+   "note": "تكلفة المورد أعلى من السعر المحلي"
+  },
+  {
+   "id": "jewelry-case",
+   "name": "علبة مجوهرات للسفر",
+   "query": "small travel jewelry box",
+   "local": 21.84,
+   "source": "https://www.amazon.sa/-/en/%D8%B9%D9%84%D8%A8-%D9%85%D8%AC%D9%88%D9%87%D8%B1%D8%A7%D8%AA/s?k=%D8%B9%D9%84%D8%A8+%D9%85%D8%AC%D9%88%D9%87%D8%B1%D8%A7%D8%AA",
+   "flags": [
+    "light"
+   ],
+   "angle": "",
+   "note": ""
+  },
+  {
+   "id": "car-back-organizer",
+   "name": "منظم ظهر مقعد السيارة",
+   "query": "car back seat organizer",
+   "local": 20.7,
+   "source": "https://www.amazon.sa/-/en/%D9%85%D9%86%D8%B8%D9%85-%D8%A7%D9%84%D8%B3%D9%8A%D8%A7%D8%B1%D8%A9/s?k=%D9%85%D9%86%D8%B8%D9%85+%D8%A7%D9%84%D8%B3%D9%8A%D8%A7%D8%B1%D8%A9",
+   "flags": [],
+   "angle": "",
+   "note": ""
+  },
+  {
+   "id": "metal-mabkhara",
+   "name": "مبخرة معدنية للفحم",
+   "query": "metal incense burner",
+   "local": 19.07,
+   "source": "https://www.amazon.sa/-/en/%D9%85%D8%A8%D8%AE%D8%B1%D8%A9-%D9%81%D8%AE%D8%A7%D8%B1/s?k=%D9%85%D8%A8%D8%AE%D8%B1%D8%A9+%D9%81%D8%AE%D8%A7%D8%B1",
+   "flags": [],
+   "angle": "",
+   "note": ""
+  },
+  {
+   "id": "pocket-prayer-mat",
+   "name": "سجادة صلاة جيب",
+   "query": "pocket prayer mat",
+   "local": 15.95,
+   "source": "https://www.amazon.sa/-/en/%D8%B3%D8%AC%D8%A7%D8%AF%D8%A9-%D8%B3%D9%81%D8%B1/s?k=%D8%B3%D8%AC%D8%A7%D8%AF%D8%A9+%D8%B3%D9%81%D8%B1",
+   "flags": [
+    "light"
+   ],
+   "angle": "",
+   "note": "خفيفة: تصلح داخل باقة"
+  },
+  {
+   "id": "oil-spray",
+   "name": "بخاخ زيت",
+   "query": "oil sprayer bottle",
+   "local": 13.2,
+   "source": null,
+   "flags": [],
+   "angle": "",
+   "note": ""
+  },
+  {
+   "id": "hair-claws",
+   "name": "مشابك شعر كبيرة، 8 قطع",
+   "query": "hair claw clip set",
+   "local": 12.15,
+   "source": "https://www.amazon.sa/-/en/%D8%B4%D8%A8%D8%A7%D8%B5%D8%A7%D8%AA-%D8%B4%D8%B9%D8%B1-%D9%83%D8%A8%D9%8A%D8%B1%D8%A9/s?k=%D8%B4%D8%A8%D8%A7%D8%B5%D8%A7%D8%AA+%D8%B4%D8%B9%D8%B1+%D9%83%D8%A8%D9%8A%D8%B1%D8%A9",
+   "flags": [
+    "light"
+   ],
+   "angle": "",
+   "note": ""
+  }
+ ],
+ "strategy": {
+  "goal": "أول 10 طلبات مدفوعة من سلة وزد خلال 14 يومًا، بلا إعلانات مدفوعة",
+  "audience": "بيوت سعودية تجهّز المطبخ والسفرة لرمضان، وتشتري من فيديو قصير يحل مشكلة واضحة",
+  "promise": "منتج عملي بصورته الحقيقية، وسعر لا يزيد على السوق، ومدة توصيل مكتوبة قبل الدفع",
+  "seasonStart": "2027-02-08",
+  "steps": [
+   {
+    "phase": "البحث",
+    "days": "كل يوم",
+    "skills": [
+     "trend-scout",
+     "supplier-check",
+     "landed-cost",
+     "local-price"
+    ],
+    "task": "ابحث بالترتيب في دراسة السوق، ولا تقبل منتجًا تتجاوز تكلفته مع الشحن السقف المكتوب."
+   },
+   {
+    "phase": "الصفحة",
+    "days": "1-3",
+    "skills": [
+     "product-page",
+     "permit-check",
+     "truth-check"
+    ],
+    "task": "صفحة لكل منتج مقبول بصور المورد الحقيقية، والمقاس، ومدة التوصيل."
+   },
+   {
+    "phase": "المحتوى",
+    "days": "3-14",
+    "skills": [
+     "hook-writer",
+     "scriptwriter",
+     "broll-finder",
+     "brand-checker"
+    ],
+    "task": "فيديو واحد يوميًا: مشكلة في أول ثانيتين، ثم المنتج يعمل، ثم السعر."
+   },
+   {
+    "phase": "النشر",
+    "days": "3-14",
+    "skills": [
+     "cross-poster",
+     "scheduler"
+    ],
+    "task": "تيك توك وإنستغرام ويوتيوب، ولكل فيديو رابطه من «تتبع المبيعات»."
+   },
+   {
+    "phase": "الرد",
+    "days": "كل يوم",
+    "skills": [
+     "comment-replier",
+     "dm-responder"
+    ],
+    "task": "مسودة رد على كل سؤال مع رابط المنتج، والإرسال بموافقة المالك."
+   },
+   {
+    "phase": "القياس",
+    "days": "7 و14",
+    "skills": [
+     "link-tracker",
+     "revenue-tracker",
+     "hook-scorer"
+    ],
+    "task": "كرر ما يبيع. 100 نقرة بلا طلب تعني مراجعة السعر والصفحة قبل فيديو جديد."
+   }
+  ],
+  "rules": [
+   "لا إعلان مدفوع قبل موافقة المالك",
+   "لا صور كرتونية ولا صور متاجر أخرى",
+   "لا منتج رقمي قبل رفع ملفه",
+   "المنتجات الرخيصة الخفيفة تُباع داخل باقة، لأن الشحن يأكل ربح القطعة الواحدة"
+  ],
+  "bundles": [
+   {
+    "name": "باقة سفرة رمضان",
+    "items": [
+     "ramadan-tablecloth",
+     "ramadan-garland",
+     "samosa-press"
+    ]
+   }
+  ]
+ }
+}

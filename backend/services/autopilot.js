@@ -5,6 +5,7 @@
 
 const crypto = require("node:crypto");
 const rules = require("./profitRules");
+const study = require("./marketStudy");
 const { PublishError } = require("./storePublisher");
 const { SupplierError, NAME: AUTO_SUPPLIER } = require("./cjSupplier");
 
@@ -65,7 +66,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const day = at => new Date(at + 3 * 3_600_000).toISOString().slice(0, 10); // Riyadh day
     const running = new Map();
     const lastRun = new Map(), supplies = new Map();
-    let closed = false, browseTurn = Math.floor(clock() / 3_600_000) % (BROWSE.length * 5);
+    let closed = false, studyTurn = 0, browseTurn = Math.floor(clock() / 3_600_000) % (BROWSE.length * 5);
 
     const readSettings = db.prepare("SELECT state, last_run FROM autopilot_settings WHERE owner_id=?");
     // The settings as one product sees them: only the countries its warehouse serves. Imported lists have no warehouse, so they keep all.
@@ -279,8 +280,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                 .get(owner, AUTO_SUPPLIER).n;
             if (choices() < CATALOGUE_TARGET) {
                 const asked = db.prepare("SELECT query FROM autopilot_ideas WHERE owner_id=? AND query<>'' ORDER BY id LIMIT 4").all(owner).map(idea => idea.query);
-                const turn = browseTurn++, browse = BROWSE_PER_CYCLE * (rules.lanes(s).length > 1 ? 1 : 2), first = turn * browse; // one lane leaves points for more phrases
-                const phrases = [...asked.map(phrase => ({ phrase, page: 1 })), ...Array.from({ length: browse }, (_, n) =>
+                const browse = BROWSE_PER_CYCLE * (rules.lanes(s).length > 1 ? 1 : 2), first = browseTurn++ * browse; // one lane leaves points for more phrases
+                // The market study leads: its products already have a Saudi price that leaves room for shipping. The general list fills the rest.
+                const studied = study.phrases(s), lead = Math.min(BROWSE_PER_CYCLE, browse, studied.length), at = studyTurn++ * lead;
+                const phrases = [...asked.map(phrase => ({ phrase, page: 1 })), ...Array.from({ length: lead }, (_, n) => ({ phrase: studied[(at + n) % studied.length], page: 1 + Math.floor((at + n) / studied.length) % 5 })), ...Array.from({ length: browse - lead }, (_, n) =>
                     ({ phrase: BROWSE[(first + n) % BROWSE.length], page: 1 + Math.floor((first + n) / BROWSE.length) % 5 }))];
                 for (const { phrase, page } of phrases) for (const lane of rules.lanes(s)) { // saved step by step, so a later supplier error loses nothing
                     const space = CATALOGUE_TARGET - choices();
