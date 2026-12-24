@@ -27,7 +27,7 @@ const buy = extra => ({ action: "buy", symbol: "BTC-USDT", entry: 100, stop: 96,
 
 test("a proposal passes the gate, becomes one paper trade with its costs, and closes at its target", async () => {
     const w = world(); let v = await w.go(); assert.ok(v.running); assert.equal(v.completed, null); assert.equal(v.account.winRate, null); assert.match(w.asked[0], /imaginary money/); assert.equal(v.facts.length, 2);
-    w.reply = buy(); v = await w.go(MIN); assert.equal(v.completed.outcome, "accepted"); assert.equal(v.completed.checks.length, 12); assert.ok(v.completed.checks.every(c => c.pass)); assert.equal(v.open.length, 1);
+    w.reply = buy(); v = await w.go(MIN); assert.equal(v.completed.outcome, "accepted"); assert.equal(v.completed.checks.length, 13); assert.ok(v.completed.checks.every(c => c.pass)); assert.equal(v.open.length, 1);
     const t = v.open[0], fill = 100 * 1.0001 * (1 + RULES.slip); near(t.entry, fill); near(t.fees, t.units * fill * RULES.fee); near(t.paid, t.units * fill * (1 + RULES.fee)); assert.ok(t.paid <= 2000 + 1e-6);
     assert.equal(v.account.realized, 0); assert.equal(v.account.winRate, null); assert.ok(v.account.unrealized < 0, "costs are visible at once"); near(v.account.equity, v.account.start + v.account.realized + v.account.unrealized); near(v.account.cash, 10_000 - t.paid);
     w.now += 6 * MIN; w.five.push({ symbol: "BTC-USDT", time: new Date(zero + 5 * MIN).toISOString(), open: 100, high: 111, low: 99, close: 110 }); w.now = zero + 12 * MIN; v = await w.go();
@@ -112,6 +112,36 @@ test("the owner can start a cycle early, but not twice on the same prices", asyn
     const w = world(); assert.equal(w.room.runNow().started, true); await new Promise(done => setTimeout(done, 30)); assert.equal(w.asked.length, 1); assert.equal(w.room.runNow().reason, "running"); w.reply = { action: "wait", why: "x" }; await w.go(MIN);
     assert.deepEqual(w.room.runNow(), { started: false, reason: "soon", minutes: 14 }); w.reply = undefined; w.now += 15 * MIN; assert.equal(w.room.runNow().started, true); await new Promise(done => setTimeout(done, 30)); assert.equal(w.asked.length, 2); await w.go(MIN); assert.equal(w.asked.length, 2); w.room.close();
     const off = createCommandRoom(new Database(":memory:"), { market: {} }); assert.equal(off.runNow().reason, "off"); off.close();
+});
+
+test("the owner's switch stops new trades, keeps watching open ones, and survives a restart", async () => {
+    const w = world({ reply: buy() }); await w.go(); await w.go(MIN); assert.equal(w.room.view().open.length, 1); w.room.setHalted(true); w.room.close(); w.start(); assert.equal(w.room.view().halted, true); assert.equal(w.room.runNow().reason, "halted");
+    const n = w.asked.length; w.five.push({ symbol: "BTC-USDT", time: new Date(zero + 5 * MIN).toISOString(), open: 100, high: 100, low: 90, close: 92 }); let v = await w.go(5 * HOUR); assert.equal(w.asked.length, n, "the model is not asked while paused"); assert.equal(v.closed[0].ended, "stop");
+    w.room.setHalted(false); w.reply = undefined; await w.go(MIN); assert.equal(w.asked.length, n + 1); w.reply = buy({ symbol: "ETH-USDT", entry: 50, stop: 48, target: 55 }); w.room.setHalted(true); v = await w.go(MIN); assert.equal(v.completed.outcome, "rejected"); assert.equal(v.completed.checks[0].id, "halted"); assert.equal(v.open.length, 0); w.room.close();
+});
+
+test("the day's limit counts what open positions would lose at their stops", () => {
+    const { riskGate } = require("../services/commandRoom"), now = 1e12, open = ["ETH-USDT", "SOL-USDT"].map(symbol => ({ symbol, paid: 1500, units: 15, stop: 92 }));
+    const gate = list => riskGate({ proposal: { symbol: "BTC-USDT", entry: 100, stop: 96, target: 110 }, quote: { ask: 100, bid: 99.99, volume: 9e7, time: now }, atr: 2, account: { equity: 10_000, cash: 10_000 - 1500 * list.length }, open: list, dayStart: 10_000, proposedAt: now, now });
+    assert.equal(gate([]).pass, true); assert.deepEqual(gate(open).checks.filter(c => !c.pass).map(c => c.id), ["reserved"]);
+});
+
+test("the candle reader, the scanner and the time machine work on closed candles, and the odds decide nothing", async () => {
+    const w = world({ reply: buy() }); let v = await w.go(); const E = require("../public/academy/engine"), known = [...Object.keys(E.PATTERNS), "breakout_20", "bull_flag", "reclaim_ma20", "oversold", "oversold_bounce"];
+    for (const f of v.facts) { assert.ok(Array.isArray(f.shapes)); assert.ok(f.shapes.every(id => known.includes(id))); assert.ok(w.asked[0].split("\n").some(line => line.startsWith(f.symbol) && line.endsWith("," + (f.shapes.join("+") || "none")))); }
+    v = await w.go(MIN); const o = v.completed.proposal.odds; assert.equal(v.completed.outcome, "accepted"); near(o.target + o.stop + o.neither, 1); assert.equal(o.replays, 10_000); assert.equal(o.sample, 399); w.room.close();
+    const x = world({ reply: buy() }); await x.go(); x.market.fetchCandles = async () => { throw new Error("offline"); }; v = await x.go(MIN); assert.equal(v.completed.outcome, "accepted", "no history, no odds, same decision"); assert.equal(v.completed.proposal.odds, undefined); x.room.close();
+});
+
+test("two server processes on one ledger ask once and open one trade", async () => {
+    const w = world({ reply: buy() }), twin = createCommandRoom(w.db, { market: w.market, runtime: w.runtime, enabled: () => true, clock: () => w.now, everyHours: 4 });
+    await Promise.all([w.room.tick(), twin.tick()]); assert.equal(w.asked.length, 1); w.now += MIN; await Promise.all([w.room.tick(), twin.tick()]); const v = w.room.view(); assert.equal(v.open.length, 1); assert.equal(v.decisions.length, 1); twin.close(); w.room.close();
+});
+
+test("missing numbers never pass the gate", () => {
+    const { riskGate } = require("../services/commandRoom"), now = 1e12, full = () => ({ proposal: { symbol: "BTC-USDT", entry: 100, stop: 96, target: 110 }, quote: { ask: 100, bid: 99.99, volume: 9e7, time: now }, atr: 2, account: { equity: 10_000, cash: 10_000 }, open: [], dayStart: 10_000, proposedAt: now, now });
+    assert.equal(riskGate(full()).pass, true);
+    for (const [part, key] of [["proposal", "stop"], ["proposal", "target"], ["quote", "ask"], ["quote", "bid"], ["quote", "volume"], ["quote", "time"], ["account", "equity"], ["account", "cash"], [null, "atr"], [null, "dayStart"], [null, "proposedAt"]]) for (const bad of [undefined, NaN]) { const x = full(); (part ? x[part] : x)[key] = bad; assert.equal(riskGate(x).pass, false, key); }
 });
 
 test("gold tokens count as one exposure", async () => {

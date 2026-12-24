@@ -32,6 +32,12 @@ test("the arena keeps an exact ledger for every player and never looks ahead", a
     const before = w.db.prepare("SELECT COUNT(*) AS n FROM arena_trades").get().n; w.hour--; await w.arena.round(); assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM arena_trades").get().n, before, "an hour is played once"); w.arena.close();
 });
 
+test("two server processes play an hour once, and a coin without a full quote is never bought", async () => {
+    const w = world(), twin = createArena(w.db, { market: w.market, enabled: () => true, random: () => 0, clock: () => zero + w.hour * HOUR + 3 * 60_000 }), count = () => w.db.prepare("SELECT COUNT(*) AS n FROM arena_trades").get().n;
+    await Promise.all([w.arena.round(), twin.round()]); assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM arena_trades WHERE player='patient'").get().n, 1); const n = count(); await twin.round(); assert.equal(count(), n); twin.close(); w.arena.close();
+    const x = world(), coins = x.market.fetchCoins; x.market.fetchCoins = async () => (await coins()).map(c => ({ ...c, ask: undefined })); await x.arena.round(); assert.equal(x.arena.view().failure, null); assert.equal(x.db.prepare("SELECT COUNT(*) AS n FROM arena_trades").get().n, 0); x.arena.close();
+});
+
 test("the model's player accepts only ids from the table and may refuse to trade", async () => {
     let reply = '```json\n{"buy":[{"id":"OLD1-USDT","why":"RSI 55 وحجم مرتفع"},{"id":"FAKE-USDT","why":"x"}]}\n```', asked = 0, prompt = "";
     const runtime = { activeOwnerId: () => 1, ready: () => true, submit: (_o, text) => { asked++; prompt = text; return "t" + asked; }, result: () => ({ status: "completed", text: reply }) }, w = world({ runtime }), mind = () => w.arena.view().players.find(p => p.id === "mind");

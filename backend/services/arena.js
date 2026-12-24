@@ -53,6 +53,7 @@ function createArena(db, { market, runtime, enabled = () => false, random = Math
         const held = openOf(player.id), young = now - coin.listed < YOUNG * DAY;
         if (held.length >= MAX_OPEN || held.some(t => t.symbol === coin.id)) return;
         const share = player.holds ? 0.99 : young ? 0.1 : 0.2, spend = Math.min(equityOf(player.id) * share, cashOf(player.id)), entry = coin.ask * (1 + slip(young));
+        if (![spend, entry, coin.bid].every(n => Number.isFinite(n) && n > 0)) return; // an incomplete quote opens nothing
         if (spend < 10 || (!player.holds && (!(atr > 0) || atr * player.stop >= entry * 0.6))) return;
         db.prepare("INSERT INTO arena_trades(player,symbol,young,units,paid,entry,stop,target,why,opened,checked) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
             .run(player.id, coin.id, Number(young), spend * (1 - FEE) / entry, spend, entry, player.holds ? null : entry - atr * player.stop, player.holds ? null : entry + atr * player.target, why, now, Math.floor(now / HOUR) * HOUR);
@@ -92,6 +93,7 @@ function createArena(db, { market, runtime, enabled = () => false, random = Math
             const facts = [...field.values()].map(coin => { const c = charts.get(coin.id); if (!c || c.length < 72 || Date.parse(last(c).time) < (hour - 1) * HOUR) return null; const closes = c.map(x => x.close); return { coin, c, e20: E.ema(closes, 20), e50: E.ema(closes, 50), rsi: E.rsi(closes), atr: E.atr(c), change: coin.change }; }).filter(Boolean);
             if (facts.length < 5) throw new Error("Too few markets answered");
             db.transaction(() => {
+                if (state().hour >= hour) return; // checked again under the write lock: a second server process may have played this hour
                 if (!state().started) db.prepare("UPDATE arena_state SET started=?").run(now);
                 const keep = db.prepare("INSERT INTO arena_prices VALUES (?,?,?) ON CONFLICT(symbol) DO UPDATE SET price=excluded.price,time=excluded.time");
                 for (const id of new Set([...held, ...field.keys(), "BTC-USDT"])) if (byId.has(id)) keep.run(id, byId.get(id).bid, now);
