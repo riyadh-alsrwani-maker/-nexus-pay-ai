@@ -107,7 +107,9 @@ app.use("/api/owner/revenue", ownerRevenue);
 app.locals.closeRevenue = ownerRevenue.closeRevenue;
 const ownerAgents = require("./routes/ownerAgents");
 app.use("/api/owner/agents", ownerAgents);
-const storeStudio = require("./routes/storeStudio").createStoreStudio(require("./database/db"));
+const linkTracker = require("./services/linkTracker").createLinkTracker(require("./database/db"), {
+    siteUrl: process.env.NEXUS_PUBLIC_ORIGIN || (process.env.RAILWAY_PUBLIC_DOMAIN && "https://" + process.env.RAILWAY_PUBLIC_DOMAIN) });
+const storeStudio = require("./routes/storeStudio").createStoreStudio(require("./database/db"), { onOrder: linkTracker.matchOrder });
 app.use("/api/owner/store-studio", storeStudio.owner);
 app.use("/api/webhooks", storeStudio.webhook);
 ownerRevenue.commerceEvidence = storeStudio.evidence;
@@ -116,6 +118,10 @@ const publisher = require("./services/storePublisher").createPublisher(), suppli
 const autopilot = require("./services/autopilot").createAutopilot(db, { runtime: ownerAgents.autopilotRuntime, publisher, supplier });
 app.use("/api/owner/system-check", require("./routes/systemCheck").createSystemCheckRouter(require("./services/systemCheck").createSystemCheck({
     agents: ownerAgents.checkRuntime, autopilot, publisher, supplier, database: () => db.prepare("SELECT 1").get() })));
+const auditLinks = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'links', ?)");
+const linkRouters = require("./routes/links").createLinkRouters(linkTracker, { audit: (ownerId, action, details) => auditLinks.run(ownerId, action, JSON.stringify(details)) });
+app.use("/api/owner/links", linkRouters.owner);
+app.use("/go", linkRouters.visitor);
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
@@ -134,7 +140,7 @@ const honestAuditor = require("./services/auditor").createAuditor(db, { room: ()
     audit: (action, details) => auditAcademy.run(null, action, JSON.stringify(details)) });
 const adTeam = require("./services/adTeam").createAdTeam(db, { runtime: ownerAgents.adRuntime, publisher: require("./services/adPublisher").createAdPublisher(),
     siteUrl: process.env.NEXUS_PUBLIC_ORIGIN || (process.env.RAILWAY_PUBLIC_DOMAIN && "https://" + process.env.RAILWAY_PUBLIC_DOMAIN) });
-const ceo = require("./services/ceo").createCeo(db, { runtime: ownerAgents.ceoRuntime, autopilot, adTeam, evidence: storeStudio.evidence });
+const ceo = require("./services/ceo").createCeo(db, { runtime: ownerAgents.ceoRuntime, autopilot, adTeam, evidence: () => [...storeStudio.evidence(), ...linkTracker.evidence()] });
 const auditCeo = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'ceo', ?)");
 app.use("/api/owner/ceo", require("./routes/ceo").createCeoRouter(ceo, { audit: (ownerId, action, details) => auditCeo.run(ownerId, action, JSON.stringify(details)) }));
 const arena = require("./services/arena").createArena(db, { market: require("./services/arenaMarket"), runtime: ownerAgents.arenaRuntime, enabled: marketDataEnabled });
