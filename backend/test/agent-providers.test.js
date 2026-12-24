@@ -132,3 +132,9 @@ test("local probe reports safe failure details without exposing raw provider err
         assert.equal((await orchestrator.probe("local")).message, "Provider request failed");
     } finally { orchestrator.close(); }
 });
+
+test("Claude gets room to think and still write", async () => {
+    const { createProviders } = require("../agents/providers"); let sent;
+    const providers = createProviders({ env: { NEXUS_AI_REMOTE_ENABLED: "true", NEXUS_AI_ANTHROPIC_URL: "https://api.anthropic.com/v1/messages", NEXUS_AI_ANTHROPIC_MODEL: "test-model", NEXUS_AI_ANTHROPIC_API_KEY: "test" }, fetchImpl: async (_url, options) => { sent = JSON.parse(options.body); return Response.json({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "…" }, { type: "text", text: "تم" }] }); } });
+    assert.equal(await providers.anthropic.generate("x"), "تم"); assert.ok(sent.max_tokens >= 8192);
+});

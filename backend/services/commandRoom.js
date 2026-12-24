@@ -23,7 +23,7 @@ const SKILLS = Object.freeze([
     { id: "trader-broker-approval", cell: "ledger", name: "منفّذ الأوامر", use: "يسجّل ورقيًا فقط بعد اجتياز الفحوص" },
     { id: "00-honest-auditor", cell: "monitor", name: "المراجع الصادق", use: "لا حكم قبل عينة كافية، ويقارن بالحظ والاحتفاظ", ask: "Honest auditor: in the 2023-2026 lab no tuned rule beat holding after costs, so demand clear evidence or wait." }
 ]);
-const MARK_EVERY = 5 * MINUTE, WAIT_MODEL = 2 * HOUR, RETRY = 10 * MINUTE;
+const PULSE = MINUTE - 5_000, MARK_EVERY = 5 * MINUTE, WAIT_MODEL = 2 * HOUR, RETRY = 10 * MINUTE;
 const ids = Object.keys(SYMBOLS), last = list => list.at(-1);
 const clean = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const pct = (value, digits = 2) => (value * 100).toFixed(digits) + "%";
@@ -87,13 +87,14 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         CREATE TABLE IF NOT EXISTS command_quotes (symbol TEXT PRIMARY KEY, bid REAL NOT NULL, ask REAL NOT NULL, volume REAL NOT NULL, change REAL NOT NULL, time INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS command_equity (time INTEGER PRIMARY KEY, equity REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS command_feed (id INTEGER PRIMARY KEY CHECK(id=1), ok INTEGER, failed INTEGER, failure TEXT);
-        INSERT OR IGNORE INTO command_feed VALUES (1,NULL,NULL,NULL)`);
-    const feed = () => db.prepare("SELECT ok,failed,failure FROM command_feed").get();
+        INSERT OR IGNORE INTO command_feed(id) VALUES (1)`);
+    if (!db.prepare("PRAGMA table_info(command_feed)").all().some(c => c.name === "detail")) db.exec("ALTER TABLE command_feed ADD COLUMN detail TEXT");
+    const feed = () => db.prepare("SELECT ok,failed,failure,detail FROM command_feed").get();
     const openTrades = () => db.prepare("SELECT * FROM command_trades WHERE closed IS NULL ORDER BY id").all();
     const quoteOf = symbol => db.prepare("SELECT * FROM command_quotes WHERE symbol=?").get(symbol);
     const pending = () => db.prepare("SELECT * FROM command_cycles WHERE finished IS NULL ORDER BY id DESC LIMIT 1").get();
     const newest = () => db.prepare("SELECT * FROM command_cycles ORDER BY id DESC LIMIT 1").get();
-    let busy = false;
+    let busy = false, forced = false;
 
     // Realized comes from closed trades only. Open positions are valued at what selling them now would return, and kept apart.
     function account() {
@@ -149,7 +150,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         if (!owner || !runtime.ready()) return null;
         const held = openTrades().map(t => t.symbol).join(", ") || "nothing";
         return runtime.submit(owner, ["You are the MIRACLE chief executive commanding a paper trading room with imaginary money, spot and long only. The market covers crypto coins and tokenised gold (XAUT, PAXG). The room's agents prepared this table on your order. Study the table and propose at most one trade, or wait. Waiting is a valid decision and usually right when the evidence is mixed.",
-            `A risk gate on the server checks the plan and may refuse it: the stop must sit ${RULES.minStopAtr} to ${RULES.maxStopAtr} ATR below the ask, and the gain after 0.1% fees per side and slippage must be at least ${RULES.minReward} times the loss. A position is closed after ${RULES.hours} hours. Already held (do not repeat): ${held}.`,
+            `A risk gate on the server checks the plan and may refuse it: the stop must sit ${RULES.minStopAtr} to ${RULES.maxStopAtr} ATR below the ask, and the gain after 0.1% fees per side and slippage must be at least ${RULES.minReward} times the loss. The target has no upper limit: with these costs a target nearer than about twice the stop distance usually fails, so name one the chart supports or wait. A position is closed after ${RULES.hours} hours. Already held (do not repeat): ${held}.`,
             "Your trading skills:", ...SKILLS.filter(s => s.ask).map(s => "- " + s.ask),
             "Columns: symbol, ask, spread %, 24h volume (million USD), 24h change %, hourly RSI14, hourly ATR, distance from EMA50 %, distance from 24h VWAP %.",
             ...facts.map(f => [f.symbol, f.ask, (f.spread * 100).toFixed(3), Math.round(f.volume / 1e6), (f.change * 100).toFixed(1), f.rsi.toFixed(0), show(f.atr), (f.fromEma * 100).toFixed(2), (f.fromVwap * 100).toFixed(2)].join(",")),
@@ -162,14 +163,14 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const answered = Boolean(cycle) && (!result || ["completed", "failed"].includes(result.status) || now - cycle.started > WAIT_MODEL);
         // The moment the answer is first seen is stored, so a feed outage cannot make an old proposal look new.
         if (cycle && result?.status === "completed" && !cycle.proposed) { db.prepare("UPDATE command_cycles SET proposed=? WHERE id=?").run(now, cycle.id); cycle.proposed = now; }
-        const wait = ["no_model", "no_answer"].includes(latest?.outcome) ? RETRY : everyHours * HOUR, due = !cycle && (!latest || now - latest.started >= wait), f = feed();
-        if (!answered && !due && now - Math.max(f.ok ?? 0, f.failed ?? 0) < MARK_EVERY) return;
+        const wait = ["no_model", "no_answer"].includes(latest?.outcome) ? RETRY : everyHours * HOUR, due = !cycle && (forced || !latest || now - latest.started >= wait), f = feed();
+        if (!answered && !due && now - Math.max(f.ok ?? 0, f.failed ?? 0) < PULSE) return;
         busy = true;
         try {
-            const quotes = new Map((await market.fetchCoins({ metals: true })).filter(c => ids.includes(c.id)).map(c => [c.id, c])), at = clock();
+            const quotes = new Map((await market.fetchQuotes(ids)).map(c => [c.id, c])), at = clock();
             if (!quotes.size) throw new Error("No supported market answered");
             if (![...quotes.values()].some(q => Math.abs(at - q.time) <= RULES.stale)) throw new Error("Stale prices");
-            const histories = new Map(await Promise.all(openTrades().map(async t => [t.id, await historyFor(t, at).catch(() => null)])));
+            const histories = new Map(await Promise.all(openTrades().filter(t => at - t.checked >= 5 * MINUTE).map(async t => [t.id, await historyFor(t, at).catch(() => null)])));
             let facts = [];
             if (due) facts = (await Promise.all(ids.map(async symbol => {
                 const quote = quotes.get(symbol); if (!quote || Math.abs(at - quote.time) > RULES.stale) return null;
@@ -186,16 +187,18 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
                 for (const t of openTrades()) if (histories.get(t.id)) settle(t, histories.get(t.id), quotes.get(t.symbol), done);
                 if (answered) decide(cycle, result?.status === "completed" ? result : null, quotes, done);
                 if (due) {
+                    forced = false;
                     // Retries without a model leave one line, not a long list of the same notice.
                     if (["no_model", "no_answer"].includes(latest?.outcome)) db.prepare("DELETE FROM command_cycles WHERE id=?").run(latest.id);
                     const task = ask(facts), { lastInsertRowid } = db.prepare("INSERT INTO command_cycles(started,task,facts) VALUES (?,?,?)").run(done, task, JSON.stringify(facts));
                     if (!task) finish({ id: lastInsertRowid }, "no_model", "نموذج الذكاء الاصطناعي غير متاح، فلا يوجد اقتراح.");
                 }
-                db.prepare("INSERT OR REPLACE INTO command_equity VALUES (?,?)").run(done, account().equity);
-                db.prepare("UPDATE command_feed SET ok=?,failed=NULL,failure=NULL").run(done);
+                const kept = db.prepare("SELECT MAX(time) AS time FROM command_equity").get().time ?? 0; // prices move every minute, the curve keeps one point in five
+                if (done - kept >= MARK_EVERY - 5_000 || answered) db.prepare("INSERT OR REPLACE INTO command_equity VALUES (?,?)").run(done, account().equity);
+                db.prepare("UPDATE command_feed SET ok=?,failed=NULL,failure=NULL,detail=NULL").run(done);
             }).immediate();
         } catch (error) {
-            db.prepare("UPDATE command_feed SET failed=?,failure=?").run(clock(), error.message === "Stale prices" || error.message === "No fresh candles" ? "stale" : "offline");
+            db.prepare("UPDATE command_feed SET failed=?,failure=?,detail=?").run(clock(), error.message === "Stale prices" || error.message === "No fresh candles" ? "stale" : "offline", /^HTTP \d{3}$/.test(error.detail ?? "") ? error.detail : error.name === "TimeoutError" ? "timeout" : null);
         } finally { busy = false; }
     }
 
@@ -212,7 +215,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const curve = db.prepare("SELECT time,equity FROM command_equity ORDER BY time").all(), step = Math.max(1, Math.ceil(curve.length / 120)), latest = newest();
         const status = !enabled() ? "off" : f.failed ? f.failure : !f.ok ? "waiting" : now - f.ok > 3 * MARK_EVERY ? "stale" : "live";
         const reviewed = review(state, curve.map(c => c.equity));
-        return { now, skills: SKILLS.map(({ id, cell, name, use }) => ({ id, cell, name, use })), names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
+        return { now, skills: SKILLS.map(({ id, cell, name, use }) => ({ id, cell, name, use })), names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed, detail: f.detail }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
             latest: rows[0] ?? null, completed, decisions: rows, facts: latest ? JSON.parse(latest.facts) : [], factsAt: latest?.started ?? null, account: state, review: { ...reviewed, time: f.ok }, rules: RULES,
             quotes: db.prepare("SELECT * FROM command_quotes ORDER BY volume DESC").all(), curve: curve.filter((_, i) => (curve.length - 1 - i) % step === 0),
             open: openTrades().map(t => { const bid = quoteOf(t.symbol)?.bid ?? t.entry; return { id: t.id, symbol: t.symbol, units: t.units, entry: t.entry, price: bid, priceAt: quoteOf(t.symbol)?.time ?? null, stop: t.stop, target: t.target, paid: t.paid, fees: t.fees, why: t.why, opened: t.opened, pnl: t.units * bid * (1 - RULES.fee) - t.paid }; }),
@@ -236,8 +239,16 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const v = view(); if (!v.feed.ok) return [];
         return [{ type: "own_paper_trading", equity: Math.round(v.account.equity), start: v.account.start, realized: Math.round(v.account.realized), open: v.open.map(t => t.symbol), closed: v.account.closed, last: v.completed ? { outcome: v.completed.outcome, symbol: v.completed.proposal?.symbol ?? null, failed: v.completed.checks.filter(c => !c.pass).map(c => c.id) } : null }];
     }
+    // The owner may start a cycle early; a quarter of an hour between two keeps the model's allowance from being spent on the same prices.
+    function runNow() {
+        const latest = newest(), left = latest ? 15 * MINUTE - (clock() - latest.started) : 0;
+        if (!enabled()) return { started: false, reason: "off" };
+        if (pending()) return { started: false, reason: "running" };
+        if (left > 0) return { started: false, reason: "soon", minutes: Math.ceil(left / MINUTE) };
+        forced = true; void tick().catch(error => console.error("Command room:", error.message)); return { started: true };
+    }
     const timer = setInterval(() => { tick().catch(error => console.error("Command room:", error.message)); }, pollMs); timer.unref();
     const first = setTimeout(() => { tick().catch(error => console.error("Command room:", error.message)); }, 25_000); first.unref();
-    return { tick, view, chart, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
+    return { tick, runNow, view, chart, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
 }
 module.exports = { SKILLS, createCommandRoom, riskGate, parseProposal, cycleHours, RULES };

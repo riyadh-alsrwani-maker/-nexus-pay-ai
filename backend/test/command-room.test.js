@@ -13,7 +13,7 @@ const WALLET = "11111111111111111111111111111111"; // the public system program 
 function world({ reply, ready = true, db = new Database(":memory:"), now = zero + 1 * MIN } = {}) {
     const w = { db, now, price: { "BTC-USDT": 100, "ETH-USDT": 50 }, volume: 9e7, lag: 0, spread: 0.0002, down: false, ready, reply, asked: [], five: [], fetched: [] };
     w.market = {
-        fetchCoins: async () => { if (w.down) throw new Error("https://secret.example offline"); return Object.entries(w.price).map(([id, p]) => ({ id, bid: p * (1 - w.spread / 2), ask: p * (1 + w.spread / 2), volume: w.volume, change: 0.01, listed: 1, time: w.now - w.lag })); },
+        fetchQuotes: async () => { if (w.down) throw new Error("https://secret.example offline"); return Object.entries(w.price).map(([id, p]) => ({ id, bid: p * (1 - w.spread / 2), ask: p * (1 + w.spread / 2), volume: w.volume, change: 0.01, listed: 1, time: w.now - w.lag })); },
         fetchCandles: async ({ symbol, interval, limit }) => {
             if (w.down) throw new Error("offline"); w.fetched.push(interval);
             if (interval === "5m") return { candles: w.five.filter(c => c.symbol === symbol).slice(-limit) };
@@ -51,7 +51,7 @@ test("the gate refuses a repeated coin, stale prices, an old proposal, a moved p
         w = world({ reply }); await w.go(); change(w); v = await w.go(MIN); assert.equal(v.completed.outcome, "rejected", wanted); assert.ok(id(v).includes(wanted), wanted); assert.equal(v.open.length, 0); w.room.close();
     }
     // Only this coin's price is old: the feed itself is alive, so the gate is what stops it.
-    w = world({ reply: buy() }); await w.go(); const all = w.market.fetchCoins; w.market.fetchCoins = async () => (await all()).map(c => (c.id === "BTC-USDT" ? { ...c, time: c.time - 10 * MIN } : c)); v = await w.go(MIN); assert.ok(id(v).includes("fresh")); assert.equal(v.open.length, 0); w.room.close();
+    w = world({ reply: buy() }); await w.go(); const all = w.market.fetchQuotes; w.market.fetchQuotes = async () => (await all()).map(c => (c.id === "BTC-USDT" ? { ...c, time: c.time - 10 * MIN } : c)); v = await w.go(MIN); assert.ok(id(v).includes("fresh")); assert.equal(v.open.length, 0); w.room.close();
     // The answer arrives during an outage and is judged too late.
     w = world(); await w.go(); w.reply = buy(); w.down = true; v = await w.go(MIN); assert.equal(v.feed.status, "offline"); assert.ok(v.running); w.down = false; v = await w.go(45 * MIN); assert.ok(id(v).includes("prompt")); assert.equal(v.open.length, 0); w.room.close();
 });
@@ -71,7 +71,7 @@ test("a pending answer survives a restart; waiting, nonsense and a missing model
     w = world({ ready: false }); for (let i = 0; i < 4; i++) v = await w.go(11 * MIN); assert.equal(v.latest.outcome, "no_model"); assert.equal(v.completed, null); assert.equal(v.decisions.length, 1); assert.equal(v.model, false); w.room.close();
     w = world({ reply: null }); await w.go(); v = await w.go(MIN); assert.equal(v.latest.outcome, "no_answer"); w.room.close();
     assert.equal(parseProposal("[]"), null); assert.deepEqual([cycleHours({}), cycleHours({ NEXUS_COMMAND_CYCLE_HOURS: "1" }), cycleHours({ NEXUS_COMMAND_CYCLE_HOURS: "0" })], [4, 1, 4]);
-    const off = createCommandRoom(new Database(":memory:"), { market: { fetchCoins: () => assert.fail("off") } }); await off.tick(); assert.equal(off.view().feed.status, "off"); off.close();
+    const off = createCommandRoom(new Database(":memory:"), { market: { fetchQuotes: () => assert.fail("off") } }); await off.tick(); assert.equal(off.view().feed.status, "off"); off.close();
     for (const file of ["commandRoom", "paperDesk"]) assert.ok(!/OK-ACCESS|trade\/order|createHmac|api-key/i.test(require("node:fs").readFileSync(require.resolve("../services/" + file), "utf8")));
 });
 
@@ -89,8 +89,8 @@ test("the bar a trade opened in can stop it, but never pays its target", async (
 });
 
 test("tokenised gold is offered to this room only, and the chief executive's briefing carries the paper result", async () => {
-    const { fetchCoins } = require("../services/arenaMarket"), row = instId => ({ instId, last: "2", open24h: "1", bidPx: "1.9", askPx: "2.1", volCcy24h: "9", ts: "7" }), list = ["BTC-USDT", "XAUT-USDT", "PAXG-USDT", "USDC-USDT"], fetchImpl = async url => Response.json({ code: "0", data: url.includes("tickers") ? list.map(row) : list.map(instId => ({ instId, state: "live", listTime: "5" })) });
-    assert.deepEqual((await fetchCoins({ fetchImpl, env: {} })).map(c => c.id), ["BTC-USDT"]); assert.deepEqual((await fetchCoins({ fetchImpl, env: {}, metals: true })).map(c => c.id), ["BTC-USDT", "XAUT-USDT", "PAXG-USDT"]);
+    const { fetchQuotes, fetchCoins } = require("../services/arenaMarket"), row = instId => ({ instId, last: "2", open24h: "1", bidPx: "1.9", askPx: "2.1", volCcy24h: "9", ts: "7" }), fetchImpl = async url => { const id = new URL(url).searchParams.get("instId"); return id === "PAXG-USDT" ? Response.json({ code: "51001", data: [] }) : Response.json({ code: "0", data: [row(id)] }); };
+    assert.deepEqual((await fetchQuotes(["BTC-USDT", "XAUT-USDT", "PAXG-USDT"], { fetchImpl, env: {} })).map(c => [c.id, c.bid, c.time]), [["BTC-USDT", 1.9, 7], ["XAUT-USDT", 1.9, 7]]); await assert.rejects(fetchQuotes(["BTC-USDT"], { fetchImpl: async () => new Response("", { status: 403 }), env: {} }), e => e.detail === "HTTP 403"); assert.equal(typeof fetchCoins, "function");
     const w = world({ reply: buy({ symbol: "XAUT-USDT" }) }); w.price["XAUT-USDT"] = 100; assert.deepEqual(w.room.evidence(), []); await w.go(); const v = await w.go(MIN); assert.equal(v.open[0].symbol, "XAUT-USDT"); assert.ok(v.metals.includes("XAUT-USDT"));
     const [line] = w.room.evidence(); assert.equal(line.type, "own_paper_trading"); assert.deepEqual([line.closed, line.open, line.last.outcome], [0, ["XAUT-USDT"], "accepted"]); w.room.close();
 });
@@ -99,6 +99,19 @@ test("the trading skills reach the chief executive, exist as playbooks, and the 
     const { SKILLS } = require("../services/commandRoom"), files = require("node:fs").readdirSync(require("node:path").join(__dirname, "../agents/playbooks"));
     for (const s of SKILLS) assert.ok(files.includes(s.id + ".md"), s.id);
     const w = world(); Object.assign(w.price, { "SOL-USDT": 160.123, "XRP-USDT": 0.79081, "DOGE-USDT": 0.0502512, "LTC-USDT": 42.4123, "XAUT-USDT": 3624.17, "PAXG-USDT": 3618.17 }); const v = await w.go(); assert.equal(v.facts.length, 8); assert.match(w.asked[0], /Your trading skills:/); assert.ok(w.asked[0].length < 3900, String(w.asked[0].length)); assert.equal(v.skills.length, SKILLS.length); w.room.close();
+});
+
+test("prices are asked for every minute, the curve keeps one point in five, and a refusal names its code only", async () => {
+    let asked = 0; const w = world({ reply: { action: "wait", why: "x" } }), quotes = w.market.fetchQuotes; w.market.fetchQuotes = async () => { asked++; return quotes(); }; await w.go(); await w.go(MIN); const n = asked, points = () => w.db.prepare("SELECT COUNT(*) AS n FROM command_equity").get().n, before = points();
+    for (let i = 0; i < 10; i++) await w.go(MIN); assert.equal(asked - n, 10); assert.equal(points() - before, 2);
+    w.market.fetchQuotes = async () => { throw Object.assign(new Error("https://secret.example"), { detail: "HTTP 451" }); }; let v = await w.go(MIN); assert.deepEqual([v.feed.status, v.feed.detail], ["offline", "HTTP 451"]); assert.ok(!JSON.stringify(v).includes("secret.example")); w.market.fetchQuotes = quotes; v = await w.go(MIN); assert.deepEqual([v.feed.status, v.feed.detail], ["live", null]); w.room.close();
+    const old = new Database(":memory:"); old.exec("CREATE TABLE command_feed (id INTEGER PRIMARY KEY CHECK(id=1), ok INTEGER, failed INTEGER, failure TEXT); INSERT INTO command_feed VALUES (1,5,NULL,NULL)"); const room = createCommandRoom(old, { market: {} }); assert.equal(room.view().feed.ok, 5); room.close();
+});
+
+test("the owner can start a cycle early, but not twice on the same prices", async () => {
+    const w = world(); assert.equal(w.room.runNow().started, true); await new Promise(done => setTimeout(done, 30)); assert.equal(w.asked.length, 1); assert.equal(w.room.runNow().reason, "running"); w.reply = { action: "wait", why: "x" }; await w.go(MIN);
+    assert.deepEqual(w.room.runNow(), { started: false, reason: "soon", minutes: 14 }); w.reply = undefined; w.now += 15 * MIN; assert.equal(w.room.runNow().started, true); await new Promise(done => setTimeout(done, 30)); assert.equal(w.asked.length, 2); await w.go(MIN); assert.equal(w.asked.length, 2); w.room.close();
+    const off = createCommandRoom(new Database(":memory:"), { market: {} }); assert.equal(off.runNow().reason, "off"); off.close();
 });
 
 test("gold tokens count as one exposure", async () => {

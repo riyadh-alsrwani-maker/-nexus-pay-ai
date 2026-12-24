@@ -22,7 +22,7 @@ async function fetchCandles({ symbol, interval = "1h", limit = 500 } = {}, { fet
     for (let page = 0; page < Math.ceil((limit + 1) / PAGE) + 1 && rows.size < limit; page++) {
         const query = new URLSearchParams({ instId: symbol, bar: BARS[interval], limit: String(PAGE), ...(after ? { after } : {}) });
         const response = await fetchImpl(`${okxBase(env)}/api/v5/market/${after ? "history-candles" : "candles"}?${query}`, { redirect: "error", signal: AbortSignal.timeout(10_000) });
-        if (response.status !== 200) { await response.body?.cancel().catch(() => {}); throw new Error("OKX market data unavailable"); }
+        if (response.status !== 200) { await response.body?.cancel().catch(() => {}); throw Object.assign(new Error("OKX market data unavailable"), { detail: "HTTP " + response.status }); }
         const body = await readJson(response, 1024 * 1024);
         if (body?.code !== "0" || !Array.isArray(body.data)) throw new Error("OKX market data unavailable");
         if (!body.data.length) break;
