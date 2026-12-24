@@ -95,6 +95,22 @@ test("tokenised gold is offered to this room only, and the chief executive's bri
     const [line] = w.room.evidence(); assert.equal(line.type, "own_paper_trading"); assert.deepEqual([line.closed, line.open, line.last.outcome], [0, ["XAUT-USDT"], "accepted"]); w.room.close();
 });
 
+test("the trading skills reach the chief executive, exist as playbooks, and the request fits the agents' limit", async () => {
+    const { SKILLS } = require("../services/commandRoom"), files = require("node:fs").readdirSync(require("node:path").join(__dirname, "../agents/playbooks"));
+    for (const s of SKILLS) assert.ok(files.includes(s.id + ".md"), s.id);
+    const w = world(); Object.assign(w.price, { "SOL-USDT": 160.123, "XRP-USDT": 0.79081, "DOGE-USDT": 0.0502512, "LTC-USDT": 42.4123, "XAUT-USDT": 3624.17, "PAXG-USDT": 3618.17 }); const v = await w.go(); assert.equal(v.facts.length, 8); assert.match(w.asked[0], /Your trading skills:/); assert.ok(w.asked[0].length < 3900, String(w.asked[0].length)); assert.equal(v.skills.length, SKILLS.length); w.room.close();
+});
+
+test("gold tokens count as one exposure", async () => {
+    const w = world({ reply: buy({ symbol: "XAUT-USDT" }) }); Object.assign(w.price, { "XAUT-USDT": 100, "PAXG-USDT": 100 }); await w.go(); await w.go(MIN); w.reply = buy({ symbol: "PAXG-USDT" }); await w.go(4 * HOUR); const v = await w.go(MIN);
+    assert.equal(v.completed.outcome, "rejected"); assert.ok(v.completed.checks.some(c => c.id === "duplicate" && !c.pass)); assert.equal(v.open.length, 1); w.room.close();
+});
+
+test("the owner's chart holds closed candles only, is cached, and refuses an unknown market", async () => {
+    const w = world(); w.market.fetchCandles = async ({ limit }) => { w.fetched.push(limit); return { candles: Array.from({ length: limit }, (_, i) => ({ time: new Date(zero - (limit - i) * HOUR).toISOString(), open: 100, high: 101, low: 99, close: 100 + i % 3, volume: 5 })) }; };
+    const c = await w.room.chart("BTC-USDT"); await w.room.chart("BTC-USDT"); assert.deepEqual(w.fetched, [400]); assert.equal(c.bars.length, 120); assert.ok(c.bars.at(-1)[0] < w.now && c.bars.every(b => b.length === 11 && b[6] > 0 && b[8] > 0)); await assert.rejects(w.room.chart("FAKE-USDT"), RangeError); w.room.close();
+});
+
 test("a long outage falls back to hourly candles and an old position closes on time", async () => {
     const w = world({ reply: buy() }); await w.go(); await w.go(MIN); w.fetched.length = 0; const v = await w.go(120 * HOUR); assert.ok(w.fetched.includes("1h") && !w.fetched.includes("5m")); assert.equal(v.closed[0].ended, "time"); w.room.close();
 });

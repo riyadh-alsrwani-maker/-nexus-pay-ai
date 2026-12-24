@@ -76,6 +76,13 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [],
         exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
     if (command) owner.get("/command-room", wrap(async (_req, res) => res.json({ ...command.view(), solana: ownerSolana ? await ownerSolana() : [] })));
+    if (command) {
+        owner.get("/command-room/lab", (_req, res) => res.json(require("../data/strategyLab.json")));
+        owner.get("/command-room/chart/:symbol", wrap(async (req, res) => {
+            let data; try { data = await command.chart(req.params.symbol); } catch (error) { throw new AcademyError(error instanceof RangeError ? 400 : 502, error instanceof RangeError ? "الأصل غير متاح." : "تعذّر جلب الشموع من OKX. حاول بعد قليل."); }
+            if (!data) throw new AcademyError(503, "مصدر الأسعار غير مفعّل."); res.json(data);
+        }));
+    }
     if (arena) {
         owner.get("/arena", (_req, res) => res.json(arena.view()));
         owner.post("/arena/diary", wrap(async (req, res) => { arena.diary.buy(req.body); res.status(201).json({ saved: true }); }));

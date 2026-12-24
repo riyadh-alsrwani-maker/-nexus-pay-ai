@@ -28,6 +28,7 @@
 <script src="/owner/study.js" defer></script>
 <link rel="stylesheet" href="/owner/command-room.css">
 <script src="/owner/command-room.js" defer></script>
+<script src="/owner/command-lab.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
@@ -282,9 +283,12 @@
 <div class="cr-room"><div class="cr-stage"><canvas id="cr-canvas" role="img" aria-label="غرفة ثلاثية الأبعاد: روبوت المدير التنفيذي وحوله سبع خلايا. حالة كل خلية مكتوبة في القائمة أسفلها."></canvas><div id="cr-tags" class="cr-tags"></div><button type="button" id="cr-back" class="cr-back" hidden>العودة إلى الغرفة</button></div>
 <aside id="cr-panel" class="cr-panel" aria-labelledby="cr-panel-name"><header><h3 id="cr-panel-name"></h3><div id="cr-panel-state" role="status"></div></header><div id="cr-panel-body"></div></aside></div>
 <div id="cr-cells" class="cr-cells" role="group" aria-label="خلايا الغرفة بترتيب مسار القرار"></div>
+<section class="cw" aria-labelledby="cw-title"><header class="cw-bar"><h3 id="cw-title">الشارت والمؤشرات</h3><div id="cw-assets" class="cw-assets" role="group" aria-label="الأصل"></div></header>
+<div class="cw-main"><div id="cw-tools" class="cw-tools" role="group" aria-label="المؤشرات على الشارت"></div><div class="cw-chart"><p id="cw-read" class="cw-read" aria-live="off"></p><div id="cw-plot"></div><p id="cw-status" role="status"></p></div></div></section>
 <div class="cr-grid"><section id="cr-decision" aria-label="آخر قرار"></section><section><h3>قيمة الحساب الورقي</h3><div id="cr-curve"></div></section>
 <section><h3>المراكز المفتوحة</h3><div id="cr-open"></div></section><section><h3>المراكز المغلقة</h3><ul id="cr-closed" class="cr-lines"></ul></section>
 <section><h3>سجل القرارات</h3><ol id="cr-log" class="cr-lines"></ol></section><section><h3>محفظة Solana، للقراءة فقط</h3><div id="cr-solana" class="cr-list"></div></section></div>
+<section class="cw cl" aria-labelledby="cl-title"><header class="cw-bar"><div><h3 id="cl-title">مختبر الاستراتيجيات</h3><p id="cl-about"></p></div><div id="cl-assets" class="cw-assets" role="group" aria-label="أصل الاختبار"></div></header><div id="cl-body"></div></section>
 <nav class="cr-links" aria-label="بقية قسم التداول"><a href="#arena">ساحة التحدي</a><a href="#trading-academy">الاشتراكات والأكاديمية</a></nav></section>
 <section id="arena" class="workspace-section arena" aria-labelledby="arena-title">
 <header class="arena-head"><div><h2 id="arena-title">هل يهزم الذكاء الاصطناعي الحظ؟</h2><p>سبعة متنافسين، ولكل منهم 1,000 دولار وهمية. الأسعار حقيقية، والرسوم محسوبة.</p></div><span id="arena-day" class="arena-day"></span></header>
