@@ -22,7 +22,7 @@ const wrap = work => async (req, res, next) => {
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
-    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, ads, arena, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, ads, arena, command, paper, ownerSolana, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -43,6 +43,11 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     visitor.post("/transfers", wrap(async (req, res) => res.status(201).json(academy.openTransfer(req.body))));
     visitor.get("/transfers/:id", wrap(async (req, res) => res.json(academy.transferStatus(req.params.id))));
     visitor.post("/transfers/:id/claim", wrap(async (req, res) => res.json(academy.claimTransfer(req.params.id))));
+    if (paper) {
+        visitor.get("/paper", wrap(async (req, res) => res.json(await paper.view(req.student))));
+        visitor.post("/paper", wrap(async (req, res) => { paper.save(req.student, req.body ?? {}); res.json(await paper.view(req.student)); }));
+        visitor.post("/paper/:part/remove", wrap(async (req, res) => { paper.remove(req.student, req.params.part); res.json(await paper.view(req.student)); }));
+    }
     visitor.get("/room", wrap(async (_req, res) => {
         const view = displayLicensed() ? room?.view() : null;
         if (!view) throw new AcademyError(503, "غرفة السوق الحقيقي لم تبدأ بعد.");
@@ -70,6 +75,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
     owner.use(auth, noStore);
     owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [],
         exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
+    if (command) owner.get("/command-room", wrap(async (_req, res) => res.json({ ...command.view(), solana: ownerSolana ? await ownerSolana() : [] })));
     if (arena) {
         owner.get("/arena", (_req, res) => res.json(arena.view()));
         owner.post("/arena/diary", wrap(async (req, res) => { arena.diary.buy(req.body); res.status(201).json({ saved: true }); }));

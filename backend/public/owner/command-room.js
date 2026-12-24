@@ -1,0 +1,105 @@
+"use strict";
+
+// The command room: cards, cells and panels built from the last answer of /api/owner/academy/command-room. No number is made up here.
+window.commandRoomUI = (() => {
+    const $ = id => document.getElementById(id), el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+    const ICON = { active: "◉", pass: "✓", wait: "◷", stop: "✕", idle: "○", gold: "✦" };
+    const usd = (n, sign) => `${n < 0 ? "−" : sign && n > 0 ? "+" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, price = n => Number(n.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+    const pct = (n, d = 1) => `${n < 0 ? "−" : ""}${Math.abs(n * 100).toFixed(d)}%`, coin = s => s.replace("-USDT", ""), num = text => { const b = el("bdi", text); b.dir = "ltr"; return b; };
+    const when = t => (t ? new Date(t).toLocaleString("ar-u-nu-latn-ca-gregory", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+    const OUTCOME = { accepted: ["pass", "قُبل"], rejected: ["stop", "رُفض"], wait: ["wait", "فضّل الانتظار"], invalid: ["stop", "جواب غير صالح"], no_model: ["wait", "النموذج غير متاح"], no_answer: ["wait", "لم يصل جواب"] };
+    const FEED = { live: ["pass", "الأسعار تصل"], waiting: ["wait", "بانتظار أول أسعار"], stale: ["wait", "الأسعار متأخرة"], offline: ["stop", "انقطعت بيانات السوق"], off: ["wait", "مصدر الأسعار غير مفعّل"] };
+    const ENDED = { target: "بلغت الهدف", stop: "وقف الخسارة", time: "انتهى وقتها" }, REVIEW = { early: ["wait", "مبكر للحكم"], ahead: ["pass", "رابح بعد الرسوم"], behind: ["stop", "خاسر بعد الرسوم"], broken: ["stop", "السجل لا يتوازن"] };
+    const NAMES = { market: "بيانات السوق", analysis: "التحليل والمؤشرات", liquidity: "السيولة", core: "المدير التنفيذي", strategy: "الاستراتيجية", risk: "بوابة المخاطر", ledger: "التنفيذ الورقي", monitor: "المراقبة" };
+    const ORDER = ["market", "analysis", "liquidity", "core", "strategy", "risk", "ledger", "monitor"];
+    let timer, session = 0, data = null, chosen = null, cells = {}, path = null;
+
+    // One state per cell, and how far the last decision travelled. The 3D room and the cards read the same object.
+    function readCells(d) {
+        const down = d.feed.status !== "live", c = d.completed, last = d.latest, p = c?.proposal, noModel = !d.model || last?.outcome === "no_model", facts = d.facts.length > 0, tone = FEED[d.feed.status];
+        const passed = c?.checks.filter(x => x.pass).length ?? 0, out = {
+            market: { tone: d.feed.status === "live" ? "pass" : tone[0], text: tone[1] },
+            analysis: d.running && !down ? { tone: "active", text: "قراءات الدورة الجارية جاهزة" } : facts ? { tone: down ? "wait" : "pass", text: `العملات المقروءة: ${d.facts.length}` } : { tone: "wait", text: "بانتظار الأسعار" },
+            liquidity: facts ? { tone: down ? "wait" : "pass", text: `الحجم والفارق لعدد ${d.facts.length}` } : { tone: "wait", text: "بانتظار الأسعار" },
+            core: d.running ? { tone: "gold", text: "أصدر أوامره ويدرس السوق" } : noModel ? { tone: "wait", text: "النموذج غير متاح" } : c ? { tone: "gold", text: `آخر قرار: ${OUTCOME[c.outcome][1]}` } : { tone: "wait", text: "لم يصدر قرار بعد" },
+            strategy: !c ? { tone: "idle", text: "لا اقتراح بعد" } : p?.action === "buy" ? { tone: "pass", text: `شراء ${coin(p.symbol)}` } : { tone: OUTCOME[c.outcome][0], text: OUTCOME[c.outcome][1] },
+            risk: !c?.checks.length ? { tone: "idle", text: "لا اقتراح للفحص" } : c.outcome === "accepted" ? { tone: "pass", text: `اجتاز كل الفحوص: ${passed}` } : { tone: "stop", text: `رُفض: ${c.checks.find(x => !x.pass)?.fail ?? ""}` },
+            ledger: c?.outcome === "accepted" ? { tone: "pass", text: `سُجّلت صفقة ${coin(p.symbol)}` } : { tone: "idle", text: d.open.length ? `المراكز المفتوحة: ${d.open.length}` : "لا مراكز مفتوحة" },
+            monitor: d.feed.ok ? { tone: REVIEW[d.review.verdict][0], text: REVIEW[d.review.verdict][1] } : { tone: "wait", text: "لا سجل بعد" }
+        };
+        // While a new cycle runs, the later cells hold the previous decision, and say so.
+        if (d.running && c) for (const id of ["strategy", "risk", "ledger"]) if (out[id].tone !== "idle") out[id] = { tone: "idle", text: "الدورة السابقة: " + out[id].text };
+        let route;
+        if (["offline", "stale", "off"].includes(d.feed.status)) route = { to: 0, tone: tone[0], key: "feed-" + d.feed.status };
+        else if (d.running) route = { to: 3, tone: "active", key: "run-" + d.running.id };
+        else if (noModel && last) route = { to: 3, tone: "wait", key: "model" };
+        else if (!c) route = { to: 0, tone: "wait", key: "none" };
+        else route = { to: { accepted: 7, rejected: 5, wait: 4, invalid: 3 }[c.outcome], tone: OUTCOME[c.outcome][0], key: "cycle-" + c.id };
+        return { cells: out, path: route };
+    }
+    const badge = ([tone, text]) => { const b = el("span", null, "cr-badge"); b.dataset.tone = tone; const i = el("i", ICON[tone]); i.setAttribute("aria-hidden", "true"); b.append(i, text); return b; };
+    const rows = (...list) => { const dl = el("dl", null, "cr-rows"); for (const [name, value] of list.filter(Boolean)) { const dd = el("dd"); dd.append(value instanceof Node ? value : typeof value === "string" && /^[\s\d$%+−.,:<>/A-Za-z—-]+$/.test(value) ? num(value) : value); dl.append(el("dt", name), dd); } return dl; };
+    const checkList = checks => { const ul = el("ul", null, "cr-checks"); for (const c of checks) { const li = el("li"), d = el("details"), s = el("summary"); s.append(badge([c.pass ? "pass" : "stop", c.pass ? c.name : c.fail])); d.open = !c.pass; d.append(s, rows(["الفحص", c.name], ["القراءة / الحد", c.detail])); li.append(d); ul.append(li); } return ul; };
+    const plan = p => rows(["الأصل", `${data.names[p.symbol]} (${coin(p.symbol)})`], ["الدخول", price(p.entry)], ["الهدف", price(p.target)], ["وقف الخسارة", price(p.stop)]);
+    function candles(list) {
+        const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), hi = Math.max(...list.map(c => c[1])), lo = Math.min(...list.map(c => c[2])), y = v => 4 + (hi - v) / (hi - lo || 1) * 72, add = (tag, a) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); svg.append(n); };
+        svg.setAttribute("viewBox", "0 0 240 80"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "آخر 24 شمعة ساعة"); svg.classList.add("cr-candles");
+        list.forEach(([o, h, l, c], i) => { const x = i * 10 + 5, up = c >= o; add("line", { x1: x, x2: x, y1: y(h), y2: y(l), stroke: up ? "#3ecf8e" : "#ff7c6e" }); add("rect", { x: x - 3, width: 6, y: y(Math.max(o, c)), height: Math.max(1, Math.abs(y(o) - y(c))), fill: up ? "#3ecf8e" : "#ff7c6e" }); });
+        return svg;
+    }
+    // Each order is a real stage of the cycle, with the state its cell reports now.
+    const ORDERS = { market: "اجلب أحدث الأسعار", analysis: "اقرأ المؤشرات", liquidity: "قس السيولة والفارق", strategy: "ضع خطة الدخول والخروج", risk: "افحص الخطة", ledger: "سجّل ما اجتاز", monitor: "راجع النتيجة" };
+    const orders = () => { const ul = el("ul", null, "cr-orders"); for (const id in ORDERS) { const li = el("li"); li.append(el("b", ORDERS[id]), badge([cells[id].tone, cells[id].text])); ul.append(li); } return ul; };
+    const PANEL = {
+        market: d => [rows(["المصدر", "أسعار OKX العامة"], ["المعادن", "ذهب مرمّز فقط: عملة رقمية يعلن مُصدرها أنها مغطاة بالذهب، وليست سبيكة تملكها"], ["آخر أسعار وصلت", when(d.feed.ok)], d.feed.failed && ["آخر محاولة فشلت", when(d.feed.failed)]), ...d.quotes.map(q => { const x = el("details"); x.append(el("summary", `${d.names[q.symbol]} · ${coin(q.symbol)}`), rows(["الشراء", price(q.ask)], ["البيع", price(q.bid)], ["تغيّر 24 ساعة", pct(q.change)], ["وقت السعر", when(q.time)])); return x; }), d.quotes.length ? "" : el("p", "لم تصل أسعار بعد.")],
+        analysis: d => (d.facts.length ? [el("p", `قراءات دورة ${when(d.factsAt)}، من شموع الساعة المكتملة.`), ...d.facts.map((f, i) => { const x = el("details"); x.open = !i; x.append(el("summary", `${d.names[f.symbol]} · RSI ${f.rsi.toFixed(0)}`), f.candles ? candles(f.candles) : "", rows(["RSI 14", f.rsi.toFixed(1)], ["EMA 50", f.ema ? price(f.ema) : "—"], ["ATR 14", price(f.atr)], ["VWAP 24h", f.vwap ? price(f.vwap) : "—"], ["البعد عن EMA", pct(f.fromEma, 2)])); return x; })] : [el("p", "تظهر القراءات مع أول دورة.")]),
+        liquidity: d => (d.facts.length ? d.facts.map(f => { const x = el("details"); x.open = true; x.append(el("summary", d.names[f.symbol]), rows(["حجم 24 ساعة", `$${Math.round(f.volume / 1e6).toLocaleString("en-US")}M`], ["الفارق", pct(f.spread, 3)], ["الحد الأقصى للفارق", pct(d.rules.maxSpread, 2)])); return x; }) : [el("p", "تظهر السيولة مع أول دورة.")]),
+        core: d => [d.running ? el("p", `بدأت الدورة ${when(d.running.started)}. ينتظر جواب النموذج.`) : "", !d.model ? el("p", "لا يوجد نموذج ذكاء اصطناعي متاح الآن، فلا يصدر اقتراح.") : "", d.completed ? el("p", d.completed.proposal?.why ?? d.completed.reason) : el("p", "لم تكتمل أي دورة بعد."), d.completed?.proposal?.against ? rows(["ما قد يُفشلها", d.completed.proposal.against]) : "", el("h4", "أوامره للوكلاء"), orders(d), rows(["موعد الدورات", `كل ${d.everyHours} ساعات`])],
+        strategy: d => (d.completed?.proposal?.action === "buy" ? [plan(d.completed.proposal), el("p", d.completed.proposal.why)] : [el("p", d.completed ? d.completed.reason : "لا اقتراح بعد.")]),
+        risk: d => (d.completed?.checks.length ? [checkList(d.completed.checks)] : [el("p", "لا يوجد اقتراح شراء لفحصه في آخر دورة."), rows(["مخاطرة الصفقة", pct(d.rules.risk)], ["أقصى تعرّض", pct(d.rules.exposure, 0)], ["أقصى مراكز", String(d.rules.maxOpen)], ["حد هبوط اليوم", pct(d.rules.dayLoss)])]),
+        ledger: d => [d.open.length ? positions(d.open) : el("p", "لا مراكز مفتوحة."), rows(["رسوم كل تنفيذ", pct(d.rules.fee, 2)], ["انزلاق محسوب", pct(d.rules.slip, 2)], ["رسوم حتى الآن", usd(d.account.fees)])],
+        monitor: d => [badge(REVIEW[d.review.verdict]), rows(["توازن السجل", d.review.balanced ? "متوازن" : "فيه خلل"], ["متوسط الصفقة بعد الرسوم", d.review.average === null ? "لا صفقات مغلقة" : usd(d.review.average, true)], ["أكبر هبوط", pct(d.review.drop)], d.review.needed && ["صفقات باقية قبل الحكم", String(d.review.needed)])]
+    };
+    function positions(list) { const box = el("div", null, "cr-list"); box.append(...list.map(t => { const a = el("article"), head = el("header"), gain = num(usd(t.pnl, true)); gain.dataset.sign = t.pnl >= 0 ? "up" : "down"; head.append(el("b", `${data.names[t.symbol]} · ${coin(t.symbol)}`), gain); a.append(head, rows(["الدخول", price(t.entry)], ["السعر الآن", price(t.price)], ["الوقف", price(t.stop)], ["الهدف", price(t.target)], ["المبلغ", usd(t.paid)], ["فُتحت", when(t.opened)])); return a; })); return box; }
+    function select(id, move = true) {
+        chosen = id; const panel = $("cr-panel"); for (const b of document.querySelectorAll("#cr-cells button")) b.setAttribute("aria-pressed", String(b.dataset.id === id)); $("cr-back").hidden = !id;
+        const show = id ?? "core"; $("cr-panel-name").textContent = NAMES[show]; $("cr-panel-state").replaceChildren(cells[show] ? badge([cells[show].tone, cells[show].text]) : "");
+        const open = new Set([...panel.querySelectorAll("details[open] > summary")].map(s => s.textContent)), same = panel.dataset.id === show;
+        $("cr-panel-body").replaceChildren(...(data ? PANEL[show](data) : []).filter(Boolean)); if (same) for (const d of panel.querySelectorAll("details")) d.open = open.has(d.firstChild.textContent); panel.dataset.id = show;
+        if (move) window.commandScene?.focus(id);
+    }
+    function curve(points, start) {
+        const box = $("cr-curve"); if (points.length < 2) return box.replaceChildren(el("p", "يظهر المنحنى بعد تحديثين للحساب."));
+        const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), v = points.map(p => p.equity), lo = Math.min(...v, start), hi = Math.max(...v, start), y = n => 110 - (n - lo) / (hi - lo || 1) * 100, t0 = points[0].time, span = points.at(-1).time - t0 || 1;
+        svg.setAttribute("viewBox", "0 0 600 120"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `قيمة الحساب الورقي من ${usd(v[0])} إلى ${usd(v.at(-1))}`);
+        for (const [pts, stroke, dash] of [[`0,${y(start)} 600,${y(start)}`, "#7f92c4", "4 5"], [points.map(p => `${((p.time - t0) / span * 600).toFixed(1)},${y(p.equity).toFixed(1)}`).join(" "), "#5b9bff", ""]]) { const n = document.createElementNS(NS, "polyline"); for (const [k, a] of Object.entries({ points: pts, stroke, fill: "none", "stroke-width": 2, "stroke-dasharray": dash, "vector-effect": "non-scaling-stroke" })) n.setAttribute(k, a); svg.append(n); }
+        const foot = el("p", null, "cr-axis"); foot.append(el("span", when(t0)), el("span", when(points.at(-1).time))); svg.setAttribute("direction", "ltr"); box.replaceChildren(svg, foot);
+    }
+    function render(d) {
+        data = d; ({ cells, path } = readCells(d)); const a = d.account, c = d.completed;
+        $("cr-feed").replaceChildren(badge(FEED[d.feed.status])); $("cr-alert").hidden = ["live", "waiting"].includes(d.feed.status);
+        $("cr-alert").textContent = d.feed.status === "off" ? "لتشغيل الغرفة اضبط NEXUS_MARKET_DATA_ENABLED=true في Railway." : `${FEED[d.feed.status][1]}. آخر أسعار وصلت: ${when(d.feed.ok)}. لا تُفتح صفقة جديدة حتى تعود، والسجل محفوظ.`;
+        const card = (name, value, note, tone) => { const x = el("div", null, "cr-kpi"); if (tone) x.dataset.tone = tone; const b = el("b"); b.append(value); x.append(el("span", name), b, el("small", note)); return x; };
+        $("cr-kpis").replaceChildren(card("آخر دورة مكتملة", c ? badge(OUTCOME[c.outcome]) : "لا توجد بعد", c ? when(c.finished) : `دورة كل ${d.everyHours} ساعات`),
+            card("قيمة الحساب الورقي", num(usd(a.equity)), "بدأ بـ\u2066" + usd(a.start) + "\u2069 وهمية"), card("ربح محقق بعد الرسوم", num(usd(a.realized, true)), "من الصفقات المغلقة فقط"), card("ربح غير محقق", num(usd(a.unrealized, true)), d.feed.status === "live" ? "من المراكز المفتوحة" : "بآخر سعر معروف"),
+            card("المراكز", num(`${d.open.length} / ${a.closed}`), "مفتوحة / مغلقة"), ...(a.winRate === null ? [] : [card("نسبة الفوز", num(pct(a.winRate, 0)), `الصفقات المغلقة: ${a.closed}`)]), card("آخر مراجعة", d.feed.ok ? badge(REVIEW[d.review.verdict]) : "لم تبدأ", d.feed.ok ? when(d.review.time) : ""));
+        $("cr-cells").replaceChildren(...ORDER.map(id => { const b = el("button"); b.type = "button"; b.dataset.id = id; b.dataset.tone = cells[id].tone; const i = el("i", ICON[cells[id].tone]); i.setAttribute("aria-hidden", "true"); b.append(i, el("b", NAMES[id]), el("span", cells[id].text)); b.onclick = () => { select(id); if (matchMedia("(max-width:60rem)").matches) document.querySelector(".cr-room").scrollIntoView({ block: "start" }); }; return b; }));
+        const box = $("cr-decision"), p = c?.proposal; box.dataset.tone = c ? OUTCOME[c.outcome][0] : "wait";
+        box.replaceChildren(...(c ? [badge(OUTCOME[c.outcome]), el("h3", p?.action === "buy" ? `اقتراح شراء ${data.names[p.symbol]}` : OUTCOME[c.outcome][1]), el("p", c.outcome === "rejected" ? `رُفض الاقتراح: ${c.reason}.` : c.reason), ...(p?.action === "buy" ? [plan(p), el("p", "سبب الاقتراح: " + p.why)] : []), ...(c.checks.length ? [Object.assign(el("button", "افتح فحوص المخاطر"), { type: "button", onclick: () => { select("risk"); $("cr-panel").scrollIntoView({ block: "nearest" }); } })] : [])] : [el("h3", "لا قرار بعد"), el("p", "يظهر هنا أول قرار مع سببه بعد اكتمال أول دورة.")]));
+        $("cr-open").replaceChildren(d.open.length ? positions(d.open) : el("p", "لا مراكز مفتوحة الآن."));
+        $("cr-closed").replaceChildren(...(d.closed.length ? d.closed.map(t => { const li = el("li"), g = num(usd(t.pnl, true)); g.dataset.sign = t.pnl >= 0 ? "up" : "down"; li.append(el("b", coin(t.symbol)), el("span", ENDED[t.ended]), el("span", when(t.closed)), g); return li; }) : [el("li", "لا صفقات مغلقة بعد.")]));
+        $("cr-log").replaceChildren(...(d.decisions.length ? d.decisions.map(x => { const li = el("li"); li.append(badge(OUTCOME[x.outcome]), el("span", when(x.finished)), el("p", (x.proposal?.symbol ? coin(x.proposal.symbol) + ": " : "") + x.reason)); return li; }) : [el("li", "لا قرارات بعد.")]));
+        const SOL = { no_source: ["wait", "مسجّلة، وتنتظر ربط مصدر البيانات"], unavailable: ["stop", "تعذّرت قراءتها الآن"], connected: ["pass", "متصل"], invalid: ["stop", "عنوان غير صحيح"] };
+        $("cr-solana").replaceChildren(...(d.solana.length ? d.solana.map(w => { const a2 = el("article"); a2.append(badge(SOL[w.status]), rows(["العنوان", `${w.address.slice(0, 6)}…${w.address.slice(-6)}`], w.status === "connected" && ["الرصيد", `${w.sol} SOL`], w.status === "connected" && ["آخر معاملة", when(w.transactions[0]?.time)])); return a2; }) : [el("p", "لا محفظة Solana مسجّلة في سجل محافظ المالك.")]));
+        curve(d.curve, a.start); select(chosen, false); window.commandScene?.update(d, cells, path);
+    }
+    async function refresh() {
+        const current = session; clearTimeout(timer);
+        try { if (!document.hidden && !$("command-room").hidden || !data) { const d = await request("academy/command-room"); if (current !== session) return; $("cr-status").textContent = ""; render(d); } }
+        catch (error) { if (current !== session) return; $("cr-status").textContent = error.message; }
+        timer = setTimeout(refresh, 20_000);
+    }
+    $("cr-back").onclick = () => select(null);
+    return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
+        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
+})();

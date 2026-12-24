@@ -51,9 +51,9 @@ test("a delisted coin is a full loss, a failed fetch changes nothing, and the ar
 });
 
 test("the market list keeps live USDT coins with a real price and drops stablecoins", async () => {
-    const T = (instId, extra) => ({ instId, last: "2", open24h: "1", bidPx: "1.9", askPx: "2.1", volCcy24h: "900", ...extra }), tickers = [T("BTC-USDT"), T("USDC-USDT"), T("BTC-EUR"), T("OFF-USDT"), T("BAD-USDT", { bidPx: "" })];
+    const T = (instId, extra) => ({ instId, last: "2", open24h: "1", bidPx: "1.9", askPx: "2.1", volCcy24h: "900", ts: "77", ...extra }), tickers = [T("BTC-USDT"), T("USDC-USDT"), T("BTC-EUR"), T("OFF-USDT"), T("BAD-USDT", { bidPx: "" })];
     const fetchImpl = async url => Response.json({ code: "0", data: url.includes("tickers") ? tickers : tickers.map(t => ({ instId: t.instId, state: t.instId.startsWith("OFF") ? "suspend" : "live", listTime: "5" })) });
-    assert.deepEqual(await fetchCoins({ fetchImpl, env: {} }), [{ id: "BTC-USDT", bid: 1.9, ask: 2.1, volume: 900, change: 1, listed: 5 }]);
+    assert.deepEqual(await fetchCoins({ fetchImpl, env: {} }), [{ id: "BTC-USDT", bid: 1.9, ask: 2.1, volume: 900, change: 1, listed: 5, time: 77 }]);
     assert.equal(PLAYERS.length, 7); assert.ok(!/api-key|OK-ACCESS|trade\/order/i.test(require("node:fs").readFileSync(require.resolve("../services/arena"), "utf8") + require("node:fs").readFileSync(require.resolve("../services/arenaMarket"), "utf8")));
 });
 
