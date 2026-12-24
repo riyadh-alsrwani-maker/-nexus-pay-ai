@@ -52,6 +52,8 @@ function createCeo(db, { runtime, autopilot, adTeam, evidence = () => [], clock 
         out.push(`Selling system: ${s.enabled ? "on" : "off"}, mode ${s.mode}, margin floor ${s.minMargin}%. Research ${view.ready ? "ready" : "not ready"}. Stores linked: ${view.stores.filter(x => x.configured).map(x => x.id).join(", ") || "none"}. Automatic supplier: ${view.supplier.configured ? "linked" : "not linked"}. Catalogue: ${view.catalogue.sellable} sellable of ${view.catalogue.total}.`);
         const orders = evidence().find(item => item.type === "own_orders_7d");
         out.push("Orders in 7 days: " + (orders ? orders.groups.map(g => `${g.orders} for ${g.total} ${g.currency}`).join("; ") : "none recorded") + ".");
+        const links = evidence().find(item => item.type === "own_links_7d");
+        if (links) out.push(`Video links in 7 days: ${links.clicks} clicks; ${links.matched} of ${links.orders} orders have a known video. Since creation: ${links.top.map(l => `${flat(l.name, 40)} (${l.channel}) ${l.clicks} clicks, ${l.orders} orders`).join("; ")}.`);
         out.push(`Ads waiting for the owner: ${ads.filter(ad => ad.status === "review").length}.`);
         if (view.items.length) out.push("Prepared products (ref | name | price SAR | margin % | state):\n" + view.items.slice(0, 6)
             .map(i => `${i.id.slice(0, 8)} | ${flat(i.copy.title, 50)} | ${i.price} | ${i.margin} | ${i.status}`).join("\n"));

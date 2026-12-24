@@ -15,7 +15,7 @@ const CENTROIDS = Object.freeze({
     DE: [52.5, 13.4], TR: [41.0, 29.0], IN: [19.1, 72.9], PK: [24.9, 67.0]
 });
 
-function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = analyzeStore, auth = require("../security/ownerAuth") } = {}) {
+function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = analyzeStore, auth = require("../security/ownerAuth"), onOrder } = {}) {
     db.exec(`CREATE TABLE IF NOT EXISTS store_orders (
         id TEXT PRIMARY KEY,
         shop TEXT NOT NULL,
@@ -53,7 +53,7 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         return candidates.some(c => c && crypto.timingSafeEqual(crypto.createHash("sha256").update(c).digest(), want));
     }
     // Stores only shop, amount, currency, time, city, country and coordinates. Returns an HTTP status.
-    function record({ shop, id, amount, currency, createdAt, city, country, lat, lon }) {
+    function record({ shop, id, amount, currency, createdAt, city, country, lat, lon, message }) {
         const value = Number(amount);
         const code = typeof currency === "string" ? currency.toUpperCase() : "";
         if (!Number.isFinite(value) || value < 0 || !/^[A-Z]{3}$/.test(code)) return 202;
@@ -61,8 +61,11 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         let la = Number(lat), lo = Number(lon);
         if (lat == null || lon == null || !Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) [la, lo] = CENTROIDS[cc] ?? [null, null];
         const time = Number.isFinite(Date.parse(createdAt)) ? new Date(createdAt).toISOString() : new Date(clock()).toISOString();
-        insertOrder.run(String(shop).slice(0, 120) + ":" + String(id ?? crypto.randomUUID()).slice(0, 40), String(shop).slice(0, 120), time, value, code,
+        const orderId = String(shop).slice(0, 120) + ":" + String(id ?? crypto.randomUUID()).slice(0, 40);
+        insertOrder.run(orderId, String(shop).slice(0, 120), time, value, code,
             typeof city === "string" ? city.slice(0, 60) : null, cc, la, lo);
+        // The sale is recorded even if its source cannot be read.
+        try { onOrder?.(orderId, message); } catch (error) { console.error("Order source could not be read:", error.message); }
         return 200;
     }
 
@@ -143,7 +146,7 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         const address = order.shipping_address ?? order.billing_address ?? {};
         return res.sendStatus(record({ shop: "shopify:" + String(req.get("X-Shopify-Shop-Domain") ?? "unknown"), id: order.id,
             amount: order.current_total_price ?? order.total_price, currency: order.currency, createdAt: order.created_at,
-            city: address.city, country: address.country_code, lat: address.latitude, lon: address.longitude }));
+            city: address.city, country: address.country_code, lat: address.latitude, lon: address.longitude, message: body.toString("utf8") }));
     });
 
     // Salla (signature strategy: hex HMAC-SHA256 of the raw body; token strategy: Authorization header).
@@ -163,7 +166,7 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         return res.sendStatus(record({ shop: "salla:" + String(event.merchant ?? o.store?.id ?? "unknown"), id: o.id ?? o.reference_id,
             amount: pick(o.amounts?.total?.amount, o.total?.amount, o.total), currency: pick(o.amounts?.total?.currency, o.total?.currency, o.currency),
             createdAt: pick(o.date?.date, o.created_at, event.created_at), city: pick(address.city, o.customer?.city),
-            country: pick(address.country_code, address.country, o.customer?.country) }));
+            country: pick(address.country_code, address.country, o.customer?.country), message: body.toString("utf8") }));
     });
 
     // Zid (Authorization header configured when the webhook is created).
@@ -177,7 +180,7 @@ function createStoreStudio(db, { env = process.env, clock = Date.now, analyze = 
         const address = o.shipping?.address ?? o.consignee?.address ?? o.customer ?? {};
         return res.sendStatus(record({ shop: "zid:" + String(o.store_id ?? event.store_id ?? "unknown"), id: o.id ?? o.code,
             amount: pick(o.order_total, o.total, o.transaction_amount), currency: pick(o.currency_code, o.currency?.code, o.currency),
-            createdAt: o.created_at, city: pick(address.city?.name, address.city), country: pick(address.country?.code, address.country_code, address.country) }));
+            createdAt: o.created_at, city: pick(address.city?.name, address.city), country: pick(address.country?.code, address.country_code, address.country), message: rawBody(req).toString("utf8") }));
     });
 
     // Compact, non-personal evidence for the agents: own analyses, own order totals and configured market facts.

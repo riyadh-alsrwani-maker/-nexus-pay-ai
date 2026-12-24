@@ -23,6 +23,7 @@
 <script src="/owner/autopilot.js" defer></script>
 <script src="/owner/professor.js" defer></script>
 <script src="/owner/ad-team.js" defer></script>
+<script src="/owner/links.js" defer></script>
 <script src="/owner/demand.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
@@ -88,6 +89,7 @@
 <a href="#ceo">المدير التنفيذي</a>
 <a href="#live-view">البث المباشر</a>
 <a href="#autopilot">البيع الآلي</a>
+<a href="#link-tracker">تتبع المبيعات</a>
 <a href="#store-studio">استوديو المتاجر</a>
 <a href="#arena">ساحة التحدي</a>
 <a href="#trading-academy">بروفيسور التداول</a>
@@ -190,6 +192,20 @@
 <div class="actions"><button>احفظ الإعدادات</button></div></form>
 <p id="ap-settings-status" role="status"></p>
 <p class="connect-meta">الهامش بعد التكلفة والشحن ورسوم الدفع، وقبل الإعلانات والمرتجعات. الأدوية والمكملات والتبغ والسلع المقلدة مستبعدة، والعطور ومستحضرات التجميل وسلع الأطفال والكهربائيات تنتظر مراجعتك دائمًا.</p></section>
+</section>
+<section id="link-tracker" class="workspace-section" aria-labelledby="lk-title">
+<h2 id="lk-title" class="workspace-title">تتبع المبيعات · أي فيديو يبيع؟</h2>
+<p class="studio-lead">أنشئ رابطًا لكل فيديو. يعدّ الوكيل النقرات، ويربط الطلب بالفيديو الذي جلبه.</p>
+<p id="lk-next" class="ap-state"></p>
+<div id="lk-brief" class="studio-cards"></div>
+<form id="lk-form" class="studio-form">
+<label>رابط صفحة المنتج<input name="url" type="url" required dir="ltr" maxlength="1500" placeholder="https://"></label>
+<label>اسم الفيديو<input name="name" required maxlength="80" placeholder="مثال: رمضان، العد التنازلي"></label>
+<label>المنصة<select name="channel" id="lk-channel" required></select></label>
+<div class="actions"><button>أنشئ الرابط</button></div></form>
+<p id="lk-status" role="status"></p>
+<div id="lk-list" class="connect-cards"></div>
+<p class="connect-meta">قيمة الطلبات هي المبلغ عند إنشاء الطلب، قبل الإلغاء والاسترجاع والتكلفة. النقرات قد تشمل تكرار الشخص نفسه. لا نحفظ أي بيانات عن الزائر.</p>
 </section>
 <section id="store-studio" class="workspace-section studio" aria-labelledby="studio-title">
 <header><h2 id="studio-title" class="workspace-title">استوديو المتاجر · محلّل المتجر الناجح</h2>
