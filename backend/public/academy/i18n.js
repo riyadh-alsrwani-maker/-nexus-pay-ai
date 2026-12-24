@@ -9,6 +9,10 @@
 })(typeof self !== "undefined" ? self : this, () => {
     const LANGUAGES = { ar: { name: "العربية", dir: "rtl", locale: "ar-u-nu-latn-ca-gregory" }, en: { name: "English", dir: "ltr", locale: "en-GB" } };
     const TABLES = { en: {
+        "حد اليوم يصمد لو ضُربت كل الأوقاف": "The daily limit holds even if every stop is hit",
+        "لو ضُربت كل الأوقاف لتجاوزنا حد اليوم": "If every stop were hit, the daily limit would be passed",
+        "الصفقات الجديدة مسموحة": "New trades are allowed",
+        "أوقف المالك الصفقات الجديدة": "The owner paused new trades",
         "ذهب مرمّز XAUT": "Tokenised gold XAUT",
         "ذهب مرمّز PAXG": "Tokenised gold PAXG",
         "لوحة التداول الورقي": "Paper trading desk",

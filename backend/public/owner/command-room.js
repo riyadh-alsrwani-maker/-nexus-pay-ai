@@ -86,7 +86,7 @@ window.commandRoomUI = (() => {
     setInterval(beat, 1000);
     function render(d) {
         data = d; received = Date.now(); tape(d); beat(); ({ cells, path } = readCells(d)); const a = d.account, c = d.completed;
-        $("cr-feed").replaceChildren(badge(FEED[d.feed.status])); $("cr-alert").hidden = ["live", "waiting"].includes(d.feed.status);
+        $("cr-feed").replaceChildren(badge(FEED[d.feed.status]), d.halted ? badge(["stop", "الصفقات الجديدة موقوفة"]) : ""); $("cr-halt").textContent = d.halted ? "استأنف الصفقات الجديدة" : "أوقف الصفقات الجديدة"; $("cr-halt").setAttribute("aria-pressed", String(d.halted)); $("cr-run").hidden = d.halted; $("cr-alert").hidden = ["live", "waiting"].includes(d.feed.status);
         $("cr-alert").textContent = d.feed.status === "off" ? "لتشغيل الغرفة اضبط NEXUS_MARKET_DATA_ENABLED=true في Railway." : `${FEED[d.feed.status][1]}. آخر أسعار وصلت: ${when(d.feed.ok)}. لا تُفتح صفقة جديدة حتى تعود، والسجل محفوظ.` + (d.feed.detail === "HTTP 403" || d.feed.detail === "HTTP 451" ? ` رفضت OKX الاتصال من منطقة الخادم (${d.feed.detail}). انقل خدمة Railway إلى منطقة أخرى.` : d.feed.detail ? ` السبب: ${d.feed.detail === "timeout" ? "انتهت مهلة الاتصال بـOKX" : d.feed.detail}.` : "");
         const card = (name, value, note, tone) => { const x = el("div", null, "cr-kpi"); if (tone) x.dataset.tone = tone; const b = el("b"); b.append(value); x.append(el("span", name), b, el("small", note)); return x; };
         $("cr-kpis").replaceChildren(card("آخر دورة مكتملة", c ? badge(OUTCOME[c.outcome]) : "لا توجد بعد", c ? when(c.finished) : `دورة كل ${d.everyHours} ساعات`),
@@ -109,6 +109,7 @@ window.commandRoomUI = (() => {
         timer = setTimeout(refresh, 15_000);
     }
     $("cr-run").onclick = async () => { const b = $("cr-run"); b.disabled = true; try { $("cr-status").textContent = (await request("academy/command-room/run", { body: {} })).message; setTimeout(refresh, 4000); } catch (error) { $("cr-status").textContent = error.message; } setTimeout(() => { b.disabled = false; }, 5000); };
+    $("cr-halt").onclick = async () => { const b = $("cr-halt"); b.disabled = true; try { const r = await request("academy/command-room/halt", { body: { halted: !data.halted } }); await refresh(); $("cr-status").textContent = r.message; } catch (error) { $("cr-status").textContent = error.message; } b.disabled = false; };
     $("cr-back").onclick = () => select(null);
     return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
         clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };

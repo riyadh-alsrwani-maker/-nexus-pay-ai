@@ -57,6 +57,8 @@ function sizeOrder(proposal, quote, account) {
 function riskGate({ proposal, quote, atr, account, open, dayStart, proposedAt, now }) {
     const order = sizeOrder(proposal, quote, account), spread = quote.ask / quote.bid - 1, age = now - quote.time, stopAtr = atr > 0 ? (quote.ask - proposal.stop) / atr : 0;
     const exposed = open.reduce((sum, t) => sum + t.paid, 0), drop = 1 - account.equity / dayStart;
+    // What would be left if every open position and this one hit their stops: the day's limit must survive that too, not only today's drop so far.
+    const worst = account.cash + open.reduce((sum, t) => sum + t.units * t.stop * (1 - RULES.slip) * (1 - RULES.fee), 0) - order.units * order.loss, worstDrop = 1 - worst / dayStart;
     const checks = [
         ["fresh", "السعر حديث", "السعر قديم", age >= -RULES.stale && age <= RULES.stale, `${Math.max(0, Math.round(age / 1000))}s / ${RULES.stale / 1000}s`],
         ["prompt", "الاقتراح لم يتقادم", "الاقتراح تقادم قبل فحصه", now - proposedAt <= RULES.proposalAge, `${Math.round((now - proposedAt) / MINUTE)}m / ${RULES.proposalAge / MINUTE}m`],
@@ -69,7 +71,8 @@ function riskGate({ proposal, quote, atr, account, open, dayStart, proposedAt, n
         ["reward", "العائد بعد التكاليف يستحق المخاطرة", "العائد بعد التكاليف لا يستحق المخاطرة", order.reward >= RULES.minReward, `${order.reward.toFixed(2)} / ${RULES.minReward}`],
         ["size", "الحجم ممكن مع الاحتفاظ بنقد", "النقد لا يكفي للحجم المطلوب", order.paid >= RULES.minOrder && account.cash - order.paid >= account.equity * RULES.cashBuffer, `$${order.paid.toFixed(0)}`],
         ["exposure", "التعرّض الكلي ضمن الحد", "التعرّض الكلي يتجاوز الحد", exposed + order.paid <= account.equity * RULES.exposure, `${pct((exposed + order.paid) / account.equity, 0)} / ${pct(RULES.exposure, 0)}`],
-        ["dayLoss", "هبوط اليوم ضمن الحد", "بلغنا حد الهبوط اليومي", drop < RULES.dayLoss, `${pct(Math.max(0, drop))} / ${pct(RULES.dayLoss)}`]
+        ["dayLoss", "هبوط اليوم ضمن الحد", "بلغنا حد الهبوط اليومي", drop < RULES.dayLoss, `${pct(Math.max(0, drop))} / ${pct(RULES.dayLoss)}`],
+        ["reserved", "حد اليوم يصمد لو ضُربت كل الأوقاف", "لو ضُربت كل الأوقاف لتجاوزنا حد اليوم", worstDrop <= RULES.dayLoss + 1e-9, `${pct(Math.max(0, worstDrop))} / ${pct(RULES.dayLoss)}`]
     ].map(([id, name, fail, pass, detail]) => ({ id, name, fail, pass, detail }));
     return { order, checks, pass: checks.every(c => c.pass) };
 }
@@ -89,6 +92,10 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         CREATE TABLE IF NOT EXISTS command_feed (id INTEGER PRIMARY KEY CHECK(id=1), ok INTEGER, failed INTEGER, failure TEXT);
         INSERT OR IGNORE INTO command_feed(id) VALUES (1)`);
     if (!db.prepare("PRAGMA table_info(command_feed)").all().some(c => c.name === "detail")) db.exec("ALTER TABLE command_feed ADD COLUMN detail TEXT");
+    db.exec("CREATE TABLE IF NOT EXISTS command_control (id INTEGER PRIMARY KEY CHECK(id=1), halted INTEGER NOT NULL DEFAULT 0, at INTEGER); INSERT OR IGNORE INTO command_control(id) VALUES (1)");
+    // The owner's switch stops new trades only. Prices keep coming and open positions keep their stops and targets.
+    const control = () => db.prepare("SELECT halted,at FROM command_control").get();
+    const setHalted = on => { db.prepare("UPDATE command_control SET halted=?,at=? WHERE id=1").run(on ? 1 : 0, clock()); };
     const feed = () => db.prepare("SELECT ok,failed,failure,detail FROM command_feed").get();
     const openTrades = () => db.prepare("SELECT * FROM command_trades WHERE closed IS NULL ORDER BY id").all();
     const quoteOf = symbol => db.prepare("SELECT * FROM command_quotes WHERE symbol=?").get(symbol);
@@ -136,6 +143,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const proposal = parseProposal(result.text), proposed = cycle.proposed ?? now;
         if (!proposal) return finish(cycle, "invalid", "جواب النموذج لا يطابق الصيغة المطلوبة، فلم يُقبل.");
         if (proposal.action === "wait") return finish(cycle, "wait", proposal.why, { proposal, proposed });
+        if (control().halted) return finish(cycle, "rejected", "أوقف المالك الصفقات الجديدة.", { proposal, proposed, checks: [{ id: "halted", name: "الصفقات الجديدة مسموحة", fail: "أوقف المالك الصفقات الجديدة", pass: false, detail: "—" }] });
         const quote = quotes.get(proposal.symbol), facts = JSON.parse(cycle.facts).find(f => f.symbol === proposal.symbol);
         if (!quote || !facts) return finish(cycle, "rejected", "لا يوجد سعر حديث لهذه العملة.", { proposal, proposed, checks: [{ id: "fresh", name: "السعر حديث", fail: "السعر قديم", pass: false, detail: "—" }] });
         const state = account(), gate = riskGate({ proposal, quote, atr: facts.atr, account: state, open: openTrades(), dayStart: equityAt(now - DAY), proposedAt: proposed, now });
@@ -163,7 +171,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const answered = Boolean(cycle) && (!result || ["completed", "failed"].includes(result.status) || now - cycle.started > WAIT_MODEL);
         // The moment the answer is first seen is stored, so a feed outage cannot make an old proposal look new.
         if (cycle && result?.status === "completed" && !cycle.proposed) { db.prepare("UPDATE command_cycles SET proposed=? WHERE id=?").run(now, cycle.id); cycle.proposed = now; }
-        const wait = ["no_model", "no_answer"].includes(latest?.outcome) ? RETRY : everyHours * HOUR, due = !cycle && (forced || !latest || now - latest.started >= wait), f = feed();
+        const wait = ["no_model", "no_answer"].includes(latest?.outcome) ? RETRY : everyHours * HOUR, due = !cycle && !control().halted && (forced || !latest || now - latest.started >= wait), f = feed();
         if (!answered && !due && now - Math.max(f.ok ?? 0, f.failed ?? 0) < PULSE) return;
         busy = true;
         try {
@@ -215,7 +223,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
         const curve = db.prepare("SELECT time,equity FROM command_equity ORDER BY time").all(), step = Math.max(1, Math.ceil(curve.length / 120)), latest = newest();
         const status = !enabled() ? "off" : f.failed ? f.failure : !f.ok ? "waiting" : now - f.ok > 3 * MARK_EVERY ? "stale" : "live";
         const reviewed = review(state, curve.map(c => c.equity));
-        return { now, skills: SKILLS.map(({ id, cell, name, use }) => ({ id, cell, name, use })), names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed, detail: f.detail }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
+        return { now, halted: Boolean(control().halted), haltedAt: control().at, skills: SKILLS.map(({ id, cell, name, use }) => ({ id, cell, name, use })), names: SYMBOLS, metals: Object.keys(METALS), everyHours, feed: { status, ok: f.ok, failed: f.failed, detail: f.detail }, model: Boolean(runtime?.activeOwnerId() && runtime.ready()), running: current ? { id: current.id, started: current.started } : null,
             latest: rows[0] ?? null, completed, decisions: rows, facts: latest ? JSON.parse(latest.facts) : [], factsAt: latest?.started ?? null, account: state, review: { ...reviewed, time: f.ok }, rules: RULES,
             quotes: db.prepare("SELECT * FROM command_quotes ORDER BY volume DESC").all(), curve: curve.filter((_, i) => (curve.length - 1 - i) % step === 0),
             open: openTrades().map(t => { const bid = quoteOf(t.symbol)?.bid ?? t.entry; return { id: t.id, symbol: t.symbol, units: t.units, entry: t.entry, price: bid, priceAt: quoteOf(t.symbol)?.time ?? null, stop: t.stop, target: t.target, paid: t.paid, fees: t.fees, why: t.why, opened: t.opened, pnl: t.units * bid * (1 - RULES.fee) - t.paid }; }),
@@ -243,12 +251,13 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
     function runNow() {
         const latest = newest(), left = latest ? 15 * MINUTE - (clock() - latest.started) : 0;
         if (!enabled()) return { started: false, reason: "off" };
+        if (control().halted) return { started: false, reason: "halted" };
         if (pending()) return { started: false, reason: "running" };
         if (left > 0) return { started: false, reason: "soon", minutes: Math.ceil(left / MINUTE) };
         forced = true; void tick().catch(error => console.error("Command room:", error.message)); return { started: true };
     }
     const timer = setInterval(() => { tick().catch(error => console.error("Command room:", error.message)); }, pollMs); timer.unref();
     const first = setTimeout(() => { tick().catch(error => console.error("Command room:", error.message)); }, 25_000); first.unref();
-    return { tick, runNow, view, chart, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
+    return { tick, setHalted, runNow, view, chart, evidence, closedSince, close: () => { clearInterval(timer); clearTimeout(first); } };
 }
 module.exports = { SKILLS, createCommandRoom, riskGate, parseProposal, cycleHours, RULES };
