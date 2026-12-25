@@ -17,8 +17,9 @@ const HOST = process.env.HOST || "127.0.0.1";
 app.disable("x-powered-by");
 // Enable only when a local reverse proxy replaces forwarded headers.
 if (process.env.NEXUS_TRUST_LOOPBACK_PROXY === "true") app.set("trust proxy", "loopback");
-// Railway's own proxy is the only way in, and it adds the visitor's address last. Only that one entry is trusted, so limits count each visitor alone.
-else if (process.env.RAILWAY_ENVIRONMENT_ID) app.set("trust proxy", 1);
+// Railway's proxy is the only way in. It adds the visitor's address and then its own entry server's, so exactly those two hops are trusted
+// and limits count each visitor alone. Anything a visitor writes in the header stands before them and is ignored.
+else if (process.env.RAILWAY_ENVIRONMENT_ID) app.set("trust proxy", 2);
 
 app.use(helmet());
 

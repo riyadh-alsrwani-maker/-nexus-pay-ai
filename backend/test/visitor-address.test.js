@@ -19,7 +19,8 @@ test("on Railway one busy visitor does not use up the allowance of the others, a
     const errors = [], original = console.error;
     console.error = (...parts) => errors.push(parts.map(String).join(" "));
     t.after(async () => { console.error = original; await new Promise(done => server.close(done)); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-    const visit = async address => { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/none`, { headers: { "x-forwarded-for": address } }); await r.text(); return r.status; };
+    let edge = 0; // Railway adds the visitor's address and then the address of its own entry server, which changes
+    const visit = async address => { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/none`, { headers: { "x-forwarded-for": address + ", 192.0.2." + (++edge % 3) } }); await r.text(); return r.status; };
     for (let n = 0; n < 100; n++) assert.equal(await visit("203.0.113.7"), 404);
     assert.equal(await visit("203.0.113.7"), 429);
     assert.equal(await visit("203.0.113.8"), 404);
