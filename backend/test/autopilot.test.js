@@ -378,3 +378,41 @@ test("a refused Shopify link says what to do and repeats nothing the store sent"
     const env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "id", NEXUS_SHOPIFY_CLIENT_SECRET: "hidden-value" }, ask = body => createPublisher({ env, fetchImpl: async () => new Response(body, { status: 400 }) }).check("shopify");
     for (const [body, wanted] of [['{"error":"app_not_installed"} hidden-value', /غير مثبّت/], ['{"error":"invalid_client"}', /غير صحيح/], ["<html>other hidden-value</html>", /HTTP 400/]]) await assert.rejects(ask(body), error => wanted.test(error.message) && !error.message.includes("hidden-value"));
 });
+
+test("auto mode never waits for the owner: regulated, held and over-claiming products are refused, not published", async () => {
+    for (const [extra, options] of [[{ name: "عطر عود فاخر" }, {}], [{}, { verdict: { decision: "hold", reason: "حقوق علامة" } }], [{}, { text: copy({ intro: "يعالج آلام الظهر" }) }]]) {
+        const { pilot, calls } = setup(options);
+        pilot.importRows(1, [row("A1", extra)]);
+        pilot.update(1, { enabled: true, mode: "auto" });
+        await pilot.start(1); await pilot.start(1);
+        assert.equal(calls.list.length, 0);
+        assert.equal(pilot.view(1).items[0].status, "rejected");
+        const { note, verdict } = pilot.view(1).items[0]; assert.match(note ?? verdict.reason, /تلقائيًا/);
+        pilot.close();
+    }
+});
+
+test("auto mode publishes in the owner's store when it is ready, in another ready one otherwise, and retries when none is", async () => {
+    for (const [broken, used] of [[[], ["shopify"]], [["shopify"], ["salla"]], [["shopify", "salla"], []]]) {
+        const listed = [], down = new Set(broken);
+        const { pilot } = setup({ publisher: { configured: () => true, async check(store) { if (down.has(store)) throw new Error("down"); }, async hide() {},
+            async list(store, item, visible) { listed.push([store, visible, item.images.length]); return { id: "9", url: null }; } } });
+        pilot.importRows(1, [row("A1", { images: ["https://a.example/1.jpg", "https://a.example/2.jpg", "https://a.example/3.jpg"] })]);
+        pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"] });
+        await pilot.start(1);
+        assert.deepEqual(listed, used.map(store => [store, true, 3]));
+        if (!used.length) { down.clear(); await pilot.start(1); assert.deepEqual(listed, [["shopify", true, 3]]); }
+        pilot.close();
+    }
+});
+
+test("the owner's switch to auto is applied once to saved settings, and his later choice stays", () => {
+    const db = new Database(":memory:"), runtime = { activeOwnerId: () => 1, ready: () => false }, open = () => createAutopilot(db, { runtime, publisher: { configured: () => false } });
+    open().close();
+    db.exec("ALTER TABLE supplier_products DROP COLUMN images");
+    db.prepare("INSERT INTO autopilot_settings(owner_id,state) VALUES (1,?)").run(JSON.stringify({ ...rules.DEFAULTS, maxProducts: 7 }));
+    let pilot = open();
+    assert.deepEqual((({ enabled, autoSource, mode, stores, maxProducts }) => ({ enabled, autoSource, mode, stores, maxProducts }))(pilot.settings(1)), { enabled: true, autoSource: true, mode: "auto", stores: ["shopify"], maxProducts: 7 });
+    pilot.update(1, { mode: "review" }); pilot.close();
+    pilot = open(); assert.equal(pilot.settings(1).mode, "review"); pilot.close();
+});

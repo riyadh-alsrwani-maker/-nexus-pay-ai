@@ -6,7 +6,10 @@ const DEFAULTS = Object.freeze({
     enabled: false, mode: "review", minMargin: 10, targetMargin: 15, maxMargin: 30, minProfit: 5, feePercent: 3, feeFixed: 1, vatPercent: 0,
     dailyLimit: 3, minStock: 5, maxProducts: 10, autoSource: false, maxShipDays: 12, everyHours: 4, stores: ["salla"], countries: ["SA"]
 });
-const MODES = ["review", "draft", "publish"];
+// "auto" is "publish" without the owner: what would wait for him is rejected, and only stores that pass their check are used.
+const MODES = ["review", "draft", "publish", "auto"];
+const goesLive = mode => mode === "publish" || mode === "auto";
+const MIN_PHOTOS = 3, MIN_SCORE = 75;
 const STORES = ["salla", "shopify"];
 // Countries the owner can open today. The EU and UK are left out on purpose: selling there first needs a responsible person or a
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
@@ -91,6 +94,8 @@ function cleanProduct(row) {
     const item = { sku: text(row?.sku, 60), name: text(row?.name, 160), category: text(row?.category, 80), supplier: text(row?.supplier, 80),
         cost: number(row?.cost), shipping: number(row?.shipping), stock: number(row?.stock), weight: number(row?.weight),
         image: https(row?.image), url: https(row?.url), origin: row?.origin === "US" ? "US" : "CN" };
+    // null means the source sent no gallery, which is not the same as a gallery that is too small.
+    item.images = Array.isArray(row?.images) ? [...new Set(row.images.map(https).filter(Boolean))].slice(0, 8) : null;
     if (!/^[\w.-]{1,60}$/.test(item.sku)) return { error: "sku" };
     if (item.name.length < 3) return { error: "name" };
     if (!(item.cost > 0 && item.cost < 100_000)) return { error: "cost" };
@@ -100,4 +105,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { DEFAULTS, MODES, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

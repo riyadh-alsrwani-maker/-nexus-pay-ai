@@ -8,6 +8,7 @@ const { readJson } = require("./boundedJson");
 class PublishError extends Error {}
 const SHOPIFY_VERSION = "2026-10";
 
+const photos = item => item.images?.length ? item.images : [item.image];
 const US_PROFILE = "MIRACLE US";
 function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
     let shopifyToken = null;
@@ -39,7 +40,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             const existing = (found.data ?? []).find(product => product.sku === item.sku);
             const body = { name: item.title, price: item.price, cost_price: item.cost, quantity: item.stock, description: item.html, sku: item.sku,
                 status: visible ? "sale" : "hidden", require_shipping: true, weight: item.weight, weight_type: "kg" };
-            if (!existing) Object.assign(body, { product_type: "product", images: [{ original: item.image, thumbnail: item.image, alt: item.title, default: true, sort: 1 }] });
+            if (!existing) Object.assign(body, { product_type: "product", images: photos(item).map((url, i) => ({ original: url, thumbnail: url, alt: item.title, default: i === 0, sort: i + 1 })) });
             const result = await call("سلة", existing ? base + "/" + existing.id : base, { method: existing ? "PUT" : "POST", headers: this.headers(), body });
             const id = result.data?.id ?? existing?.id;
             if (!id) throw new PublishError("سلة: لم يؤكد المتجر إنشاء المنتج");
@@ -95,7 +96,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             const { productSet } = await this.graphql(`mutation($identifier: ProductSetIdentifiers, $input: ProductSetInput!) {
                 productSet(identifier: $identifier, input: $input, synchronous: true) { product { id onlineStoreUrl variants(first: 1) { nodes { id } } } userErrors { field message } } }`,
             { identifier: { handle }, input: { handle, title: item.title, descriptionHtml: item.html, vendor: "MIRACLE", status: visible && !profile ? "ACTIVE" : "DRAFT",
-                files: [{ originalSource: item.image, contentType: "IMAGE", alt: item.title }],
+                files: photos(item).map(url => ({ originalSource: url, contentType: "IMAGE", alt: item.title })),
                 productOptions: [{ name: "Title", values: [{ name: "Default Title" }] }],
                 variants: [{ optionValues: [{ optionName: "Title", name: "Default Title" }], price: String(item.price), sku: item.sku,
                     inventoryItem: { cost: String(item.cost), tracked: false, requiresShipping: true, measurement: { weight: { value: item.weight, unit: "KILOGRAMS" } } } }] } });

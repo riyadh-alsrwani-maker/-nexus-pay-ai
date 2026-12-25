@@ -4,6 +4,7 @@
 // catalogue rows in SAR. It never creates or pays an order. The API key comes from the environment only.
 
 const { readJson } = require("./boundedJson");
+const { MIN_PHOTOS } = require("./profitRules");
 
 class SupplierError extends Error {}
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
@@ -30,6 +31,13 @@ function variantCount(item) {
         const ids = Array.isArray(list) ? list.map(entry => entry?.vid ?? entry?.variantId).filter(Boolean) : [];
         return new Set(ids).size;
     } catch { return 0; }
+}
+
+// The product's own photos. CJ sends the set as a list or as a JSON string.
+function gallery(product) {
+    let set = product.productImageSet;
+    if (typeof set === "string") try { set = JSON.parse(set); } catch { set = []; }
+    return [...new Set([product.bigImage, ...(Array.isArray(set) ? set : [])].filter(url => /^https:\/\//.test(url ?? "")))].slice(0, 8);
 }
 
 function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, gapMs = 1100, timeoutMs = 30_000 } = {}) {
@@ -109,7 +117,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         if (!stock || stock < (options.minStock ?? 0)) return skip("stock");
         const freight = await dearestShipping(variant.vid, options);
         return freight && { sku: variant.variantSku, name: product.productNameEn, category: product.categoryName ?? "", supplier: NAME, cost: round(cost * USD_TO_SAR),
-            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, url: "", origin };
+            shipping: round(freight.cost * USD_TO_SAR), stock, weight: weight / 1000, image: product.bigImage, images: gallery(product), url: "", origin };
     }
 
     return {
@@ -156,6 +164,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     const product = await call("/product/query", { params: { pid: id } });
                     if (product?.variants?.length !== 1) { count("variants"); continue; }
                     if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
+                    if (gallery(product).length < MIN_PHOTOS) { count("photos"); continue; } // one picture is not enough to sell from
                     const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
                     if (row && tooDear(row)) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
