@@ -657,3 +657,19 @@ test("in auto mode the agents choose the product and a reasonable margin; the ot
     assert.equal((await run("publish", {}, 65)).item, undefined, "the stricter limit stays when the owner reviews");
     assert.equal((await run("publish", { price: 149, ...market }, 90)).item.price, usual);
 });
+
+test("the product page names the one colour that ships", async t => {
+    const html = []; const { pilot } = setup({ publisher: { configured: () => true, async list(_store, item) { html.push(item.html); return { id: "9", url: "" }; }, async hide() {} } }); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1", { name: "Desk lamp [Black]" })]); pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    assert.match(html[0], /اللون:<\/strong> أسود/);
+});
+
+test("the owner's order of 2026-12-26 opens room for five products once, and never lowers or repeats it", () => {
+    const db = new Database(":memory:"), open = () => createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => false }, publisher: { configured: () => true } });
+    let pilot = open(); pilot.update(1, { mode: "auto", maxProducts: 1 }); pilot.update(2, { mode: "auto", maxProducts: 20 }); pilot.update(3, { mode: "review", maxProducts: 1 }); pilot.close();
+    db.exec("ALTER TABLE autopilot_settings DROP COLUMN room_opened");
+    pilot = open(); assert.deepEqual([1, 2, 3].map(owner => pilot.view(owner).settings.maxProducts), [5, 20, 1]);
+    pilot.update(1, { maxProducts: 1 }); pilot.close();
+    pilot = open(); assert.equal(pilot.view(1).settings.maxProducts, 1); pilot.close();
+});

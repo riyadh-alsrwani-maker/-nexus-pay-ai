@@ -71,6 +71,14 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         for (const { owner_id: owner, state } of db.prepare("SELECT owner_id, state FROM autopilot_settings").all())
             db.prepare("UPDATE autopilot_settings SET state=? WHERE owner_id=?").run(JSON.stringify({ ...JSON.parse(state), everyHours: rules.FASTEST }), owner);
     }
+    if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "room_opened")) {
+        db.exec("ALTER TABLE autopilot_settings ADD COLUMN room_opened INTEGER NOT NULL DEFAULT 1");
+        // Once, by the owner's instruction of 2026-12-26: the agents are free to choose, so the trial has room for five products. He can change it in the settings.
+        for (const { owner_id: owner, state } of db.prepare("SELECT owner_id, state FROM autopilot_settings").all()) {
+            const saved = JSON.parse(state);
+            if (saved.mode === "auto" && saved.maxProducts < 5) db.prepare("UPDATE autopilot_settings SET state=?, last_sync=NULL WHERE owner_id=?").run(JSON.stringify({ ...saved, maxProducts: 5 }), owner);
+        }
+    }
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "images")) {
         db.exec("ALTER TABLE supplier_products ADD COLUMN images TEXT");
         // Unused choices were fetched with one picture; they are fetched again with their gallery.
@@ -225,6 +233,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         (copy.faq.length ? "<h3>أسئلة شائعة</h3>" + copy.faq.map(f => "<p><strong>" + escape(f.q) + "</strong><br>" + escape(f.a) + "</p>").join("") : "") +
         (copy.en ? "<hr><div dir=\"ltr\" lang=\"en\"><p>" + escape(copy.en.intro) + "</p><ul>" + copy.en.benefits.map(b => "<li>" + escape(b) + "</li>").join("") + "</ul></div>" : "");
     // Supplier stock ships from abroad, so the shopper reads the wait before paying.
+    const colourNote = (product, copy) => { const colour = rules.namedColour(product.name); return !colour ? "" : `<p><strong>اللون:</strong> ${colour.ar}، كما في الصورة الأولى. قد تظهر ألوان أخرى في بقية الصور، وهي غير متاحة في هذا المنتج.</p>` +
+        (copy.en ? `<p dir="ltr" lang="en"><strong>Colour:</strong> ${colour.en}, as in the first photo. Other colours in the photos are not included.</p>` : ""); };
     const deliveryNote = (product, copy, s) => product.supplier !== AUTO_SUPPLIER ? "" : `<p><strong>مدة التوصيل المتوقعة:</strong> حتى ${s.maxShipDays} يومًا بعد شحن الطلب.</p>` +
         (copy.en ? `<p dir="ltr" lang="en"><strong>Estimated delivery:</strong> up to ${s.maxShipDays} days after dispatch.</p>` : "") +
         "<p>يُشحن المنتج من خارج بلدك، وقد يطلب الناقل ضريبة ورسوم استيراد عند التسليم.</p>" + (copy.en ? "<p dir=\"ltr\" lang=\"en\">Ships from abroad. The carrier may collect import tax and fees on delivery.</p>" : "");
@@ -261,7 +271,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         for (const store of stores) {
             if (!publisher.configured(store)) { errors.push((store === "salla" ? "سلة" : "Shopify") + ": أضف رمز الربط في Railway"); continue; }
             try {
-                listings[store] = { ...await publisher.list(store, { ...product, images: product.images && JSON.parse(product.images), title: pageTitle(copy, product), html: pageHtml(copy) + deliveryNote(product, copy, s), price: item.price }, visible), visible };
+                listings[store] = { ...await publisher.list(store, { ...product, images: product.images && JSON.parse(product.images), title: pageTitle(copy, product), html: pageHtml(copy) + colourNote(product, copy) + deliveryNote(product, copy, s), price: item.price }, visible), visible };
             } catch (error) { errors.push(error instanceof PublishError ? error.message : "خطأ غير متوقع في النشر"); }
         }
         const placed = stores.filter(store => listings[store]?.visible === visible).length;

@@ -14,6 +14,13 @@ const MIN_PHOTOS = 3, MIN_SCORE = 75, FASTEST = 0.05; // hours: 3 minutes
 const FREE = Object.freeze({ minMargin: 10, maxMargin: 45, minScore: 60 });
 const freedom = s => s.mode !== "auto" ? s : { ...s, minMargin: Math.min(s.minMargin, FREE.minMargin), maxMargin: Math.max(s.maxMargin, FREE.maxMargin) };
 const minScore = s => s.mode === "auto" ? FREE.minScore : MIN_SCORE;
+// Colours a product may be named by. A product that comes in several colours is sold as one of these, in its own photo.
+const COLOURS = Object.freeze({ black: "أسود", white: "أبيض", grey: "رمادي", gray: "رمادي", silver: "فضي", gold: "ذهبي", golden: "ذهبي", blue: "أزرق", "dark blue": "أزرق داكن", "light blue": "أزرق فاتح",
+    navy: "كحلي", "navy blue": "كحلي", green: "أخضر", "dark green": "أخضر داكن", "light green": "أخضر فاتح", red: "أحمر", pink: "وردي", purple: "بنفسجي", yellow: "أصفر", orange: "برتقالي",
+    brown: "بني", coffee: "بني", beige: "بيج", khaki: "كاكي", "dark grey": "رمادي داكن", "dark gray": "رمادي داكن", "light grey": "رمادي فاتح", "light gray": "رمادي فاتح", transparent: "شفاف" });
+const colourOf = key => COLOURS[String(key ?? "").trim().toLowerCase()] ?? null;
+// The colour written at the end of a catalogue name, as in "Desk lamp [Black]".
+const namedColour = name => { const found = /\[([^\[\]]+)\]$/.exec(String(name ?? "")); return found && colourOf(found[1]) ? { en: found[1], ar: colourOf(found[1]) } : null; };
 const STORES = ["salla", "shopify"];
 // Countries the owner can open today. The EU and UK are left out on purpose: selling there first needs a responsible person or a
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
@@ -116,4 +123,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { FASTEST, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

@@ -122,13 +122,13 @@ test("CJ search opens single-variant products first, asks for stock when it is m
         if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
         if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: list }] });
         if (pathname.endsWith("/queryByVid")) return ok([{ countryCode: "CN", totalInventoryNum: 40 }]);
-        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: [variant(id, { inventories: undefined })] }); }
+        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: /^m/.test(id) ? [variant(id + "-S"), variant(id + "-M")] : [variant(id, { inventories: undefined })] }); }
         return ok([{ logisticAging: opened.at(-1) === "u" ? "10-18" : "6-10", logisticPrice: 3 }]);
     } });
     const stats = {}, rows = await supplier.search(["box"], { maxShipDays: 12, minStock: 5, stats });
-    assert.deepEqual(opened, ["s", "u"]);
+    assert.deepEqual(opened, ["s", "u", "m0", "m1", "m2", "m3", "m4"]); // a few of the others are opened to see whether only the colour differs
     assert.deepEqual(rows.map(row => [row.sku, row.stock]), [["s", 40]]);
-    assert.deepEqual(stats, { found: 32, variants: 30, opened: 2, slow: 1, fastest: 18, away: { SA: 1 } });
+    assert.deepEqual(stats, { found: 32, variants: 30, opened: 7, slow: 1, fastest: 18, away: { SA: 1 } });
 });
 
 test("the choice grows towards 500 from changing phrases, and stops there", async () => {
@@ -333,5 +333,30 @@ test("a product with fewer than three photos is left out and counted", async () 
         assert.equal(rows.length, kept);
         assert.equal(stats.photos ?? 0, 1 - kept);
         if (kept) assert.equal(rows[0].images.length, 3);
+    }
+});
+
+const colours = (keys, extra = {}) => ({ productNameEn: "Desk lamp", categoryName: "Home", productKeyEn: "Color", bigImage: "https://cf.example/all.jpg",
+    productImageSet: [...shots, "https://cf.example/red.jpg", "https://cf.example/black.jpg", "https://cf.example/c.jpg"],
+    variants: keys.map((key, i) => variant("CJ9-" + key, { variantKey: key, variantImage: `https://cf.example/${key.toLowerCase()}.jpg`, inventories: [{ countryCode: "CN", totalInventory: 100 + i }] })), ...extra });
+const shop = product => createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+    const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+    if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+    if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "m", variantInventories: JSON.stringify(product.variants.map(v => ({ vid: v.vid }))) }] }] });
+    if (pathname.endsWith("/product/query")) return ok(product);
+    return ok([{ logisticAging: "6-10", logisticPrice: 3 }]);
+} });
+
+test("a product that differs only in colour is offered as one named colour, shown in its own photo first", async () => {
+    const options = { maxShipDays: 12, minStock: 5 }, supplier = shop(colours(["Red", "Black"]));
+    const [row, ...more] = await supplier.search(["lamp"], options);
+    assert.equal(more.length, 0); assert.equal(row.sku, "CJ9-Black"); assert.equal(row.name, "Desk lamp [Black]"); assert.equal(row.image, "https://cf.example/black.jpg");
+    assert.equal(row.images[0], row.image); assert.ok(!row.images.includes("https://cf.example/red.jpg")); assert.equal(new Set(row.images).size, row.images.length);
+    const again = await supplier.refresh("CJ9-Black", options);
+    assert.deepEqual([again.sku, again.name, again.image], [row.sku, row.name, row.image]);
+    // Sizes, unknown colours and colours without their own photo still stay out: the shopper could get something else than shown.
+    for (const product of [colours(["S", "M"], { productKeyEn: "Size" }), colours(["Black-XL", "Red-S"], { productKeyEn: "Color-Size" }), colours(["Style A", "Style B"]),
+        colours(["Black", "Red"], { variants: ["Black", "Red"].map(key => variant("X-" + key, { variantKey: key })) })]) {
+        const stats = {}; assert.equal((await shop(product).search(["lamp"], { ...options, stats })).length, 0); assert.equal(stats.variants, 1);
     }
 });

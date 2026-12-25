@@ -5,7 +5,7 @@
 // The API key comes from the environment only.
 
 const { readJson } = require("./boundedJson");
-const { MIN_PHOTOS } = require("./profitRules");
+const { MIN_PHOTOS, colourOf } = require("./profitRules");
 const { createCjOrders } = require("./cjOrders");
 
 // uncertain: the answer was lost, so the request may have happened.
@@ -15,7 +15,7 @@ const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
 // Cheap products are welcome while their shipping is cheap. Shipping above both twice the cost and 25 SAR cannot meet local prices,
 // and once a cycle has met that several times, its remaining searches start from dearer products.
-const tooDear = row => row.shipping > Math.max(row.cost * 2, 25), DEAR_LIMIT = 5, CHEAP_USD = 1, SOLID_USD = 10;
+const tooDear = row => row.shipping > Math.max(row.cost * 2, 25), DEAR_LIMIT = 5, COLOURED_PER_SEARCH = 5, CHEAP_USD = 1, SOLID_USD = 10;
 // A pasted key often brings its variable name, quotes, spaces or invisible marks along; none of these belong to a CJ key.
 const cleanKey = raw => String(raw ?? "").replace(/^\s*NEXUS_CJ_API_KEY\s*=/, "").replace(/[\s"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 // Says what is wrong with the shape of a refused key without showing any of it.
@@ -42,6 +42,16 @@ function gallery(product) {
     if (typeof set === "string") try { set = JSON.parse(set); } catch { set = []; }
     return [...new Set([product.bigImage, ...(Array.isArray(set) ? set : [])].filter(url => /^https:\/\//.test(url ?? "")))].slice(0, 8);
 }
+
+// The store pages have no colour or size choice. When colour is the only difference, one colour can still be sold honestly as its own
+// product: named, with its own photo first and without the photos of the other colours. Anything else would risk shipping the wrong item.
+function inColour(product, variant) {
+    const colour = String(variant?.variantKey ?? "").trim(), photo = url => /^https:\/\//.test(url ?? "");
+    if (!(product.variants?.length > 1) || !/^colou?r$/i.test(String(product.productKeyEn ?? "").trim()) || !colourOf(colour) || !photo(variant.variantImage)) return null;
+    const others = new Set(product.variants.filter(item => item !== variant).map(item => item.variantImage));
+    return { ...product, productNameEn: String(product.productNameEn).slice(0, 135) + " [" + colour + "]", bigImage: variant.variantImage, productImageSet: gallery(product).filter(url => !others.has(url)) };
+}
+const stockOf = (variant, origin) => (Array.isArray(variant.inventories) ? variant.inventories : []).filter(place => place.countryCode === origin).reduce((sum, place) => sum + (Number(place.totalInventory) || 0), 0);
 
 function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, gapMs = 1100, timeoutMs = 30_000 } = {}) {
     let token = null, next = 0;
@@ -144,7 +154,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
             }
             return { text: ok + (quotes.length ? `. أسعار شحن منتج وزنه ${Number(variant.variantWeight)} غرامًا، ${quotes.join(" | ")}` : "") };
         },
-        // Only single-variant products: the store pages have no size or colour choice, so a multi-variant item would ship the wrong one.
+        // Single-variant products, and one colour of products that differ only in colour (see inColour).
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
         async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
@@ -154,23 +164,29 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                 const found = (data?.content ?? []).flatMap(block => block.productList ?? []).filter(item => item.id && !seen.has(item.id));
                 stats.found = (stats.found ?? 0) + found.length;
                 // Products the list already shows as multi-variant are skipped, and known single ones go first; the rest are opened to find out.
-                const single = [], unknown = [];
+                const single = [], unknown = [], several = [];
                 for (const item of found) {
                     seen.add(item.id);
                     // A variant SKU starts with its product's SKU, so products we hold are recognised without opening them.
                     if (item.sku && [...known].some(sku => sku.startsWith(item.sku))) { count("known"); continue; }
                     const size = variantCount(item);
-                    if (size > 1) count("variants"); else (size === 1 ? single : unknown).push(item);
+                    if (size > 1) several.push(item); else (size === 1 ? single : unknown).push(item);
                 }
                 let kept = 0;
-                for (const { id } of [...single, ...unknown].slice(0, 15)) {
+                for (const _ of several.slice(COLOURED_PER_SEARCH)) count("variants"); // opening each one costs CJ points
+                for (const { id } of [...[...single, ...unknown].slice(0, 15), ...several.slice(0, COLOURED_PER_SEARCH)]) {
                     if (kept >= perQuery || (!solid && (stats.dearShipping ?? 0) >= DEAR_LIMIT)) break;
                     count("opened");
-                    const product = await call("/product/query", { params: { pid: id } });
-                    if (product?.variants?.length !== 1) { count("variants"); continue; }
-                    if (known.has(product.variants[0].variantSku)) { count("known"); continue; }
+                    let product = await call("/product/query", { params: { pid: id } }), chosen = product?.variants?.[0];
+                    if (product?.variants?.length !== 1) {
+                        chosen = [...(product?.variants ?? [])].filter(item => inColour(product, item)).sort((a, b) => stockOf(b, origin) - stockOf(a, origin))[0];
+                        if (!chosen) { count("variants"); continue; }
+                        if (product.variants.some(item => known.has(item.variantSku))) { count("known"); continue; }
+                        product = inColour(product, chosen);
+                    }
+                    if (known.has(chosen.variantSku)) { count("known"); continue; }
                     if (gallery(product).length < MIN_PHOTOS) { count("photos"); continue; } // one picture is not enough to sell from
-                    const row = await toRow(product, product.variants[0], { origin, countries, maxShipDays, minStock, stats });
+                    const row = await toRow(product, chosen, { origin, countries, maxShipDays, minStock, stats });
                     if (row && tooDear(row)) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
                 }
@@ -181,7 +197,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         async refresh(sku, { origin = "CN", countries = ["SA"], maxShipDays }) {
             const product = await call("/product/query", { params: { variantSku: sku } });
             const variant = product?.variants?.find(item => item.variantSku === sku);
-            return variant ? toRow(product, variant, { origin, countries, maxShipDays }) : null;
+            return variant ? toRow(inColour(product, variant) ?? product, variant, { origin, countries, maxShipDays }) : null;
         }
     };
 }
