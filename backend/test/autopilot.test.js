@@ -548,3 +548,17 @@ test("the server log says how each cycle ended, once per change, so a closed sto
     assert.equal(lines.length, 2);
     assert.match(lines[1], /prepared 1, listed 1/);
 });
+
+test("a refused Shopify secret is described by its kind, never by its value", async () => {
+    const id = "25a9f0efaa995dee3c060308a61e5515", hex = "0123456789abcdef0123456789abcdef";
+    const refused = async secret => { const sent = []; const publisher = createPublisher({ env: { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: id, NEXUS_SHOPIFY_CLIENT_SECRET: secret },
+        fetchImpl: async (url, options) => { sent.push(JSON.parse(options.body).client_secret); return new Response('{"error":"invalid_request","error_description":"Missing or invalid client secret"}', { status: 400 }); } });
+        return { message: await publisher.check("shopify").then(() => "", error => error.message), sent: sent[0] }; };
+    for (const [secret, wanted] of [[id, /المعرّف \(Client ID\) مكان السر/], ["\u2022".repeat(12), /نقاط الإخفاء/], ["shpat_" + hex, /رمز وصول/], ["shpss_" + hex, /سليم الشكل.*تطبيقًا آخر/], [hex, /سليم الشكل/],
+        ["shpss_" + hex.slice(4), /ناقصة أو فيها زيادة/], ["Client secret", /ناقصة أو فيها زيادة/]]) {
+        const { message } = await refused(secret);
+        assert.match(message, wanted); assert.match(message, /NEXUS_SHOPIFY_CLIENT_SECRET.*e5515/);
+        assert.ok(!message.includes(hex.slice(4, 12)) && !message.includes(id), message);
+    }
+    assert.equal((await refused(' "shpss_' + hex + '" ')).sent, "shpss_" + hex, "quotes pasted with it are dropped");
+});

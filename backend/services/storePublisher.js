@@ -21,8 +21,17 @@ const US_PROFILE = "MIRACLE US";
 function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
     let shopifyToken = null;
     // Spaces and line breaks come along easily when a value is pasted into Railway.
-    const link = { get shop() { return (env.NEXUS_SHOPIFY_SHOP ?? "").trim(); }, get clientId() { return (env.NEXUS_SHOPIFY_CLIENT_ID ?? "").trim(); }, get clientSecret() { return (env.NEXUS_SHOPIFY_CLIENT_SECRET ?? "").trim(); } };
+    const link = { get shop() { return (env.NEXUS_SHOPIFY_SHOP ?? "").trim(); }, get clientId() { return (env.NEXUS_SHOPIFY_CLIENT_ID ?? "").trim(); }, get clientSecret() { return (env.NEXUS_SHOPIFY_CLIENT_SECRET ?? "").trim().replace(/^(["'])(.*)\1$/, "$2").trim(); } };
 
+    // Says what kind of value was pasted, so the owner knows what to copy instead. Never includes any part of it.
+    function secretFault() {
+        const secret = link.clientSecret;
+        if (secret === link.clientId) return "غير صحيح: لصقت المعرّف (Client ID) مكان السر";
+        if (/[•●∙·*]{3}/.test(secret)) return "غير صحيح: نُسخت نقاط الإخفاء بدل السر. استخدم زر النسخ بجانبه";
+        if (/^(?:shp(?!ss_)[a-z]{2}|atkn)_/i.test(secret)) return "غير صحيح: هذه القيمة رمز وصول، وليست Client secret";
+        if (/^(?:shpss_)?[a-f0-9]{32}$/i.test(secret)) return "سليم الشكل لكنه غير صحيح: يخص تطبيقًا آخر أو أُلغي. انسخه من صفحة إعدادات MIRACLE Agents نفسها";
+        return "غير صحيح: القيمة ناقصة أو فيها زيادة";
+    }
     async function call(store, url, { method = "GET", headers = {}, body } = {}) {
         let response;
         try {
@@ -38,7 +47,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             if (/shop_not_permitted/i.test(said)) throw new PublishError("Shopify: التطبيق والمتجر ليسا في المؤسسة نفسها في Dev Dashboard. " + used);
             if (/application_cannot_be_found/i.test(said)) throw new PublishError("Shopify: لا يعرف Shopify تطبيقًا بهذا المعرّف. " + used);
             if (/app_not_installed|not installed/i.test(said)) throw new PublishError("Shopify: التطبيق صاحب هذا المعرّف غير مثبّت على المتجر. " + used);
-            if (/invalid_client|client[_ ]secret/i.test(said)) throw new PublishError("Shopify: السر (NEXUS_SHOPIFY_CLIENT_SECRET) غير صحيح أو يخص تطبيقًا آخر. انسخه من صفحة إعدادات MIRACLE Agents إلى Railway. " + used);
+            if (/invalid_client|client[_ ]secret/i.test(said)) throw new PublishError("Shopify: السر (NEXUS_SHOPIFY_CLIENT_SECRET) " + secretFault() + ". " + used);
             throw new PublishError(store + ": " + (response.status === 401 || response.status === 403 ? "رمز الربط غير صالح أو انتهت صلاحيته" :
                 response.status === 422 ? "رفض المتجر بيانات المنتج" : "رد المتجر HTTP " + response.status));
         }
