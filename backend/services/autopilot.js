@@ -164,11 +164,21 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const keep = ({ decision, reason, local, source, at }) => JSON.stringify({ decision, reason, local, source, at });
     const outcome = verdict => ({ reject: ["rejected", null], hold: ["review", "أحاله وكيل الاعتماد إليك: " + verdict.reason] })[verdict.decision] ?? ["review", null];
 
+    // Lists one approved product and remembers, for the owner's status line, why it did not reach the store.
+    async function place(owner, id, name, s, result) {
+        const status = await listItem(owner, id, rules.goesLive(s.mode));
+        if (status === "error") result.notListed.push({ name: name.slice(0, 60), reason: getItem.get(owner, id).note });
+        else result.listed++;
+        return status;
+    }
+
     // Products prepared earlier: decide the undecided ones, then list the approved ones if the owner's mode allows it.
     async function settle(owner, result) {
         // Nothing waits for the owner in auto mode: what was held for a licence, safety, brand or claim is refused, never published.
         if (settings(owner).mode === "auto") db.prepare("UPDATE autopilot_items SET status='rejected', note=?||note, updated_at=? WHERE owner_id=? AND status='review' AND note IS NOT NULL").run(REFUSED, iso(), owner);
-        const waiting = db.prepare("SELECT * FROM autopilot_items WHERE owner_id=? AND status='review' AND note IS NULL ORDER BY created_at LIMIT ?").all(owner, PENDING_PER_CYCLE);
+        // A product the store refused comes back too: it was approved, and nothing of it is in any store yet.
+        const waiting = db.prepare(`SELECT * FROM autopilot_items WHERE owner_id=? AND ((status='review' AND note IS NULL) OR (status='error' AND listings='{}' AND verdict LIKE '%"decision":"approve"%' AND created_at>?))
+            ORDER BY created_at LIMIT ?`).all(owner, new Date(clock() - STALE_MS).toISOString(), PENDING_PER_CYCLE);
         for (const item of waiting) {
             const s = settings(owner), product = getProduct.get(owner, item.sku);
             if (closed || !s.enabled) break;
@@ -187,8 +197,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             }
             const now = settings(owner);
             if (decision === "approve" && now.enabled && now.mode !== "review") {
-                try { if (await listItem(owner, item.id, rules.goesLive(now.mode)) !== "error") result.listed++; }
-                catch (error) { if (!(error instanceof CycleError)) throw error; setItem.run("review", item.listings, now.mode === "auto" ? null : error.message, iso(), item.id); } // auto tries again next cycle
+                try { await place(owner, item.id, product.name, now, result); }
+                catch (error) { if (!(error instanceof CycleError)) throw error; result.notListed.push({ name: product.name.slice(0, 60), reason: error.message }); setItem.run("review", item.listings, now.mode === "auto" ? null : error.message, iso(), item.id); } // auto tries again next cycle
             }
         }
     }
@@ -209,16 +219,18 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         "<p>يُشحن المنتج من خارج بلدك، وقد يطلب الناقل ضريبة ورسوم استيراد عند التسليم.</p>" + (copy.en ? "<p dir=\"ltr\" lang=\"en\">Ships from abroad. The carrier may collect import tax and fees on delivery.</p>" : "");
     const pageTitle = (copy, product) => !copy.en ? copy.title : product.origin === "US" ? copy.en.title + " | " + copy.title : copy.title + " | " + copy.en.title;
 
-    const healthy = async store => { if (!publisher.configured(store)) return false; try { await publisher.check?.(store); return true; } catch { return false; } };
+    // Resolves to null when the store can take products, otherwise to the reason it cannot.
+    const trouble = async store => { try { await publisher.check?.(store); return null; } catch (error) { return error instanceof PublishError ? error.message : "خطأ غير متوقع في فحص المتجر"; } };
     // In auto mode the owner's stores are used when ready, otherwise any other store that is.
     async function storesFor(s) {
         if (s.mode !== "auto") return s.stores;
+        const reasons = [];
         for (const group of [s.stores, rules.STORES.filter(store => !s.stores.includes(store))]) {
             const ready = [];
-            for (const store of group) if (await healthy(store)) ready.push(store);
+            for (const store of group.filter(publisher.configured)) { const reason = await trouble(store); if (reason) reasons.push(reason); else ready.push(store); }
             if (ready.length) return ready;
         }
-        throw new CycleError("لا يوجد متجر جاهز الآن. تحقق من ربط Shopify أو سلة في Railway.");
+        throw new CycleError("لا يوجد متجر جاهز الآن. " + (reasons.join(" · ") || "اربط Shopify أو سلة في Railway."));
     }
 
     // Final gate: re-checks cost, stock and margin at the moment of listing.
@@ -356,8 +368,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         const supply = await sync(owner, s);
         supplies.set(owner, supply); // shown even when a later step fails
         await protect(owner);
-        const settled = { approved: 0, rejected: 0, held: 0, undecided: 0, listed: 0 };
+        const settled = { approved: 0, rejected: 0, held: 0, undecided: 0, listed: 0, notListed: [] };
         await settle(owner, settled);
+        // No store can take a product now, so no paid research is spent on new ones.
+        if (s.mode === "auto") try { await storesFor(s); } catch (error) { if (!(error instanceof CycleError)) throw error; return { ideas: 0, prepared: 0, ...settled, notListed: [], storeError: error.message, ...supply }; }
         const slots = slotsLeft(owner, s), today = leftToday(owner, s), pool = candidates(owner, s);
         // A full store may still trade one product for a stronger one, after the old one has had a week to sell.
         const tradable = slots > 0 || !rules.goesLive(s.mode) || !pool.length ? [] : db.prepare(`SELECT i.id, i.sku, i.price, p.name FROM autopilot_items i JOIN supplier_products p ON p.owner_id=i.owner_id AND p.sku=i.sku
@@ -454,8 +468,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             result.prepared++;
             const current = settings(owner);
             if (!hold && verdict?.decision === "approve" && current.enabled && current.mode !== "review") {
-                const status = await listItem(owner, id, rules.goesLive(current.mode));
-                if (status !== "error") result.listed++;
+                const status = await place(owner, id, item.name, current, result);
                 if (drop && status === "published" && await hideItem(owner, drop.id, "استُبدل بمنتج أقوى طلبًا" + (dropWhy ? ": " + dropWhy : ""))) result.swapped = 1;
             }
         }

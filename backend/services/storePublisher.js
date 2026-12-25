@@ -81,10 +81,21 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
         },
         // The same three conditions list() depends on, tested before the first product.
         async check() {
-            const { shop, publications } = await this.graphql("query { shop { name currencyCode } publications(first: 20) { nodes { name } } }");
+            const { shop } = await this.graphql("query { shop { name currencyCode } }");
             if (shop?.currencyCode !== "SAR") throw new PublishError("Shopify: عملة المتجر ليست الريال، والأسعار محسوبة بالريال");
-            if (!publications?.nodes?.some(node => node.name === "Online Store")) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
+            await this.onlineStore();
             return { text: "متصل بمتجر " + String(shop.name).slice(0, 60) };
+        },
+        // Shopify translates the channel's name to the admin's language. The app handle never changes, but reading it may need more access, so it comes second.
+        async onlineStore() {
+            const { publications } = await this.graphql("query { publications(first: 20) { nodes { id name } } }");
+            let online = publications?.nodes?.find(node => ["Online Store", "المتجر الإلكتروني"].includes(node.name));
+            if (!online) {
+                const byApp = (await this.graphql("query { publications(first: 20) { nodes { id catalog { ... on AppCatalog { apps(first: 5) { nodes { handle } } } } } } }")).publications;
+                online = byApp?.nodes?.find(node => node.catalog?.apps?.nodes?.some(app => app.handle === "online_store"));
+            }
+            if (!online) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
+            return online.id;
         },
         async usProfile() {
             let found;
@@ -108,7 +119,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
                 productOptions: [{ name: "Title", values: [{ name: "Default Title" }] }],
                 variants: [{ optionValues: [{ optionName: "Title", name: "Default Title" }], price: String(item.price), sku: item.sku,
                     inventoryItem: { cost: String(item.cost), tracked: false, requiresShipping: true, measurement: { weight: { value: item.weight, unit: "KILOGRAMS" } } } }] } });
-            if (productSet?.userErrors?.length || !productSet?.product?.id) throw new PublishError("Shopify: رفض المتجر بيانات المنتج");
+            if (productSet?.userErrors?.length || !productSet?.product?.id) throw new PublishError("Shopify: رفض المتجر بيانات المنتج" + (productSet?.userErrors?.length ? " (" + String(productSet.userErrors[0].message).slice(0, 120) + ")" : ""));
             const id = productSet.product.id;
             if (profile) {
                 const { deliveryProfileUpdate } = await this.graphql(`mutation($id: ID!, $profile: DeliveryProfileInput!) {
@@ -120,11 +131,9 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
                 }
             }
             if (visible) {
-                const { publications } = await this.graphql("query { publications(first: 20) { nodes { id name } } }");
-                const online = publications?.nodes?.find(node => node.name === "Online Store");
-                if (!online) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني");
+                const publicationId = await this.onlineStore();
                 const { publishablePublish } = await this.graphql(`mutation($id: ID!, $input: [PublicationInput!]!) {
-                    publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: online.id }] });
+                    publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId }] });
                 if (publishablePublish?.userErrors?.length) throw new PublishError("Shopify: أُنشئ المنتج ولم يُنشر في القناة");
             }
             return { id, url: "https://" + env.NEXUS_SHOPIFY_SHOP + "/products/" + handle };

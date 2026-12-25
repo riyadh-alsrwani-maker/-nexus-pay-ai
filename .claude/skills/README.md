@@ -2,6 +2,8 @@
 
 `nexus-ai-design` is the NEXUS design system skill (use it for any UI work in this repository).
 
+`miracle-lessons` lists our own past mistakes with the check that prevents each one. `CLAUDE.md` loads it in every session.
+
 ## Marketing team (Anthropic knowledge-work plugins)
 `brand-review`, `campaign-plan`, `competitive-brief`, `content-creation`, `draft-content`, `email-sequence`,
 `performance-report` and `seo-audit` are copied unchanged from https://github.com/anthropics/knowledge-work-plugins

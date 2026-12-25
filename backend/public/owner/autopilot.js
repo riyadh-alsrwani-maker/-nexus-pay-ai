@@ -65,6 +65,8 @@ window.autopilotUI = (() => {
         const cheaper = data.lastRun?.supplierStats?.cheaper;
         if (!data.running && cheaper?.count) $("ap-state").textContent += ` ${cheaper.count} من المنتجات شحنها أرخص بكثير إذا انتظر العميل حتى ${cheaper.days} يومًا: متوسط ${Math.round(cheaper.then / cheaper.count)} ريالًا بدل ${Math.round(cheaper.now / cheaper.count)}.`;
         if (!data.running && data.lastRun?.refusals?.length) $("ap-state").textContent += " أسباب الرفض: " + data.lastRun.refusals.map(x => x.name + " (" + x.reason.replace(/[.،\s]+$/, "") + ")").join("؛ ") + ".";
+        if (!data.running && data.lastRun?.storeError) $("ap-state").textContent += " لم تُضف منتجات: " + data.lastRun.storeError;
+        if (!data.running && data.lastRun?.notListed?.length) $("ap-state").textContent += " لم تصل المتجر: " + data.lastRun.notListed.map(x => x.name + " (" + x.reason.replace(/[.،\s]+$/, "") + ")").join("؛ ") + ". تُعاد المحاولة في الدورة القادمة.";
         if (!data.running && data.lastRun?.swapped) $("ap-state").textContent += " استبدل الوكلاء منتجًا في المتجر بمنتج أقوى.";
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
         if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";

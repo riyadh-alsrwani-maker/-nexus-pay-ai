@@ -8,7 +8,7 @@ const Database = require("better-sqlite3");
 const rules = require("../services/profitRules");
 const { createAutopilot } = require("../services/autopilot");
 const { createAutopilotRouter } = require("../routes/autopilot");
-const { createPublisher } = require("../services/storePublisher");
+const { createPublisher, PublishError } = require("../services/storePublisher");
 const { createProviders } = require("../agents/providers");
 
 const row = (sku, extra = {}) => ({ sku, name: "منظم مكتب خشبي", category: "المنزل", supplier: "مورد", cost: "60", shipping: "25", stock: "40", weight: "0.5",
@@ -415,4 +415,35 @@ test("the owner's switch to auto is applied once to saved settings, and his late
     assert.deepEqual((({ enabled, autoSource, mode, stores, maxProducts }) => ({ enabled, autoSource, mode, stores, maxProducts }))(pilot.settings(1)), { enabled: true, autoSource: true, mode: "auto", stores: ["shopify"], maxProducts: 7 });
     pilot.update(1, { mode: "review" }); pilot.close();
     pilot = open(); assert.equal(pilot.settings(1).mode, "review"); pilot.close();
+});
+
+test("Shopify's online store is found whatever language the admin uses", async () => {
+    const env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "id", NEXUS_SHOPIFY_CLIENT_SECRET: "s" };
+    const shop = names => { const published = [], publisher = createPublisher({ env, fetchImpl: async (url, options) => {
+        if (url.endsWith("/access_token")) return Response.json({ access_token: "t", expires_in: 3600 });
+        const { query, variables } = JSON.parse(options.body);
+        if (query.includes("productSet(")) return Response.json({ data: { productSet: { product: { id: "p", variants: { nodes: [{ id: "v" }] } }, userErrors: [] } } });
+        if (query.includes("publishablePublish(")) { published.push(variables.input[0].publicationId); return Response.json({ data: { publishablePublish: { userErrors: [] } } }); }
+        const nodes = names.map(([name, handle], i) => query.includes("handle") ? { id: "pub" + i, catalog: { apps: { nodes: [{ handle }] } } } : { id: "pub" + i, name });
+        return Response.json({ data: { shop: { name: "MIRACLE", currencyCode: "SAR" }, publications: { nodes } } });
+    } }); return { publisher, published }; };
+    for (const name of ["Online Store", "المتجر الإلكتروني", "Boutique en ligne"]) {
+        const { publisher, published } = shop([["نقطة البيع", "pos"], [name, "online_store"]]);
+        await publisher.check("shopify");
+        await publisher.list("shopify", { sku: "A1", title: "x", html: "", price: 9, cost: 3, weight: 1, image: "https://a.example/1.jpg" }, true);
+        assert.deepEqual(published, ["pub1"], name);
+    }
+    await assert.rejects(shop([["نقطة البيع", "pos"]]).publisher.check("shopify"), /قناة/);
+});
+
+test("a product that did not reach the store is reported with its reason and tried again, not left behind", async () => {
+    for (const where of ["check", "list"]) {
+        let broken = true; const listed = [], fail = () => { if (broken) throw new PublishError("Shopify: لم أجد قناة المتجر الإلكتروني"); };
+        const { pilot, say } = setup({ publisher: { configured: () => true, async hide() {}, async check() { if (where === "check") fail(); }, async list(store) { if (where === "list") fail(); listed.push(store); return { id: "9", url: null }; } } });
+        pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"], dailyLimit: 1 });
+        const why = run => run.storeError ?? run.notListed[0]?.reason ?? ""; assert.match(why(await pilot.start(1)), /لم أجد قناة/); assert.equal(listed.length, 0);
+        say.now += 4 * 3_600_000; assert.match(why(await pilot.start(1)), /لم أجد قناة/, "still said on every cycle");
+        broken = false; say.now += 4 * 3_600_000; const fixed = await pilot.start(1);
+        assert.deepEqual([listed.length, fixed.listed, fixed.notListed.length, pilot.view(1).items[0].status], [1, 1, 0, "published"], where); pilot.close();
+    }
 });
