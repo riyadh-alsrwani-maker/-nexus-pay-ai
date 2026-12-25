@@ -386,7 +386,9 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         await settle(owner, settled);
         // No store can take a product now, so no paid research is spent on new ones.
         if (s.mode === "auto") try { await storesFor(s); } catch (error) { if (!(error instanceof CycleError)) throw error; return { ideas: 0, prepared: 0, ...settled, notListed: [], storeError: error.message, ...supply }; }
-        const slots = slotsLeft(owner, s), today = leftToday(owner, s), pool = candidates(owner, s);
+        const slots = slotsLeft(owner, s), today = leftToday(owner, s), all = candidates(owner, s);
+        // Without the owner nothing that needs a licence can be sold, so the agents never see it. Otherwise their few choices go to it.
+        const pool = s.mode === "auto" ? all.filter(item => !rules.needsReview(item)) : all, regulated = all.length - pool.length;
         // A full store may still trade one product for a stronger one, after the old one has had a week to sell.
         const tradable = slots > 0 || !rules.goesLive(s.mode) || !pool.length ? [] : db.prepare(`SELECT i.id, i.sku, i.price, p.name FROM autopilot_items i JOIN supplier_products p ON p.owner_id=i.owner_id AND p.sku=i.sku
             WHERE i.owner_id=? AND i.status='published' AND i.created_at<? ORDER BY i.created_at LIMIT 6`).all(owner, new Date(clock() - TRIAL_MS).toISOString());
@@ -417,6 +419,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         const tries = slots > 0 ? Math.min(TRIES_PER_CYCLE, pool.length) : room;
         const rank = found => (Array.isArray(found) ? found : []).filter(pick => bySku.has(pick?.sku) && Number(pick.score) >= rules.MIN_SCORE)
             .filter((pick, i, all) => all.findIndex(other => other.sku === pick.sku) === i).sort((a, b) => b.score - a.score).slice(0, tries);
+        const low = new Set(), weigh = found => { for (const pick of Array.isArray(found) ? found : []) if (bySku.has(pick?.sku) && !(Number(pick.score) >= rules.MIN_SCORE)) low.add(pick.sku); };
+        weigh(research.picks);
         let picks = rank(research.picks);
         // Web evidence rarely names a supplier's exact item. When it names too few, the scout judges the catalogue itself, and the approval agent
         // still checks each choice against the local market before anything is listed.
@@ -427,10 +431,11 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                 "Return ONLY JSON, reasons in Arabic: {\"picks\":[{\"sku\":\"\",\"score\":0-100,\"why\":\"\"}]}",
                 `Return up to ${tries} picks, best first. Prefer products that are hard to find locally; common cheap goods are usually sold for less by local shops and get rejected. Score ${rules.MIN_SCORE} or more only for a product you would really sell. In why, give the product's practical benefit; never claim sales figures, trends or proof of demand. Skip medicine, supplements, tobacco, weapons, adult items and brand copies.`].filter(Boolean).join("\n"), false)
                 .catch(error => { if (error instanceof CycleError) return {}; throw error; }); // the ideas are saved; the next cycle chooses again
+            weigh(chosen.picks);
             const have = new Set(picks.map(pick => pick.sku));
             picks = [...picks, ...rank(chosen.picks).filter(pick => !have.has(pick.sku))].slice(0, tries);
         }
-        const result = { ideas: ideas.length, catalogue: pool.length, picked: picks.length, prepared: 0, refusals: [], ...settled, ...supply };
+        const result = { ideas: ideas.length, catalogue: pool.length, regulated, picked: picks.length, weak: low.size, prepared: 0, refusals: [], ...settled, ...supply };
         const insert = db.prepare(`INSERT INTO autopilot_items(id,owner_id,sku,status,price,margin,profit,score,why,copy,note,verdict,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
         for (const pick of picks) {
@@ -448,6 +453,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                 insert.run(crypto.randomUUID(), owner, item.sku, "rejected", item.offer.price, item.offer.percent, item.offer.profit, score, line(pick.why, 400),
                     JSON.stringify({ title: item.name, intro: "", benefits: [], reel: [], caption: "", faq: [] }), REFUSED + "يحتاج ترخيصًا أو فحص سلامة أو حقوق علامة", null, iso(), iso());
                 result.rejected++;
+                result.refusals.push({ name: item.name.slice(0, 60), reason: "يحتاج ترخيصًا أو فحص سلامة أو حقوق علامة" });
                 continue;
             }
             const verdict = licence ? null : await decideOn(owner, item, item.offer, settings(owner)), offer = verdict?.offer ?? item.offer;
@@ -492,8 +498,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const askSupplier = owner => db.prepare("UPDATE autopilot_settings SET last_sync=NULL WHERE owner_id=?").run(owner);
     // One line per change in the server log, so a closed store can be traced without opening the portal.
     let reported;
-    function report({ message, storeError, prepared = 0, listed = 0, catalogue = 0, picked = 0, approved = 0, rejected = 0, held = 0, undecided = 0, refusals = [], notListed = [], full, doneToday }) {
-        const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}, on offer ${catalogue}, chosen ${picked}`
+    function report({ message, storeError, prepared = 0, listed = 0, catalogue = 0, regulated = 0, picked = 0, weak = 0, approved = 0, rejected = 0, held = 0, undecided = 0, refusals = [], notListed = [], full, doneToday }) {
+        const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}, on offer ${catalogue}` + (regulated ? `, need a licence ${regulated}` : "") + `, chosen ${picked}` + (weak ? `, scored too low ${weak}` : "")
             + Object.entries({ approved, rejected, held, undecided }).map(([name, count]) => count ? `, ${name} ${count}` : "").join("") + (full ? ", store full" : "") + (doneToday ? ", daily limit reached" : "")
             + refusals.map(({ name, reason }) => " · " + name + ": " + reason).join("") + (notListed[0] ? ", not listed: " + notListed[0].reason : ""));
         if (line !== reported) console.log(reported = line);

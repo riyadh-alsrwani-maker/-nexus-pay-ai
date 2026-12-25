@@ -379,8 +379,8 @@ test("a refused Shopify link says what to do and repeats nothing the store sent"
     for (const [body, wanted] of [['{"error":"app_not_installed"} hidden-value', /غير مثبّت.*ينتهي بـ nt-id/], ['{"error":"shop_not_permitted"}', /ليسا في المؤسسة نفسها/], ['{"error":"application_cannot_be_found"}', /لا يعرف.*ينتهي بـ nt-id/], ['{"error":"invalid_client"}', /غير صحيح/], ["<html>other hidden-value</html>", /HTTP 400/]]) await assert.rejects(ask(body), error => wanted.test(error.message) && !error.message.includes("hidden-value"));
 });
 
-test("auto mode never waits for the owner: regulated, held and over-claiming products are refused, not published", async () => {
-    for (const [extra, options] of [[{ name: "عطر عود فاخر" }, {}], [{}, { verdict: { decision: "hold", reason: "حقوق علامة" } }], [{}, { text: copy({ intro: "يعالج آلام الظهر" }) }]]) {
+test("auto mode never waits for the owner: held and over-claiming products are refused, not published", async () => {
+    for (const [extra, options] of [[{}, { verdict: { decision: "hold", reason: "حقوق علامة" } }], [{}, { text: copy({ intro: "يعالج آلام الظهر" }) }]]) {
         const { pilot, calls } = setup(options);
         pilot.importRows(1, [row("A1", extra)]);
         pilot.update(1, { enabled: true, mode: "auto" });
@@ -573,4 +573,20 @@ test("the server log shows why a cycle added nothing: what was on offer, chosen 
     pilot.importRows(1, [row("A1")]);
     await pilot.start(1);
     assert.match(lines.at(-1), /prepared 0, listed 0, on offer 1, chosen 1, rejected 1.*أرخص في المتاجر المحلية/);
+});
+
+test("in auto mode products that need a licence are never offered to the agents, so they do not use up a cycle", async t => {
+    const { pilot, calls } = setup({ picks: [{ sku: "P1", score: 95, why: "x" }, { sku: "A1", score: 80, why: "x" }, { sku: "B1", score: 60, why: "x" }] }), lines = [], original = console.log;
+    console.log = line => lines.push(String(line)); t.after(() => { console.log = original; pilot.close(); });
+    pilot.importRows(1, [row("P1", { name: "عطر عود فاخر" }), row("A1"), row("B1")]);
+    pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    assert.ok(calls.asked.every(({ input }) => !input.includes("P1")));
+    assert.deepEqual(calls.list.map(({ item }) => item.sku), ["A1"]);
+    assert.match(lines.at(-1), /on offer 2, need a licence 1, chosen 1, scored too low 1/);
+    // An owner who reviews products himself still gets them, marked for a check.
+    const other = setup({ picks: [{ sku: "P1", score: 95, why: "x" }] }); t.after(() => other.pilot.close());
+    other.pilot.importRows(1, [row("P1", { name: "عطر عود فاخر" })]); other.pilot.update(1, { enabled: true, mode: "review" });
+    await other.pilot.start(1);
+    assert.match(other.pilot.view(1).items[0].note, /ترخيص/);
 });
