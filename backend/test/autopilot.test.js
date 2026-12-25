@@ -505,7 +505,7 @@ test("research can run every 3 minutes while CJ keeps its own two-hour pace", as
     const cj = searches.length, ai = asked.length; assert.ok(cj > 0 && ai > 0);
     say.now += 2 * 60_000; assert.equal(pilot.tick(), false);
     say.now += 60_000 - 40; assert.equal((await pilot.tick()).ok, true); // a timer that fires a moment early does not skip a turn
-    assert.ok(asked.length > ai); assert.equal(searches.length, cj);
+    assert.equal(asked.length, ai); assert.equal(searches.length, cj); // the turn ran; with nothing new to judge it cost no request
     say.now += 2 * 3_600_000; await pilot.tick(); assert.ok(searches.length > cj);
     // The owner's own button, and new countries, ask CJ at once.
     let before = searches.length; await pilot.start(1); assert.ok(searches.length > before);
@@ -601,8 +601,36 @@ test("with 3-minute research a product the agents passed over is not paid for ag
     assert.equal(quiet.count, 0); assert.equal(quiet.result.waiting, true); assert.equal(quiet.result.judged, 2);
     pilot.importRows(1, [row("B1", { shipping: "5" })]); // cheaper now: worth another look
     const again = await asked(later);
-    assert.equal(again.count, 2); assert.ok(!calls.asked.at(-1).input.includes("A1 |")); assert.ok(calls.asked.at(-1).input.includes("B1 |"));
+    assert.equal(again.count, 1); assert.ok(!calls.asked.at(-1).input.includes("A1 |")); assert.ok(calls.asked.at(-1).input.includes("B1 |"));
     assert.equal((await asked(later)).count, 0);
     assert.equal((await asked(() => pilot.start(1))).count, 2, "the owner's own button looks at everything again");
     say.now += 24 * 3_600_000; assert.equal((await asked(later)).count, 2);
+});
+
+test("with 3-minute research the web is searched for ideas every two hours, and the turns between only judge the catalogue", async t => {
+    const { pilot, calls, say } = setup({ picks: [] }); t.after(() => pilot.close());
+    const turn = async run => { const before = calls.asked.length; const result = await (run ?? (() => { say.now += 3 * 60_000; return pilot.tick(); }))(); return { result, web: calls.asked.slice(before).map(call => Boolean(call.options?.webSearch)) }; };
+    pilot.importRows(1, [row("A1")]);
+    pilot.update(1, { enabled: true, mode: "auto", everyHours: rules.FASTEST });
+    assert.deepEqual((await turn(() => pilot.tick())).web, [true, false]);
+    pilot.importRows(1, [row("B1")]);
+    const next = await turn();
+    assert.deepEqual(next.web, [false]); assert.match(calls.asked.at(-1).input, /B1 \|/); assert.equal(next.result.ideas, 0);
+    assert.equal(pilot.view(1).ideas.length, 1, "the ideas found earlier stay");
+    pilot.importRows(1, [row("C1")]); say.now += 2 * 3_600_000;
+    assert.deepEqual((await turn()).web, [true, false]);
+    pilot.importRows(1, [row("D1")]);
+    assert.deepEqual((await turn(() => pilot.start(1))).web, [true, false], "the owner's own button searches again");
+});
+
+test("with 3-minute research a failed judging turn says why instead of reporting an empty choice", async t => {
+    const db = new Database(":memory:"), say = { now: T0, broken: false }, tasks = new Map();
+    const runtime = { activeOwnerId: () => 1, ready: () => true,
+        submit(_o, agent) { const id = String(tasks.size + 1); tasks.set(id, say.broken ? { status: "failed", error: "Provider request limit reached" } : { status: "completed", text: JSON.stringify({ ideas: [{ name: "x", why: "y" }], picks: [] }) }); return id; },
+        result: (_o, id) => tasks.get(id) };
+    const pilot = createAutopilot(db, { runtime, clock: () => say.now, pollMs: 1, publisher: { configured: () => true, async list() { return { id: "9", url: "" }; }, async hide() {} } }); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode: "auto", everyHours: rules.FASTEST });
+    await pilot.tick(); pilot.importRows(1, [row("B1")]); say.broken = true; say.now += 3 * 60_000;
+    const result = await pilot.tick();
+    assert.equal(result.ok, false); assert.match(result.message, /limit/);
 });
