@@ -490,6 +490,13 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     }
 
     const askSupplier = owner => db.prepare("UPDATE autopilot_settings SET last_sync=NULL WHERE owner_id=?").run(owner);
+    // One line per change in the server log, so a closed store can be traced without opening the portal.
+    let reported;
+    function report({ message, storeError, prepared = 0, listed = 0, notListed = [], full, doneToday }) {
+        const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}` + (full ? ", store full" : "") + (doneToday ? ", daily limit reached" : "")
+            + (notListed[0] ? ", not listed: " + notListed[0].reason : ""));
+        if (line !== reported) console.log(reported = line);
+    }
     function start(owner, { scheduled = false } = {}) {
         if (closed || running.has(owner)) return false;
         if (!scheduled) askSupplier(owner); // started by hand or by the CEO: fresh supplier products too
@@ -500,6 +507,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             return { ...supplies.get(owner), ok: false, message: error instanceof CycleError ? error.message : "حدث خطأ غير متوقع في الدورة." };
         }).then(outcome => {
             if (!closed) db.prepare("UPDATE autopilot_settings SET store_closed=? WHERE owner_id=?").run(outcome.storeError ? 1 : 0, owner);
+            report(outcome);
             lastRun.set(owner, { at: iso(), ...outcome }); running.delete(owner); return outcome;
         });
         running.set(owner, job);

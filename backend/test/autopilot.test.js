@@ -532,3 +532,19 @@ test("a wrong Shopify secret is named as such, and spaces copied with the ID or 
     assert.equal(sent[0][0], "https://q0ek0y-h5.myshopify.com/admin/oauth/access_token");
     assert.equal(sent[0][1].client_id, "25a9e5515"); assert.equal(sent[0][1].client_secret, "s3cret");
 });
+
+test("the server log says how each cycle ended, once per change, so a closed store can be traced", async t => {
+    const shop = { reason: "Shopify: السر غير صحيح" }, lines = [], original = console.log;
+    const { pilot } = setup({ publisher: { configured: store => store === "shopify", async check() { if (shop.reason) throw new PublishError(shop.reason); },
+        async list() { return { id: "9", url: "https://store.example/9" }; }, async hide() {} } });
+    console.log = line => lines.push(String(line)); t.after(() => { console.log = original; pilot.close(); });
+    pilot.importRows(1, [row("A1")]);
+    pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1); await pilot.start(1);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^Autopilot: .*السر غير صحيح/);
+    shop.reason = null;
+    await pilot.start(1);
+    assert.equal(lines.length, 2);
+    assert.match(lines[1], /prepared 1, listed 1/);
+});
