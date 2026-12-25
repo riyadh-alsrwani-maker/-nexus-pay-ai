@@ -20,6 +20,8 @@ const photos = item => item.images?.length ? item.images : [item.image];
 const US_PROFILE = "MIRACLE US";
 function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
     let shopifyToken = null;
+    // Spaces and line breaks come along easily when a value is pasted into Railway.
+    const link = { get shop() { return (env.NEXUS_SHOPIFY_SHOP ?? "").trim(); }, get clientId() { return (env.NEXUS_SHOPIFY_CLIENT_ID ?? "").trim(); }, get clientSecret() { return (env.NEXUS_SHOPIFY_CLIENT_SECRET ?? "").trim(); } };
 
     async function call(store, url, { method = "GET", headers = {}, body } = {}) {
         let response;
@@ -32,11 +34,11 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             // Shopify answers a refused link with a short code; only the known ones are turned into advice, the rest stays unread.
             const said = store === "Shopify" && response.status === 400 && url.endsWith("/access_token") ? String((await response.text().catch(() => "")).slice(0, 4000)) : (await response.body?.cancel().catch(() => {}), "");
             // The client ID is public. Its last characters let the owner compare it with the app in Shopify.
-            const used = "المعرّف في Railway ينتهي بـ " + String(env.NEXUS_SHOPIFY_CLIENT_ID).slice(-5);
+            const used = "المعرّف في Railway ينتهي بـ " + link.clientId.slice(-5);
             if (/shop_not_permitted/i.test(said)) throw new PublishError("Shopify: التطبيق والمتجر ليسا في المؤسسة نفسها في Dev Dashboard. " + used);
             if (/application_cannot_be_found/i.test(said)) throw new PublishError("Shopify: لا يعرف Shopify تطبيقًا بهذا المعرّف. " + used);
             if (/app_not_installed|not installed/i.test(said)) throw new PublishError("Shopify: التطبيق صاحب هذا المعرّف غير مثبّت على المتجر. " + used);
-            if (/invalid_client|client_secret/i.test(said)) throw new PublishError("Shopify: معرّف التطبيق أو سرّه غير صحيح في Railway");
+            if (/invalid_client|client[_ ]secret/i.test(said)) throw new PublishError("Shopify: السر (NEXUS_SHOPIFY_CLIENT_SECRET) غير صحيح أو يخص تطبيقًا آخر. انسخه من صفحة إعدادات MIRACLE Agents إلى Railway. " + used);
             throw new PublishError(store + ": " + (response.status === 401 || response.status === 403 ? "رمز الربط غير صالح أو انتهت صلاحيته" :
                 response.status === 422 ? "رفض المتجر بيانات المنتج" : "رد المتجر HTTP " + response.status));
         }
@@ -68,17 +70,17 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
     };
 
     const shopify = {
-        configured: () => /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(env.NEXUS_SHOPIFY_SHOP ?? "") && Boolean(env.NEXUS_SHOPIFY_CLIENT_ID && env.NEXUS_SHOPIFY_CLIENT_SECRET),
+        configured: () => /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(link.shop) && Boolean(link.clientId && link.clientSecret),
         async token() {
             if (shopifyToken && shopifyToken.until > clock()) return shopifyToken.value;
-            const result = await call("Shopify", "https://" + env.NEXUS_SHOPIFY_SHOP + "/admin/oauth/access_token", { method: "POST",
-                body: { client_id: env.NEXUS_SHOPIFY_CLIENT_ID, client_secret: env.NEXUS_SHOPIFY_CLIENT_SECRET, grant_type: "client_credentials" } });
+            const result = await call("Shopify", "https://" + link.shop + "/admin/oauth/access_token", { method: "POST",
+                body: { client_id: link.clientId, client_secret: link.clientSecret, grant_type: "client_credentials" } });
             if (!result.access_token) throw new PublishError("Shopify: لم يصدر رمز وصول");
             shopifyToken = { value: result.access_token, until: clock() + Math.max(60, (Number(result.expires_in) || 3600) - 300) * 1000 };
             return shopifyToken.value;
         },
         async graphql(query, variables) {
-            const result = await call("Shopify", "https://" + env.NEXUS_SHOPIFY_SHOP + "/admin/api/" + SHOPIFY_VERSION + "/graphql.json",
+            const result = await call("Shopify", "https://" + link.shop + "/admin/api/" + SHOPIFY_VERSION + "/graphql.json",
                 { method: "POST", headers: { "X-Shopify-Access-Token": await this.token() }, body: { query, variables } });
             if (result.errors || !result.data) throw new PublishError("Shopify: رفض المتجر الطلب (تحقق من الصلاحيات)");
             return result.data;
@@ -140,7 +142,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
                     publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId }] });
                 if (publishablePublish?.userErrors?.length) throw new PublishError("Shopify: أُنشئ المنتج ولم يُنشر في القناة");
             }
-            return { id, url: "https://" + env.NEXUS_SHOPIFY_SHOP + "/products/" + handle };
+            return { id, url: "https://" + link.shop + "/products/" + handle };
         },
         async hide(id) {
             const { productUpdate } = await this.graphql("mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { userErrors { message } } }",

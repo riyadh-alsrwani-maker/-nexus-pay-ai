@@ -521,3 +521,14 @@ test("the live settings move to 3-minute research once, and the owner can change
     pilot.update(1, { everyHours: 4 }); pilot.close();
     pilot = open(); assert.equal(pilot.settings(1).everyHours, 4); pilot.close();
 });
+
+test("a wrong Shopify secret is named as such, and spaces copied with the ID or secret do no harm", async () => {
+    const env = { NEXUS_SHOPIFY_SHOP: " q0ek0y-h5.myshopify.com ", NEXUS_SHOPIFY_CLIENT_ID: " 25a9e5515\n", NEXUS_SHOPIFY_CLIENT_SECRET: " s3cret \n" }, sent = [];
+    // The answer Shopify gave on 2026-12-25 to the right ID with a wrong secret.
+    const publisher = createPublisher({ env, fetchImpl: async (url, options) => { sent.push([url, JSON.parse(options.body)]);
+        return new Response(JSON.stringify({ error: "invalid_request", error_description: "Missing or invalid client secret" }), { status: 400, headers: { "Content-Type": "application/json" } }); } });
+    assert.equal(publisher.configured("shopify"), true);
+    await assert.rejects(publisher.check("shopify"), error => error instanceof PublishError && /السر/.test(error.message) && /e5515$/.test(error.message) && !/s3cret/.test(error.message));
+    assert.equal(sent[0][0], "https://q0ek0y-h5.myshopify.com/admin/oauth/access_token");
+    assert.equal(sent[0][1].client_id, "25a9e5515"); assert.equal(sent[0][1].client_secret, "s3cret");
+});
