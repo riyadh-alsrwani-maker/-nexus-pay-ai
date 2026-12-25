@@ -47,7 +47,7 @@ function findJson(text, key) {
     return best;
 }
 
-function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date.now, pollMs = 3000, taskTimeoutMs = 12 * 60_000, intervalMs = 10 * 60_000 }) {
+function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date.now, pollMs = 3000, taskTimeoutMs = 12 * 60_000, intervalMs = 3 * 60_000 }) {
     db.exec(`
         CREATE TABLE IF NOT EXISTS autopilot_settings (owner_id INTEGER PRIMARY KEY, state TEXT NOT NULL, last_day TEXT);
         CREATE TABLE IF NOT EXISTS supplier_products (owner_id INTEGER NOT NULL, sku TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
@@ -62,6 +62,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     if (!db.prepare("PRAGMA table_info(autopilot_items)").all().some(column => column.name === "verdict")) db.exec("ALTER TABLE autopilot_items ADD COLUMN verdict TEXT");
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "origin")) db.exec("ALTER TABLE supplier_products ADD COLUMN origin TEXT NOT NULL DEFAULT 'CN'");
     if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "last_run")) db.exec("ALTER TABLE autopilot_settings ADD COLUMN last_run INTEGER");
+    if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "store_closed")) db.exec("ALTER TABLE autopilot_settings ADD COLUMN store_closed INTEGER NOT NULL DEFAULT 0");
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "images")) {
         db.exec("ALTER TABLE supplier_products ADD COLUMN images TEXT");
         // Unused choices were fetched with one picture; they are fetched again with their gallery.
@@ -74,9 +75,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const day = at => new Date(at + 3 * 3_600_000).toISOString().slice(0, 10); // Riyadh day
     const running = new Map();
     const lastRun = new Map(), supplies = new Map();
+    const rounds = new Map(), lastRound = new Map(); // a cycle waits for a running round, so one product is never listed twice
     let closed = false, studyTurn = 0, browseTurn = Math.floor(clock() / 3_600_000) % (BROWSE.length * 5);
 
-    const readSettings = db.prepare("SELECT state, last_run FROM autopilot_settings WHERE owner_id=?");
+    const readSettings = db.prepare("SELECT state, last_run, store_closed FROM autopilot_settings WHERE owner_id=?");
     // The settings as one product sees them: only the countries its warehouse serves. Imported lists have no warehouse, so they keep all.
     const laneFor = (product, s) => product.supplier === AUTO_SUPPLIER ? { ...s, origin: product.origin, countries: rules.lanes(s).find(lane => lane.origin === product.origin)?.countries ?? [] } : s;
     const refreshed = async (product, s) => { const lane = laneFor(product, s); return (lane.countries.length ? await supplier.refresh(product.sku, lane) : null) ?? { ...product, stock: 0 }; };
@@ -479,10 +481,13 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         if (closed || running.has(owner)) return false;
         db.prepare("UPDATE autopilot_settings SET last_run=? WHERE owner_id=?").run(clock(), owner);
         supplies.delete(owner);
-        const job = cycle(owner).then(result => ({ ok: true, ...result }), error => {
+        const job = (rounds.get(owner) ?? Promise.resolve()).then(() => cycle(owner)).then(result => ({ ok: true, ...result }), error => {
             if (!(error instanceof CycleError)) console.error("Autopilot cycle failed:", error?.message);
             return { ...supplies.get(owner), ok: false, message: error instanceof CycleError ? error.message : "حدث خطأ غير متوقع في الدورة." };
-        }).then(outcome => { lastRun.set(owner, { at: iso(), ...outcome }); running.delete(owner); return outcome; });
+        }).then(outcome => {
+            if (!closed) db.prepare("UPDATE autopilot_settings SET store_closed=? WHERE owner_id=?").run(outcome.storeError ? 1 : 0, owner);
+            lastRun.set(owner, { at: iso(), ...outcome }); running.delete(owner); return outcome;
+        });
         running.set(owner, job);
         return job;
     }
@@ -494,11 +499,38 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         if (clock() < dueAt(owner)) return false;
         return start(owner);
     }
-    const timer = setInterval(() => { try { tick(); } catch (error) { console.error("Autopilot tick failed:", error?.message); } }, intervalMs);
+    // Between cycles: store work only, with no AI request and no supplier search, so it can run every few minutes.
+    async function work(owner) {
+        await protect(owner);
+        const s = settings(owner), closedStore = Boolean(readSettings.get(owner)?.store_closed);
+        const waiting = !rules.goesLive(s.mode) ? [] : db.prepare(`SELECT i.id, p.name FROM autopilot_items i JOIN supplier_products p ON p.owner_id=i.owner_id AND p.sku=i.sku
+            WHERE i.owner_id=? AND i.status='review' AND i.note IS NULL AND i.verdict LIKE '%"decision":"approve"%' ORDER BY i.created_at LIMIT ?`).all(owner, PENDING_PER_CYCLE);
+        if (!closedStore && !waiting.length) return false;
+        try { await storesFor(s); } catch (error) { if (!(error instanceof CycleError)) throw error; return false; }
+        if (closedStore) return true; // the last cycle stopped at the store, and it is open now
+        for (const item of waiting) {
+            if (closed || !settings(owner).enabled) break;
+            try { await listItem(owner, item.id, true); } catch (error) { if (!(error instanceof CycleError)) throw error; } // the next cycle reports the reason
+        }
+        return false;
+    }
+    async function round() {
+        const owner = runtime.activeOwnerId();
+        if (closed || !owner || !settings(owner).enabled || running.has(owner) || rounds.has(owner)) return false;
+        const job = work(owner).finally(() => rounds.delete(owner));
+        rounds.set(owner, job.catch(() => {}));
+        const reopened = await job;
+        lastRound.set(owner, iso());
+        if (reopened && runtime.ready()) await start(owner);
+        return true;
+    }
+    const timer = setInterval(() => {
+        try { if (!tick()) round().catch(error => console.error("Autopilot round failed:", error?.message)); } catch (error) { console.error("Autopilot tick failed:", error?.message); }
+    }, intervalMs);
     timer.unref();
 
     return {
-        CycleError, start, tick, protect, importRows, listItem, hideItem, settings,
+        CycleError, start, tick, round, protect, importRows, listItem, hideItem, settings,
         update(owner, input) {
             const before = settings(owner), next = rules.cleanSettings(input, before);
             saveSettings.run(owner, JSON.stringify(next));
@@ -509,7 +541,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         view(owner) {
             const s = settings(owner);
             const total = db.prepare("SELECT COUNT(*) n FROM supplier_products WHERE owner_id=?").get(owner).n;
-            return { settings: s, ready: runtime.ready(), running: running.has(owner), lastRun: lastRun.get(owner) ?? null,
+            return { settings: s, ready: runtime.ready(), running: running.has(owner), lastRun: lastRun.get(owner) ?? null, roundMinutes: intervalMs / 60_000, lastRound: lastRound.get(owner) ?? null,
                 nextRun: s.enabled && runtime.ready() ? new Date(Math.max(clock(), dueAt(owner))).toISOString() : null,
                 stores: rules.STORES.map(id => ({ id, configured: publisher.configured(id) })),
                 supplier: { configured: Boolean(supplier?.configured()) },

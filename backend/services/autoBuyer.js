@@ -15,7 +15,7 @@ class Closed extends Error {}
 const STAGE = { CREATED: "أُنشئ ولم يدخل السلة", IN_CART: "في السلة", UNPAID: "ينتظر الدفع", CANCELLED: "ملغى", TRASH: "محذوف" };
 const stage = status => STAGE[status] ?? "غير معروفة";
 
-function createAutoBuyer(db, { supplier, publisher, owner: activeOwner, selling, clock = Date.now, intervalMs = 5 * MINUTE }) {
+function createAutoBuyer(db, { supplier, publisher, owner: activeOwner, selling, clock = Date.now, intervalMs = 3 * MINUTE }) {
     db.exec(`CREATE TABLE IF NOT EXISTS purchase_settings (owner_id INTEGER PRIMARY KEY, state TEXT NOT NULL, since TEXT, rehearsal TEXT);
         CREATE TABLE IF NOT EXISTS supplier_orders (id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','paying','paid','shipped','closed')),
             cj_id TEXT, amount REAL NOT NULL DEFAULT 0, spent_day TEXT, note TEXT, next_at INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`);

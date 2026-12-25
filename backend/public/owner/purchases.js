@@ -17,7 +17,7 @@ window.purchasesUI = (() => {
         $("buy-state").textContent = missing.length ? "ينتظر ربط " + missing.join(" و") + " في Railway." :
             data.problem ? data.problem + "." :
             !s.enabled ? "متوقف. لن يُدفع أي مبلغ حتى تشغّله." :
-            `يعمل. يفحص الطلبات المدفوعة كل 5 دقائق. صُرف اليوم ${sar(data.spentToday)} من ${sar(s.perDay)}.`;
+            `يعمل. يفحص الطلبات المدفوعة كل 3 دقائق. صُرف اليوم ${sar(data.spentToday)} من ${sar(s.perDay)}.`;
         $("buy-rehearsal").textContent = data.busy ? "الشراء الآلي يعمل الآن…" : data.rehearsal ? (data.rehearsal.ok ? "✓ " : "✗ لم تنجح التجربة: ") + data.rehearsal.text : "لم تُجرَّب بعد.";
         $("buy-orders").replaceChildren(...(data.orders.length ? data.orders.map(order => {
             const [label, tone] = STATUS[order.status], li = el("li"), badge = el("span", label, "connect-badge"); badge.dataset.tone = tone;

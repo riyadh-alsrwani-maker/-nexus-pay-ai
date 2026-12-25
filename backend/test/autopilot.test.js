@@ -447,3 +447,49 @@ test("a product that did not reach the store is reported with its reason and tri
         assert.deepEqual([listed.length, fixed.listed, fixed.notListed.length, pilot.view(1).items[0].status], [1, 1, 0, "published"], where); pilot.close();
     }
 });
+
+test("between cycles a short round every 3 minutes works the store without spending an AI request", async () => {
+    const shop = { reason: "Shopify: غير جاهز" }, calls = { list: [], hide: [], check: 0 };
+    const publisher = { configured: store => store === "shopify", async check() { calls.check++; if (shop.reason) throw new PublishError(shop.reason); },
+        async list(store, item) { calls.list.push(item.sku); return { id: "9", url: "https://store.example/9" }; }, async hide(store, id) { calls.hide.push(id); } };
+    const { pilot, calls: { asked }, db, say } = setup({ publisher });
+    pilot.importRows(1, [row("A1")]);
+    assert.equal(await pilot.round(), false); // off: nothing runs
+    pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"] });
+    const blocked = await pilot.tick();
+    assert.match(blocked.storeError, /غير جاهز/); assert.equal(asked.length, 0);
+    // The store is still closed: one check, no agent, and no new cycle.
+    say.now += 3 * 60_000; assert.equal(await pilot.round(), true); assert.equal(asked.length, 0); assert.deepEqual(calls.list, []);
+    // It opens: the next round starts the waiting cycle at once instead of hours later.
+    shop.reason = null; say.now += 3 * 60_000; await pilot.round();
+    assert.deepEqual(calls.list, ["A1"]); assert.equal(pilot.view(1).items[0].status, "published");
+    // Stock ran out: the next round hides the product, again without an agent.
+    const before = asked.length;
+    db.prepare("UPDATE supplier_products SET stock=0 WHERE sku='A1'").run();
+    say.now += 3 * 60_000; await pilot.round();
+    assert.deepEqual(calls.hide, ["9"]); assert.equal(asked.length, before);
+    assert.equal(pilot.view(1).roundMinutes, 3); assert.equal(pilot.view(1).lastRound, new Date(say.now).toISOString());
+    pilot.close();
+});
+
+test("a store problem is remembered across a restart, and an approved product waits only for the next round", async () => {
+    const shop = { reason: "Shopify: غير جاهز" }, listed = [];
+    const publisher = { configured: store => store === "shopify", async check() { if (shop.reason) throw new PublishError(shop.reason); },
+        async list(store, item) { listed.push(item.sku); return { id: "9", url: "https://store.example/9" }; }, async hide() {} };
+    const { pilot, db, say, calls } = setup({ publisher });
+    pilot.importRows(1, [row("A1")]);
+    pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"] });
+    await pilot.tick(); pilot.close();
+    shop.reason = null; say.now += 60_000;
+    const again = createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => true, submit: (...x) => { calls.asked.push({ agent: x[1] }); return "none"; }, result: () => ({ status: "failed" }) }, clock: () => say.now, pollMs: 1, publisher });
+    await again.round();
+    assert.ok(calls.asked.length > 0); // the cycle started again right after the restart
+    // An approved product that is not in the store yet is listed by a round alone.
+    const asked = calls.asked.length;
+    db.prepare(`INSERT INTO autopilot_items(id,owner_id,sku,status,price,margin,profit,score,why,copy,note,verdict,created_at,updated_at)
+        VALUES ('i1',1,'A1','review',104,14,14,90,'',?,NULL,'{"decision":"approve"}',?,?)`).run(copy(), new Date(say.now).toISOString(), new Date(say.now).toISOString());
+    say.now += 3 * 60_000; await again.round();
+    assert.deepEqual(listed, ["A1"]); assert.equal(calls.asked.length, asked);
+    assert.equal(rules.cleanSettings({ everyHours: 1 }).everyHours, 1); assert.throws(() => rules.cleanSettings({ everyHours: 0.05 }), RangeError);
+    again.close();
+});
