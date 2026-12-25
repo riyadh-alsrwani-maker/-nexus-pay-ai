@@ -7,10 +7,11 @@ const { createCjSupplier, SupplierError, NAME } = require("../services/cjSupplie
 const { createAutopilot } = require("../services/autopilot");
 
 const variant = (sku, extra = {}) => ({ vid: "v-" + sku, variantSku: sku, variantSellPrice: 4, variantWeight: 120, inventories: [{ countryCode: "CN", totalInventory: 300 }, { countryCode: "US", totalInventory: 9 }], ...extra });
+const shots = ["https://cf.example/a.jpg", "https://cf.example/b.jpg"];
 const products = {
-    p1: { productNameEn: "Hair claw clip", categoryName: "Hair", bigImage: "https://cf.example/1.jpg", variants: [variant("CJ1")] },
-    p2: { productNameEn: "Dress", bigImage: "https://cf.example/2.jpg", variants: [variant("CJ2-S"), variant("CJ2-M")] },
-    p3: { productNameEn: "Slow box", bigImage: "https://cf.example/3.jpg", variants: [variant("CJ3")] }
+    p1: { productNameEn: "Hair claw clip", categoryName: "Hair", bigImage: "https://cf.example/1.jpg", productImageSet: shots, variants: [variant("CJ1")] },
+    p2: { productNameEn: "Dress", bigImage: "https://cf.example/2.jpg", productImageSet: shots, variants: [variant("CJ2-S"), variant("CJ2-M")] },
+    p3: { productNameEn: "Slow box", bigImage: "https://cf.example/3.jpg", productImageSet: shots, variants: [variant("CJ3")] }
 };
 function cj(override = {}) {
     const seen = [];
@@ -31,7 +32,7 @@ function cj(override = {}) {
 test("CJ feed keeps single-variant products that arrive in time, in SAR, and never orders", async () => {
     const { supplier, seen } = cj();
     const rows = await supplier.search(["hair clip"], { maxShipDays: 12, minStock: 5 });
-    assert.deepEqual(rows, [{ sku: "CJ1", name: "Hair claw clip", category: "Hair", supplier: NAME, cost: 15, shipping: 22.5, stock: 300, weight: 0.12, image: "https://cf.example/1.jpg", url: "", origin: "CN" }]);
+    assert.deepEqual(rows, [{ sku: "CJ1", name: "Hair claw clip", category: "Hair", supplier: NAME, cost: 15, shipping: 22.5, stock: 300, weight: 0.12, image: "https://cf.example/1.jpg", images: ["https://cf.example/1.jpg", ...shots], url: "", origin: "CN" }]);
     assert.equal(seen.filter(c => c.pathname.endsWith("/getAccessToken")).length, 1);
     assert.equal(seen.at(-1).headers["CJ-Access-Token"], "tok");
     assert.equal(seen.find(c => c.pathname.endsWith("/freightCalculate")).body.endCountryCode, "SA");
@@ -121,7 +122,7 @@ test("CJ search opens single-variant products first, asks for stock when it is m
         if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
         if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: list }] });
         if (pathname.endsWith("/queryByVid")) return ok([{ countryCode: "CN", totalInventoryNum: 40 }]);
-        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", variants: [variant(id, { inventories: undefined })] }); }
+        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: "Item " + id, bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: [variant(id, { inventories: undefined })] }); }
         return ok([{ logisticAging: opened.at(-1) === "u" ? "10-18" : "6-10", logisticPrice: 3 }]);
     } });
     const stats = {}, rows = await supplier.search(["box"], { maxShipDays: 12, minStock: 5, stats });
@@ -309,7 +310,7 @@ test("cheap products pass with cheap shipping; after several costly quotes the s
             const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
             if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
             if (pathname.endsWith("/listV2")) { starts.push(searchParams.get("startSellPrice")); return ok({ content: [{ productList: Array.from({ length: 20 }, (_, i) => ({ id: starts.length + "-" + i })) }] }); }
-            if (pathname.endsWith("/product/query")) { opened++; return ok({ productNameEn: "Item", bigImage: "https://a.example/1.jpg", variants: [variant(searchParams.get("pid"), { variantSellPrice: 1 })] }); }
+            if (pathname.endsWith("/product/query")) { opened++; return ok({ productNameEn: "Item", bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: [variant(searchParams.get("pid"), { variantSellPrice: 1 })] }); }
             return ok([{ logisticAging: "5-9", logisticPrice: usd }]);
         } });
         const stats = {}, rows = [...await supplier.search(["a"], { maxShipDays: 12, minStock: 5, stats }), ...await supplier.search(["b"], { maxShipDays: 12, minStock: 5, stats })];
@@ -317,4 +318,20 @@ test("cheap products pass with cheap shipping; after several costly quotes the s
     };
     assert.deepEqual(await run(4), { rows: 6, starts: ["1", "1"], opened: 6 });
     assert.deepEqual(await run(16), { rows: 0, starts: ["1", "10"], opened: 20 }); // 5 checks, then 15 of the dearer ones
+});
+
+test("a product with fewer than three photos is left out and counted", async () => {
+    for (const [set, kept] of [[["https://a.example/2.jpg"], 0], [JSON.stringify(["https://a.example/2.jpg", "https://a.example/3.jpg", "http://a.example/4.jpg"]), 1]]) {
+        const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+            const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+            if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+            if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "p1" }] }] });
+            if (pathname.endsWith("/product/query")) return ok({ productNameEn: "Item", bigImage: "https://a.example/1.jpg", productImageSet: set, variants: [variant("P1")] });
+            return ok([{ logisticAging: "7-12", logisticPrice: 5 }]);
+        } });
+        const stats = {}, rows = await supplier.search(["x"], { maxShipDays: 12, minStock: 5, stats });
+        assert.equal(rows.length, kept);
+        assert.equal(stats.photos ?? 0, 1 - kept);
+        if (kept) assert.equal(rows[0].images.length, 3);
+    }
 });

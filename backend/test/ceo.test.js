@@ -12,7 +12,7 @@ const { playbookContext } = require("../services/agentPlaybooks");
 const library = require("../data/ceoSkills.json");
 
 const ITEM = "0a1b2c3d-0000-4000-8000-000000000001";
-function setup({ ready = true, listed = "published", db = new Database(":memory:") } = {}) {
+function setup({ mode = "review", ready = true, listed = "published", db = new Database(":memory:") } = {}) {
     const tasks = new Map(), calls = [], done = [];
     let now = 1_000_000;
     const items = [{ id: ITEM, copy: { title: "موزع علب" }, price: 59, margin: 31, status: "review", listings: {}, url: "https://supplier.example/x", note: null }];
@@ -21,7 +21,7 @@ function setup({ ready = true, listed = "published", db = new Database(":memory:
         result: (_owner, id) => tasks.get(id) ?? null };
     const autopilot = { start: () => { done.push("research"); return true; }, hideItem: async () => true,
         listItem: async (_owner, id, visible) => { done.push(["publish", id, visible]); items[0].status = listed; if (listed !== "published") items[0].note = "سلة: أضف رمز الربط"; return listed; },
-        view: () => ({ settings: { enabled: true, mode: "review", minMargin: 30 }, ready: true, stores: [{ id: "salla", configured: true }], supplier: { configured: false }, catalogue: { total: 1, sellable: 1 }, items }) };
+        view: () => ({ settings: { enabled: true, mode, minMargin: 30 }, ready: true, stores: [{ id: "salla", configured: true }], supplier: { configured: false }, catalogue: { total: 1, sellable: 1 }, items }) };
     const ceo = createCeo(db, { runtime, autopilot, adTeam: { view: () => ({ ads: [] }), create: () => done.push("ad") }, clock: () => now, intervalMs: 1e9 });
     const answer = (id, value) => tasks.set(id, { status: "completed", text: typeof value === "string" ? value : JSON.stringify(value) });
     return { ceo, calls, tasks, items, done, db, answer, wait: ms => { now += ms; }, last: () => ceo.view(1).turns.at(-1) };
@@ -124,4 +124,18 @@ test("routes need the owner, and say when no model is linked", async () => {
         assert.equal(skills.skills.length, 43); assert.equal(skills.skills[0].method, undefined);
         assert.equal((await fetch(url + "/turns/9/actions/0", { method: "POST", headers, body: "{\"approve\":true}" })).status, 404);
     } finally { server.close(); }
+});
+
+test("in auto mode the CEO's store actions run without a tap, but an ad or a flagged product still waits", async () => {
+    for (const note of [null, "راجع النص"]) {
+        const s = setup({ mode: "auto" });
+        s.items[0].note = note;
+        s.ceo.ask(1, "أضف منتجات");
+        assert.match(s.calls[0].input, /carries out at once/);
+        s.answer("t1", { reply: "بدأت.", actions: [{ type: "research" }, { type: "publish", ref: ITEM.slice(0, 8) }, { type: "ad" }] });
+        s.ceo.advance(1);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(s.last().proposals.map(p => p.state), ["done", note ? "pending" : "done", "pending"]);
+        assert.deepEqual(s.done, note ? ["research"] : ["research", ["publish", ITEM, true]]);
+    }
 });

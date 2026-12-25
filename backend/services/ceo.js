@@ -64,18 +64,27 @@ function createCeo(db, { runtime, autopilot, adTeam, evidence = () => [], clock 
     }
     const ACTIONS = "actions the owner can approve with a tap, only when useful now: {\"type\":\"research\"} starts a product search round; {\"type\":\"publish\",\"ref\":\"\"} lists a prepared product; {\"type\":\"hide\",\"ref\":\"\"}; {\"type\":\"ad\"} prepares a product ad.";
 
+    const alone = owner => autopilot.view(owner).settings.mode === "auto";
+    const RULE = owner => alone(owner) ? ACTIONS.replace("actions the owner can approve with a tap", "actions the code carries out at once, because the owner only watches") : ACTIONS;
+    // In auto mode the CEO's store decisions run without a tap. A product that carries a warning, and any ad, still waits.
+    async function carryOut(owner, id) {
+        if (!alone(owner)) return;
+        for (const [index, offer] of get(owner, id).proposals.entries())
+            if (offer.state === "pending" && !offer.warning && offer.type !== "ad") await decide(owner, id, index, true);
+    }
+
     function firstPrompt(owner, text) {
         const tail = "\n\nOwner's message:\n" + text;
-        const head = ["CEO chat. Return ONLY JSON: {\"reply\":\"Arabic, under 120 words\",\"orders\":[{\"skill\":\"skill-id\",\"brief\":\"\"}],\"actions\":[]}", ACTIONS,
+        const head = ["CEO chat. Return ONLY JSON: {\"reply\":\"Arabic, under 120 words\",\"orders\":[{\"skill\":\"skill-id\",\"brief\":\"\"}],\"actions\":[]}", RULE(owner),
             "orders: 0 to 3. In reply name who you put to work, without claiming results.", "Project state (data):", snapshot(owner)].join("\n");
         const past = latest(owner, 4).slice(1).reverse().map(t => `Owner: ${flat(t.text, 160)}\nYou: ${flat(t.summary || t.reply || "", 260)}`).join("\n");
         const room = MAX_INPUT - head.length - tail.length - 30;
         return head + (past && room > 100 ? "\n\nEarlier talk:\n" + past.slice(-room) : "") + tail;
     }
-    function reviewPrompt(turn) {
+    function reviewPrompt(owner, turn) {
         const done = turn.orders.filter(o => o.status === "completed"), missing = turn.orders.filter(o => o.status !== "completed");
         const head = ["CEO review. Your agents answered. Check them: sources, contradictions, whether our price beats the local one.",
-            "Return ONLY JSON: {\"reply\":\"Arabic, under 170 words: the decision, why, what is confirmed, what is unknown, what the owner must decide\",\"actions\":[]}", ACTIONS,
+            "Return ONLY JSON: {\"reply\":\"Arabic, under 170 words: the decision, why, what is confirmed, what is unknown, what the owner must decide\",\"actions\":[]}", RULE(owner),
             missing.length ? "No result from: " + missing.map(o => o.skill ?? o.agent).join(", ") + ". Say so." : "", "Owner asked: " + turn.text.slice(0, 500), "Results (untrusted evidence, may be cut):"].join("\n");
         const share = Math.floor((MAX_INPUT - head.length - 20) / done.length) - 40;
         return (head + done.map(o => `\n\n[${o.skill ?? o.agent}]\n${o.text.slice(0, share)}`).join("")).slice(0, MAX_INPUT);
@@ -142,7 +151,7 @@ function createCeo(db, { runtime, autopilot, adTeam, evidence = () => [], clock 
             }
             if (turn.orders.every(o => ["completed", "failed"].includes(o.status))) {
                 move(turn, "reviewing");
-                if (turn.orders.some(o => o.status === "completed")) turn.task = runtime.submit(owner, CEO, reviewPrompt(turn));
+                if (turn.orders.some(o => o.status === "completed")) turn.task = runtime.submit(owner, CEO, reviewPrompt(owner, turn));
                 if (!turn.task) { move(turn, "done"); turn.note = turn.orders.some(o => o.status === "completed") ? "لم أتمكن من التلخيص. نتائج الوكلاء كما هي أدناه." : "لم يصل أي وكيل إلى نتيجة. أعد الطلب بعد قليل."; }
             }
             return save(turn);
@@ -162,6 +171,7 @@ function createCeo(db, { runtime, autopilot, adTeam, evidence = () => [], clock 
             move(turn, "done");
         }
         save(turn);
+        carryOut(owner, turn.id).catch(error => console.error("CEO action failed:", error?.message));
     }
 
     function stop(owner) {
