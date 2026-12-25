@@ -562,3 +562,15 @@ test("a refused Shopify secret is described by its kind, never by its value", as
     }
     assert.equal((await refused(' "shpss_' + hex + '" ')).sent, "shpss_" + hex, "quotes pasted with it are dropped");
 });
+
+test("the server log shows why a cycle added nothing: what was on offer, chosen and refused", async t => {
+    const lines = [], original = console.log; console.log = line => lines.push(String(line));
+    const { pilot } = setup({ verdict: { decision: "reject", reason: "أرخص في المتاجر المحلية" } });
+    t.after(() => { console.log = original; pilot.close(); });
+    pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    assert.match(lines.at(-1), /prepared 0, listed 0, on offer 0, chosen 0/);
+    pilot.importRows(1, [row("A1")]);
+    await pilot.start(1);
+    assert.match(lines.at(-1), /prepared 0, listed 0, on offer 1, chosen 1, rejected 1.*أرخص في المتاجر المحلية/);
+});

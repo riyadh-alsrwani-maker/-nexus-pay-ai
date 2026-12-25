@@ -492,9 +492,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const askSupplier = owner => db.prepare("UPDATE autopilot_settings SET last_sync=NULL WHERE owner_id=?").run(owner);
     // One line per change in the server log, so a closed store can be traced without opening the portal.
     let reported;
-    function report({ message, storeError, prepared = 0, listed = 0, notListed = [], full, doneToday }) {
-        const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}` + (full ? ", store full" : "") + (doneToday ? ", daily limit reached" : "")
-            + (notListed[0] ? ", not listed: " + notListed[0].reason : ""));
+    function report({ message, storeError, prepared = 0, listed = 0, catalogue = 0, picked = 0, approved = 0, rejected = 0, held = 0, undecided = 0, refusals = [], notListed = [], full, doneToday }) {
+        const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}, on offer ${catalogue}, chosen ${picked}`
+            + Object.entries({ approved, rejected, held, undecided }).map(([name, count]) => count ? `, ${name} ${count}` : "").join("") + (full ? ", store full" : "") + (doneToday ? ", daily limit reached" : "")
+            + refusals.map(({ name, reason }) => " · " + name + ": " + reason).join("") + (notListed[0] ? ", not listed: " + notListed[0].reason : ""));
         if (line !== reported) console.log(reported = line);
     }
     function start(owner, { scheduled = false } = {}) {
