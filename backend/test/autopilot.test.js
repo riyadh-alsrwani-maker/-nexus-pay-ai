@@ -375,8 +375,8 @@ test("the first default margins move once to the owner's smaller profit, and mar
 });
 
 test("a refused Shopify link says what to do and repeats nothing the store sent", async () => {
-    const env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "id", NEXUS_SHOPIFY_CLIENT_SECRET: "hidden-value" }, ask = body => createPublisher({ env, fetchImpl: async () => new Response(body, { status: 400 }) }).check("shopify");
-    for (const [body, wanted] of [['{"error":"app_not_installed"} hidden-value', /غير مثبّت/], ['{"error":"invalid_client"}', /غير صحيح/], ["<html>other hidden-value</html>", /HTTP 400/]]) await assert.rejects(ask(body), error => wanted.test(error.message) && !error.message.includes("hidden-value"));
+    const env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "client-id", NEXUS_SHOPIFY_CLIENT_SECRET: "hidden-value" }, ask = body => createPublisher({ env, fetchImpl: async () => new Response(body, { status: 400 }) }).check("shopify");
+    for (const [body, wanted] of [['{"error":"app_not_installed"} hidden-value', /غير مثبّت.*ينتهي بـ nt-id/], ['{"error":"shop_not_permitted"}', /ليسا في المؤسسة نفسها/], ['{"error":"application_cannot_be_found"}', /لا يعرف.*ينتهي بـ nt-id/], ['{"error":"invalid_client"}', /غير صحيح/], ["<html>other hidden-value</html>", /HTTP 400/]]) await assert.rejects(ask(body), error => wanted.test(error.message) && !error.message.includes("hidden-value"));
 });
 
 test("auto mode never waits for the owner: regulated, held and over-claiming products are refused, not published", async () => {

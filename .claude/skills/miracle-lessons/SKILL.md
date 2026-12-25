@@ -18,6 +18,7 @@ If the same mistake returns, the row was not enough: turn it into a test or a co
 | "Live" was reported after the deployment passed, though no product reached the shop | Done means the result is seen where the customer sees it | Read the store itself. If it is not there yet, say so |
 | The owner was sent to register as an Affiliate, then had to change to Dropshipping | Match the choice to the goal and look for a ready connector before asking for a form | Name the goal and the connector first |
 | Illustrated products and cartoon videos were published | Real photos of the exact item only, at least 3 | Look at the pictures before publishing |
+| One message covered three different Shopify link errors, and "not installed" was shown for an app that was installed | One cause, one message, with the public value to compare | Test each error code on its own |
 | The store policies were called complete because each one existed, while three were empty | Existing is not complete: read the content before saying so | Open the public page and read it as a customer |
 | English options and errors confused the owner | Everything the owner reads is in Arabic, with the English name in brackets only when it must be typed or found | Read the screen as the owner |
 

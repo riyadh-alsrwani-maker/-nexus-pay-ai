@@ -31,7 +31,11 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
         if (!response.ok) {
             // Shopify answers a refused link with a short code; only the known ones are turned into advice, the rest stays unread.
             const said = store === "Shopify" && response.status === 400 && url.endsWith("/access_token") ? String((await response.text().catch(() => "")).slice(0, 4000)) : (await response.body?.cancel().catch(() => {}), "");
-            if (/app_not_installed|application_cannot_be_found|shop_not_permitted|not installed/i.test(said)) throw new PublishError("Shopify: التطبيق غير مثبّت على هذا المتجر، أو أن المتجر والتطبيق ليسا في المؤسسة نفسها. ثبّته من Shopify Dev Dashboard");
+            // The client ID is public. Its last characters let the owner compare it with the app in Shopify.
+            const used = "المعرّف في Railway ينتهي بـ " + String(env.NEXUS_SHOPIFY_CLIENT_ID).slice(-5);
+            if (/shop_not_permitted/i.test(said)) throw new PublishError("Shopify: التطبيق والمتجر ليسا في المؤسسة نفسها في Dev Dashboard. " + used);
+            if (/application_cannot_be_found/i.test(said)) throw new PublishError("Shopify: لا يعرف Shopify تطبيقًا بهذا المعرّف. " + used);
+            if (/app_not_installed|not installed/i.test(said)) throw new PublishError("Shopify: التطبيق صاحب هذا المعرّف غير مثبّت على المتجر. " + used);
             if (/invalid_client|client_secret/i.test(said)) throw new PublishError("Shopify: معرّف التطبيق أو سرّه غير صحيح في Railway");
             throw new PublishError(store + ": " + (response.status === 401 || response.status === 403 ? "رمز الربط غير صالح أو انتهت صلاحيته" :
                 response.status === 422 ? "رفض المتجر بيانات المنتج" : "رد المتجر HTTP " + response.status));
