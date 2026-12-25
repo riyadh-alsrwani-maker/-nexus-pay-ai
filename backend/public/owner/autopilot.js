@@ -68,6 +68,7 @@ window.autopilotUI = (() => {
         if (!data.running && data.lastRun?.storeError) $("ap-state").textContent += " لم تُضف منتجات: " + data.lastRun.storeError;
         if (!data.running && data.lastRun?.notListed?.length) $("ap-state").textContent += " لم تصل المتجر: " + data.lastRun.notListed.map(x => x.name + " (" + x.reason.replace(/[.،\s]+$/, "") + ")").join("؛ ") + ". تُعاد المحاولة في الدورة القادمة.";
         if (!data.running && data.lastRun?.swapped) $("ap-state").textContent += " استبدل الوكلاء منتجًا في المتجر بمنتج أقوى.";
+        if (!data.running && data.lastRun?.waiting) $("ap-state").textContent += ` قيّم الوكلاء المنتجات المتاحة كلها (${data.lastRun.judged}) ولم يجدوا فيها ما يستحق البيع، وينتظرون منتجات جديدة من CJ دون طلبات مدفوعة.`;
         if (!data.running && data.lastRun?.full) $("ap-state").textContent += " اكتمل عدد منتجات التجربة، فلم تُضف منتجات جديدة.";
         if (!data.running && data.lastRun?.doneToday) $("ap-state").textContent += " اكتمل عدد المنتجات الجديدة لليوم، ويستمر تحديث الأسعار والمخزون.";
         if (!data.running && data.lastRun?.supplierError) $("ap-state").textContent += " " + data.lastRun.supplierError + ".";

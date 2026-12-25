@@ -590,3 +590,19 @@ test("in auto mode products that need a licence are never offered to the agents,
     await other.pilot.start(1);
     assert.match(other.pilot.view(1).items[0].note, /ترخيص/);
 });
+
+test("with 3-minute research a product the agents passed over is not paid for again until its price changes or a day passes", async t => {
+    const { pilot, calls, say } = setup({ picks: [{ sku: "A1", score: 40, why: "x" }] }); t.after(() => pilot.close());
+    const asked = async run => { const before = calls.asked.length; const result = await run(); return { count: calls.asked.length - before, result }; }, later = () => { say.now += 3 * 60_000; return pilot.tick(); };
+    pilot.importRows(1, [row("A1"), row("B1")]);
+    pilot.update(1, { enabled: true, mode: "auto", everyHours: rules.FASTEST });
+    assert.equal((await asked(() => pilot.tick())).count, 2);
+    const quiet = await asked(later);
+    assert.equal(quiet.count, 0); assert.equal(quiet.result.waiting, true); assert.equal(quiet.result.judged, 2);
+    pilot.importRows(1, [row("B1", { shipping: "5" })]); // cheaper now: worth another look
+    const again = await asked(later);
+    assert.equal(again.count, 2); assert.ok(!calls.asked.at(-1).input.includes("A1 |")); assert.ok(calls.asked.at(-1).input.includes("B1 |"));
+    assert.equal((await asked(later)).count, 0);
+    assert.equal((await asked(() => pilot.start(1))).count, 2, "the owner's own button looks at everything again");
+    say.now += 24 * 3_600_000; assert.equal((await asked(later)).count, 2);
+});
