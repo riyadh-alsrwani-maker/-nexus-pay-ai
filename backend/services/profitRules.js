@@ -10,6 +10,10 @@ const DEFAULTS = Object.freeze({
 const MODES = ["review", "draft", "publish", "auto"];
 const goesLive = mode => mode === "publish" || mode === "auto";
 const MIN_PHOTOS = 3, MIN_SCORE = 75, FASTEST = 0.05; // hours: 3 minutes
+// By the owner's instruction of 2026-12-26 the agents of the auto mode choose the product and a reasonable margin themselves.
+const FREE = Object.freeze({ minMargin: 10, maxMargin: 45, minScore: 60 });
+const freedom = s => s.mode !== "auto" ? s : { ...s, minMargin: Math.min(s.minMargin, FREE.minMargin), maxMargin: Math.max(s.maxMargin, FREE.maxMargin) };
+const minScore = s => s.mode === "auto" ? FREE.minScore : MIN_SCORE;
 const STORES = ["salla", "shopify"];
 // Countries the owner can open today. The EU and UK are left out on purpose: selling there first needs a responsible person or a
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
@@ -35,6 +39,12 @@ function floorPrice(item, s) {
     const byMargin = net * (1 - s.minMargin / 100) - fee, byProfit = net - fee;
     if (!(byMargin > 0) || !(byProfit > 0) || !(item.cost > 0)) return null;
     return Math.ceil(Math.max(spent / byMargin, (spent + s.minProfit) / byProfit) - 1e-9);
+}
+
+// The highest price inside the largest margin.
+function ceilingPrice(item, s) {
+    const share = (1 - s.maxMargin / 100) / (1 + s.vatPercent / 100) - s.feePercent / 100;
+    return share > 0 ? Math.floor((item.cost + item.shipping + s.feeFixed) / share) : null;
 }
 
 function priceFor(item, s) {
@@ -106,4 +116,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { FASTEST, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { FASTEST, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

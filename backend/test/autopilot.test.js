@@ -576,7 +576,7 @@ test("the server log shows why a cycle added nothing: what was on offer, chosen 
 });
 
 test("in auto mode products that need a licence are never offered to the agents, so they do not use up a cycle", async t => {
-    const { pilot, calls } = setup({ picks: [{ sku: "P1", score: 95, why: "x" }, { sku: "A1", score: 80, why: "x" }, { sku: "B1", score: 60, why: "x" }] }), lines = [], original = console.log;
+    const { pilot, calls } = setup({ picks: [{ sku: "P1", score: 95, why: "x" }, { sku: "A1", score: 80, why: "x" }, { sku: "B1", score: 50, why: "x" }] }), lines = [], original = console.log;
     console.log = line => lines.push(String(line)); t.after(() => { console.log = original; pilot.close(); });
     pilot.importRows(1, [row("P1", { name: "عطر عود فاخر" }), row("A1"), row("B1")]);
     pilot.update(1, { enabled: true, mode: "auto" });
@@ -633,4 +633,27 @@ test("with 3-minute research a failed judging turn says why instead of reporting
     await pilot.tick(); pilot.importRows(1, [row("B1")]); say.broken = true; say.now += 3 * 60_000;
     const result = await pilot.tick();
     assert.equal(result.ok, false); assert.match(result.message, /limit/);
+});
+
+test("in auto mode the agents choose the product and a reasonable margin; the other modes keep the owner's exact range", async t => {
+    const run = async (mode, verdict, score = 65) => {
+        const { pilot, calls } = setup({ picks: [{ sku: "A1", score, why: "x" }], verdict: { decision: "approve", reason: "مناسب", ...verdict } }); t.after(() => pilot.close());
+        pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode, minMargin: 15, targetMargin: 18, maxMargin: 20 });
+        await pilot.start(1);
+        return { item: pilot.view(1).items[0], asked: calls.asked, settings: pilot.view(1).settings };
+    };
+    const market = { local: 170, source: "https://www.amazon.sa/x" };
+    const raised = await run("auto", { price: 149, ...market });
+    assert.equal(raised.item.price, 149); assert.equal(raised.item.status, "published"); assert.ok(raised.item.margin > 20);
+    assert.equal(raised.settings.maxMargin, 20, "the owner's own numbers stay as he saved them");
+    assert.match(raised.asked.find(call => call.agent === "OFFER_PRICING_ANALYST").input, /You set the margin/);
+    const usual = (await run("auto", {})).item.price;
+    assert.equal((await run("auto", { price: 149 })).item.price, usual, "no higher price without a local price that supports it");
+    assert.equal((await run("auto", { price: 400, local: 900, source: market.source })).item.price, usual, "an unreasonable margin is refused");
+    assert.equal((await run("auto", { price: 90, ...market })).item.price, usual, "never below the smallest margin");
+    const lower = await run("auto", { price: 101, local: 103, source: market.source });
+    assert.equal(lower.item.price, 101); assert.ok(lower.item.margin >= 10 && lower.item.margin < 15);
+    assert.equal((await run("auto", {}, 55)).item, undefined);
+    assert.equal((await run("publish", {}, 65)).item, undefined, "the stricter limit stays when the owner reviews");
+    assert.equal((await run("publish", { price: 149, ...market }, 90)).item.price, usual);
 });
