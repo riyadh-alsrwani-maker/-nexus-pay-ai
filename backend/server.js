@@ -125,6 +125,10 @@ app.use("/go", linkRouters.visitor);
 const auditAutopilot = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'autopilot', ?)");
 app.use("/api/owner/autopilot", require("./routes/autopilot").createAutopilotRouter(autopilot, {
     audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
+const autoBuyer = require("./services/autoBuyer").createAutoBuyer(db, { supplier, publisher, selling: ownerId => autopilot.view(ownerId).settings,
+    owner: () => db.prepare("SELECT owner_id FROM purchase_settings ORDER BY since IS NULL, owner_id LIMIT 1").get()?.owner_id });
+app.use("/api/owner/purchases", require("./routes/purchases").createPurchasesRouter(autoBuyer, {
+    audit: (ownerId, action, details) => auditAutopilot.run(ownerId, action, JSON.stringify(details)) }));
 const academy = require("./services/academy").createAcademy(db, { runtime: ownerAgents.professorRuntime });
 const { marketDataEnabled } = require("./services/binanceMarketData");
 const okxDemo = require("./services/okxDemo").createOkxDemo(db);
@@ -159,7 +163,7 @@ const academyRouters = require("./routes/academy").createAcademyRouters(academy,
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { ceo.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

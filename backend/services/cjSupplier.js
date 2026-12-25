@@ -1,12 +1,15 @@
 "use strict";
 
-// Read-only CJ Dropshipping feed for the autopilot: finds in-stock products that reach the shopper's country in time and returns
-// catalogue rows in SAR. It never creates or pays an order. The API key comes from the environment only.
+// CJ Dropshipping feed for the autopilot: finds in-stock products that reach the shopper's country in time and returns
+// catalogue rows in SAR. The feed itself never orders; buying is the separate `orders` part (cjOrders.js), used only by autoBuyer.js.
+// The API key comes from the environment only.
 
 const { readJson } = require("./boundedJson");
 const { MIN_PHOTOS } = require("./profitRules");
+const { createCjOrders } = require("./cjOrders");
 
-class SupplierError extends Error {}
+// uncertain: the answer was lost, so the request may have happened.
+class SupplierError extends Error { constructor(message, { uncertain = false, code } = {}) { super(message); Object.assign(this, { uncertain, code }); } }
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
@@ -45,7 +48,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
     const key = cleanKey(env.NEXUS_CJ_API_KEY);
 
     // CJ limits the request rate per account, so calls run one at a time with a gap.
-    async function call(path, { params, body, auth = true } = {}) {
+    async function call(path, { params, body, auth = true, timeout = timeoutMs } = {}) {
         const headers = { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(auth ? { "CJ-Access-Token": await accessToken() } : {}) };
         const wait = next - Date.now();
         next = Math.max(next, Date.now()) + gapMs;
@@ -53,13 +56,14 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         let response, result;
         try {
             response = await fetchImpl(BASE + path + (params ? "?" + new URLSearchParams(params) : ""), { method: body ? "POST" : "GET", redirect: "error",
-                signal: AbortSignal.timeout(timeoutMs), headers, body: body ? JSON.stringify(body) : undefined });
-        } catch { throw new SupplierError("CJ: تعذّر الاتصال بالمورد"); }
+                signal: AbortSignal.timeout(timeout), headers, body: body ? JSON.stringify(body) : undefined });
+        } catch { throw new SupplierError("CJ: تعذّر الاتصال بالمورد", { uncertain: true }); }
         if (response.status === 401) { token = null; throw new SupplierError("CJ: مفتاح الربط غير صالح"); }
         if (response.status === 429) { await response.body?.cancel().catch(() => {}); throw new SupplierError("CJ: تجاوزنا حد الطلبات. نعيد المحاولة في الدورة القادمة"); }
-        try { result = await readJson(response, 4 * 1024 * 1024); } catch { throw new SupplierError("CJ: رد غير مفهوم من المورد"); }
+        try { result = await readJson(response, 4 * 1024 * 1024); } catch { throw new SupplierError("CJ: رد غير مفهوم من المورد", { uncertain: true }); }
         if (Number(result.code) === 1600005) throw new SupplierError("CJ: " + keyFault(key) + " (1600005)");
-        if (!response.ok || result.result !== true) throw new SupplierError("CJ: رفض المورد الطلب (" + (Number(result.code) || response.status) + ")");
+        // The cart and billing endpoints answer with "success" where the others say "result".
+        if (!response.ok || (result.result ?? result.success) !== true) throw new SupplierError("CJ: رفض المورد الطلب (" + (Number(result.code) || response.status) + ")", { uncertain: response.status >= 500, code: Number(result.code) });
         return result.data;
     }
 
@@ -122,6 +126,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
 
     return {
         NAME,
+        orders: createCjOrders({ call, SupplierError }),
         configured: () => Boolean(key),
         // Also quotes one light product, so the owner sees CJ's real shipping prices next to the limit in force.
         async check({ countries = ["SA"] } = {}) {

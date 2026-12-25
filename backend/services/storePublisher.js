@@ -8,6 +8,14 @@ const { readJson } = require("./boundedJson");
 class PublishError extends Error {}
 const SHOPIFY_VERSION = "2026-10";
 
+const ORDER = `id name test createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus phone email risk { recommendation }
+    currentTotalPriceSet { shopMoney { amount currencyCode } } shippingAddress { name address1 address2 city province zip countryCodeV2 phone }
+    lineItems(first: 100) { nodes { id sku currentQuantity unfulfilledQuantity requiresShipping } }`;
+const readOrder = node => ({ id: node.id, name: node.name, test: node.test, createdAt: node.createdAt, cancelled: Boolean(node.cancelledAt), financial: node.displayFinancialStatus, fulfillment: node.displayFulfillmentStatus,
+    risk: node.risk?.recommendation ?? "NONE", total: Number(node.currentTotalPriceSet.shopMoney.amount), currency: node.currentTotalPriceSet.shopMoney.currencyCode, email: node.email ?? "",
+    lines: node.lineItems.nodes.map(line => ({ id: line.id, sku: line.sku, quantity: Math.min(line.currentQuantity, line.unfulfilledQuantity), physical: line.requiresShipping })),
+    address: node.shippingAddress && { name: node.shippingAddress.name, address1: node.shippingAddress.address1, address2: node.shippingAddress.address2 ?? "", city: node.shippingAddress.city, province: node.shippingAddress.province ?? "",
+        zip: node.shippingAddress.zip ?? "", country: node.shippingAddress.countryCodeV2, phone: node.shippingAddress.phone || node.phone || "" } });
 const photos = item => item.images?.length ? item.images : [item.image];
 const US_PROFILE = "MIRACLE US";
 function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, timeoutMs = 30_000 } = {}) {
@@ -128,12 +136,39 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
         }
     };
 
+    // Orders need more access than products do, so a refusal says which.
+    async function orderData(query, variables) {
+        try { return await shopify.graphql(query, variables); }
+        catch (error) { throw /رفض المتجر الطلب/.test(error.message) ? new PublishError("Shopify: الشراء الآلي يحتاج صلاحيات إضافية لتطبيقك: قراءة الطلبات (read_orders)، وتسجيل الشحن (write_merchant_managed_fulfillment_orders)، وقراءة اسم العميل وعنوانه وجواله (Protected customer data)") : error; }
+    }
     const stores = { salla, shopify };
     return {
         configured: id => Boolean(stores[id]?.configured()),
         check: id => stores[id].check(),
         list: (id, item, visible) => stores[id].list(item, visible),
-        hide: (id, productId) => stores[id].hide(productId)
+        hide: (id, productId) => stores[id].hide(productId),
+        async paidOrders(since) {
+            const q = `financial_status:paid AND (fulfillment_status:unfulfilled OR fulfillment_status:partial) AND status:open AND created_at:>='${since}'`, found = [];
+            for (let after = null, more = true; more;) {
+                const { orders } = await orderData(`query($q: String, $after: String) { orders(first: 25, after: $after, query: $q, sortKey: CREATED_AT) { nodes { ${ORDER} } pageInfo { hasNextPage endCursor } } }`, { q, after });
+                found.push(...orders.nodes.map(readOrder)); after = orders.pageInfo.endCursor; more = orders.pageInfo.hasNextPage;
+            }
+            return found;
+        },
+        async getOrder(id) {
+            const { order } = await orderData(`query($id: ID!) { order(id: $id) { ${ORDER} } }`, { id });
+            return order ? readOrder(order) : null;
+        },
+        // Marks only these SKUs as shipped. Whatever is already marked has nothing remaining, so a repeat changes nothing.
+        async fulfil(id, skus, tracking) {
+            const { order } = await orderData("query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 20) { nodes { id status lineItems(first: 100) { nodes { id sku remainingQuantity } } } } } }", { id });
+            const parts = (order?.fulfillmentOrders.nodes ?? []).filter(part => ["OPEN", "IN_PROGRESS"].includes(part.status)).map(part => ({ fulfillmentOrderId: part.id,
+                fulfillmentOrderLineItems: part.lineItems.nodes.filter(line => skus.includes(line.sku) && line.remainingQuantity > 0).map(line => ({ id: line.id, quantity: line.remainingQuantity })) })).filter(part => part.fulfillmentOrderLineItems.length);
+            if (!parts.length) return;
+            const { fulfillmentCreate } = await orderData("mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id } userErrors { message } } }",
+                { fulfillment: { notifyCustomer: true, trackingInfo: tracking, lineItemsByFulfillmentOrder: parts } });
+            if (!fulfillmentCreate?.fulfillment || fulfillmentCreate.userErrors?.length) throw new PublishError("Shopify: تعذّر تسجيل رقم التتبع");
+        }
     };
 }
 
