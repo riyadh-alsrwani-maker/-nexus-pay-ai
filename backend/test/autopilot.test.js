@@ -490,6 +490,34 @@ test("a store problem is remembered across a restart, and an approved product wa
         VALUES ('i1',1,'A1','review',104,14,14,90,'',?,NULL,'{"decision":"approve"}',?,?)`).run(copy(), new Date(say.now).toISOString(), new Date(say.now).toISOString());
     say.now += 3 * 60_000; await again.round();
     assert.deepEqual(listed, ["A1"]); assert.equal(calls.asked.length, asked);
-    assert.equal(rules.cleanSettings({ everyHours: 1 }).everyHours, 1); assert.throws(() => rules.cleanSettings({ everyHours: 0.05 }), RangeError);
+    assert.equal(rules.cleanSettings({ everyHours: 1 }).everyHours, 1); assert.throws(() => rules.cleanSettings({ everyHours: 0.5 }), RangeError);
     again.close();
+});
+
+test("research can run every 3 minutes while CJ keeps its own two-hour pace", async () => {
+    const asked = [], searches = [], say = { now: T0 }, db = new Database(":memory:");
+    const supplier = { configured: () => true, async search(phrases) { searches.push(phrases[0]); return []; }, async refresh() { return null; } };
+    const runtime = { activeOwnerId: () => 1, ready: () => true, submit(_o, agent) { asked.push(agent); return "1"; }, result: () => ({ status: "completed", text: JSON.stringify({ ideas: [], picks: [] }) }) };
+    const publisher = { configured: store => store === "shopify", async check() {}, async list() { return { id: "9", url: "" }; }, async hide() {} };
+    const pilot = createAutopilot(db, { runtime, supplier, publisher, clock: () => say.now, pollMs: 1 });
+    pilot.update(1, { enabled: true, autoSource: true, mode: "auto", stores: ["shopify"], everyHours: 0.05 });
+    await pilot.tick();
+    const cj = searches.length, ai = asked.length; assert.ok(cj > 0 && ai > 0);
+    say.now += 2 * 60_000; assert.equal(pilot.tick(), false);
+    say.now += 60_000 - 40; assert.equal((await pilot.tick()).ok, true); // a timer that fires a moment early does not skip a turn
+    assert.ok(asked.length > ai); assert.equal(searches.length, cj);
+    say.now += 2 * 3_600_000; await pilot.tick(); assert.ok(searches.length > cj);
+    // The owner's own button, and new countries, ask CJ at once.
+    let before = searches.length; await pilot.start(1); assert.ok(searches.length > before);
+    before = searches.length; pilot.update(1, { countries: ["SA", "AE"] }); say.now += 3 * 60_000; await pilot.tick(); assert.ok(searches.length > before);
+    pilot.close();
+});
+
+test("the live settings move to 3-minute research once, and the owner can change them back", () => {
+    const db = new Database(":memory:"), runtime = { activeOwnerId: () => 1, ready: () => false }, publisher = { configured: () => false }, open = () => createAutopilot(db, { runtime, publisher });
+    let pilot = open(); pilot.update(1, { enabled: true, everyHours: 4 }); pilot.close();
+    db.exec("ALTER TABLE autopilot_settings DROP COLUMN last_sync"); // as the live database is today
+    pilot = open(); assert.equal(pilot.settings(1).everyHours, 0.05); assert.equal(pilot.settings(1).enabled, true);
+    pilot.update(1, { everyHours: 4 }); pilot.close();
+    pilot = open(); assert.equal(pilot.settings(1).everyHours, 4); pilot.close();
 });

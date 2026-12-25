@@ -12,6 +12,7 @@ const { SupplierError, NAME: AUTO_SUPPLIER } = require("./cjSupplier");
 // First searches, before the scout has suggested any: light, single-variant goods with no licence needs.
 // The agents choose from up to CATALOGUE_TARGET supplier products. A few phrases a cycle keep CJ's daily points and request rate safe.
 const CATALOGUE_TARGET = 500, BROWSE_PER_CYCLE = 3, FRESH_MS = 24 * 3_600_000, EXPIRE_MS = 10 * 24 * 3_600_000, TRIAL_MS = 7 * 24 * 3_600_000;
+const SUPPLY_MS = 2 * 3_600_000 - 5_000, EARLY_MS = 5_000; // the supplier at most every two hours; a timer that fires a moment early keeps its turn
 const BROWSE = ["hijab magnetic pin", "hair claw clip", "jewelry organizer box", "travel cosmetic bag", "kitchen organizer", "drawer divider", "car phone holder", "car seat gap organizer",
     "desk organizer", "cable organizer", "prayer mat", "incense burner", "coffee cup set", "tea set", "spice jar", "food storage container", "vegetable cutter", "silicone kitchen tool",
     "laundry bag", "shoe storage", "closet hanger", "bathroom shelf", "shower caddy", "wall hook", "decorative vase", "table runner", "cushion cover", "photo frame", "key holder", "wallet",
@@ -63,6 +64,12 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "origin")) db.exec("ALTER TABLE supplier_products ADD COLUMN origin TEXT NOT NULL DEFAULT 'CN'");
     if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "last_run")) db.exec("ALTER TABLE autopilot_settings ADD COLUMN last_run INTEGER");
     if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "store_closed")) db.exec("ALTER TABLE autopilot_settings ADD COLUMN store_closed INTEGER NOT NULL DEFAULT 0");
+    if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "last_sync")) {
+        db.exec("ALTER TABLE autopilot_settings ADD COLUMN last_sync INTEGER");
+        // Once, by the owner's instruction of 2026-12-25: product research every 3 minutes. He can change it in the settings.
+        for (const { owner_id: owner, state } of db.prepare("SELECT owner_id, state FROM autopilot_settings").all())
+            db.prepare("UPDATE autopilot_settings SET state=? WHERE owner_id=?").run(JSON.stringify({ ...JSON.parse(state), everyHours: rules.FASTEST }), owner);
+    }
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "images")) {
         db.exec("ALTER TABLE supplier_products ADD COLUMN images TEXT");
         // Unused choices were fetched with one picture; they are fetched again with their gallery.
@@ -74,11 +81,11 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const iso = () => new Date(clock()).toISOString();
     const day = at => new Date(at + 3 * 3_600_000).toISOString().slice(0, 10); // Riyadh day
     const running = new Map();
-    const lastRun = new Map(), supplies = new Map();
+    const lastRun = new Map(), supplies = new Map(), supplyError = new Map();
     const rounds = new Map(), lastRound = new Map(); // a cycle waits for a running round, so one product is never listed twice
     let closed = false, studyTurn = 0, browseTurn = Math.floor(clock() / 3_600_000) % (BROWSE.length * 5);
 
-    const readSettings = db.prepare("SELECT state, last_run, store_closed FROM autopilot_settings WHERE owner_id=?");
+    const readSettings = db.prepare("SELECT state, last_run, store_closed, last_sync FROM autopilot_settings WHERE owner_id=?");
     // The settings as one product sees them: only the countries its warehouse serves. Imported lists have no warehouse, so they keep all.
     const laneFor = (product, s) => product.supplier === AUTO_SUPPLIER ? { ...s, origin: product.origin, countries: rules.lanes(s).find(lane => lane.origin === product.origin)?.countries ?? [] } : s;
     const refreshed = async (product, s) => { const lane = laneFor(product, s); return (lane.countries.length ? await supplier.refresh(product.sku, lane) : null) ?? { ...product, stock: 0 }; };
@@ -308,6 +315,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     // Refreshes what is listed first, then looks for new products. A supplier failure is reported, not fatal.
     async function sync(owner, s) {
         if (!s.autoSource || !supplier?.configured()) return { sourced: 0 };
+        // CJ charges daily points for every request, so research may run faster than the supplier is asked.
+        if (clock() - (readSettings.get(owner)?.last_sync ?? 0) < SUPPLY_MS) return { sourced: 0, ...(supplyError.has(owner) && { supplierError: supplyError.get(owner) }) };
+        db.prepare("UPDATE autopilot_settings SET last_sync=? WHERE owner_id=?").run(clock(), owner);
+        supplyError.delete(owner);
         const stats = {};
         let sourced = 0, supplierReached = false; // true only after CJ really answered a search
         try {
@@ -341,6 +352,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             }
         } catch (error) {
             if (!(error instanceof SupplierError)) throw error;
+            supplyError.set(owner, error.message);
             return { sourced, supplierError: error.message, supplierStats: stats };
         }
         return { sourced, supplierReached, supplierStats: { ...stats, maxShipDays: s.maxShipDays } };
@@ -477,8 +489,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         return result;
     }
 
-    function start(owner) {
+    const askSupplier = owner => db.prepare("UPDATE autopilot_settings SET last_sync=NULL WHERE owner_id=?").run(owner);
+    function start(owner, { scheduled = false } = {}) {
         if (closed || running.has(owner)) return false;
+        if (!scheduled) askSupplier(owner); // started by hand or by the CEO: fresh supplier products too
         db.prepare("UPDATE autopilot_settings SET last_run=? WHERE owner_id=?").run(clock(), owner);
         supplies.delete(owner);
         const job = (rounds.get(owner) ?? Promise.resolve()).then(() => cycle(owner)).then(result => ({ ok: true, ...result }), error => {
@@ -496,8 +510,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     function tick() {
         const owner = runtime.activeOwnerId();
         if (closed || !owner || !settings(owner).enabled || !runtime.ready() || running.has(owner)) return false;
-        if (clock() < dueAt(owner)) return false;
-        return start(owner);
+        if (clock() + (settings(owner).everyHours < 1 ? EARLY_MS : 0) < dueAt(owner)) return false;
+        return start(owner, { scheduled: true });
     }
     // Between cycles: store work only, with no AI request and no supplier search, so it can run every few minutes.
     async function work(owner) {
@@ -521,7 +535,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         rounds.set(owner, job.catch(() => {}));
         const reopened = await job;
         lastRound.set(owner, iso());
-        if (reopened && runtime.ready()) await start(owner);
+        if (reopened && runtime.ready()) await start(owner, { scheduled: true });
         return true;
     }
     const timer = setInterval(() => {
@@ -536,6 +550,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             saveSettings.run(owner, JSON.stringify(next));
             // Unused choices were priced for the old countries and delivery limit, so they go; listed products are repriced or hidden by the next cycle.
             if (scope(before) !== scope(next)) dropUnused.run(owner, AUTO_SUPPLIER, "9999");
+            if (scope(before) !== scope(next) || before.autoSource !== next.autoSource) askSupplier(owner);
             return next;
         },
         view(owner) {

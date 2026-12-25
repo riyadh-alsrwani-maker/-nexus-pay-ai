@@ -19,7 +19,7 @@ refreshed for 3 days are hidden. The feed itself never orders. CJ's quotes may n
 
 Rounds: every 3 minutes, without an AI request or a supplier search, a round hides products that ran out or lost their margin, lists approved
 products that wait, and, if the last cycle stopped because no store was ready, checks the store and starts the cycle as soon as it opens.
-AI research keeps its own interval (`everyHours`, 1 to 24): each cycle spends from `NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT`, shared by all agents.
+AI research keeps its own interval (`everyHours`: 0.05, which is 3 minutes, or 1 to 24). CJ is asked at most every two hours, because its daily points are limited. Each cycle spends from `NEXUS_AI_REMOTE_DAILY_REQUEST_LIMIT`, shared by all agents.
 
 Automatic purchase (`services/autoBuyer.js`, off until the owner enables it): every 3 minutes it reads paid Shopify orders placed after it was
 enabled, buys the CJ lines with the CJ wallet, and later writes the tracking number to Shopify. CJ steps are create, cart, confirm, bill, pay; only

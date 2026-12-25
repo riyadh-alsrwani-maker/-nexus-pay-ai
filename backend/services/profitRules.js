@@ -9,7 +9,7 @@ const DEFAULTS = Object.freeze({
 // "auto" is "publish" without the owner: what would wait for him is rejected, and only stores that pass their check are used.
 const MODES = ["review", "draft", "publish", "auto"];
 const goesLive = mode => mode === "publish" || mode === "auto";
-const MIN_PHOTOS = 3, MIN_SCORE = 75;
+const MIN_PHOTOS = 3, MIN_SCORE = 75, FASTEST = 0.05; // hours: 3 minutes
 const STORES = ["salla", "shopify"];
 // Countries the owner can open today. The EU and UK are left out on purpose: selling there first needs a responsible person or a
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
@@ -71,7 +71,8 @@ function cleanSettings(input, current = DEFAULTS) {
     number("minMargin", 5, 80); number("targetMargin", 5, 80); number("maxMargin", 5, 80);
     number("minProfit", 0, 100); number("feePercent", 0, 20); number("feeFixed", 0, 50); number("vatPercent", 0, 25);
     number("dailyLimit", 1, 10, true); number("minStock", 1, 1000, true);
-    number("maxProducts", 1, 200, true); number("maxShipDays", 3, 30, true); number("everyHours", 1, 24, true);
+    number("maxProducts", 1, 200, true); number("maxShipDays", 3, 30, true);
+    if (Number(input.everyHours) === FASTEST) s.everyHours = FASTEST; else number("everyHours", 1, 24, true);
     if (input.autoSource !== undefined) { if (typeof input.autoSource !== "boolean") throw new RangeError("autoSource"); s.autoSource = input.autoSource; }
     if (input.enabled !== undefined) { if (typeof input.enabled !== "boolean") throw new RangeError("enabled"); s.enabled = input.enabled; }
     if (input.mode !== undefined) { if (!MODES.includes(input.mode)) throw new RangeError("mode"); s.mode = input.mode; }
@@ -105,4 +106,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { FASTEST, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
