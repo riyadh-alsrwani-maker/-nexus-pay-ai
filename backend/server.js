@@ -30,6 +30,8 @@ app.use(cors({
 
 // Store webhooks need the raw body for signature checks; parsed here so the JSON parser skips them.
 app.use("/api/webhooks", express.raw({ type: "application/json", limit: "512kb" }));
+// The MT5 feed carries 300 candles (about 30 KB); every other route keeps the 20 KB limit below.
+app.use("/api/mt5/read", express.json({ limit: "64kb" }));
 app.use(express.json({
     limit: "20kb"
 }));
@@ -168,7 +170,7 @@ const academyRouters = require("./routes/academy").createAcademyRouters(academy,
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); mt5Status.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,

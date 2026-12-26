@@ -1,4 +1,4 @@
-#property version "1.20"
+#property version "1.21"
 #property description "MIRACLE MT5 read-only feed: account ID, equity, connection, quote and H1 candles. No order functions."
 
 input string ReadToken = "";
@@ -41,12 +41,14 @@ string MarketSnapshot(const long nowUtc)
    }
 
    // Shift 1 excludes the forming candle. CopyRates writes oldest first.
+   // 300 bars warm up the EMA 20/50 cross; 100 is enough for the other rules.
    MqlRates rates[];
-   if(CopyRates(_Symbol, PERIOD_H1, 1, 100, rates) != 100)
+   const int count = CopyRates(_Symbol, PERIOD_H1, 1, 300, rates);
+   if(count < 100)
       return fields;
    string bars = "";
    long previous = 0;
-   for(int i = 0; i < 100; i++)
+   for(int i = 0; i < count; i++)
    {
       const long stamp = (long)rates[i].time - offset;
       if(stamp <= previous || stamp + 3600 > nowUtc || rates[i].tick_volume < 0 ||

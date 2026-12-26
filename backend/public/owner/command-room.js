@@ -144,8 +144,9 @@ window.commandRoomUI = (() => {
                     const direction = n => n === 1 ? "صاعد" : n === -1 ? "هابط" : "محايد";
                     status.textContent += ` · افتتاح آخر شمعة مغلقة ${when(result.barTime * 1000)} · دونشيان 20: ${direction(a.channel)} · عودة بولينجر: ${direction(a.reentry)} · استئناف الاتجاه: ${direction(a.pullback)}`;
                     const names = [a.breakout && "اختراق", a.cross && "تقاطع", a.bounce && "ارتداد"].filter(Boolean);
-                    status.textContent += ` · H1 · RSI ${a.rsi.toFixed(1)} · ATR ${a.atr.toPrecision(4)} · ${names.join("، ") || "لا إشارة من القواعد الثلاث الأساسية"}`;
-                } else status.textContent += " · بانتظار سعر حديث و100 شمعة ساعة مغلقة";
+                    status.textContent += ` · H1 · RSI ${a.rsi.toFixed(1)} · ATR ${a.atr.toPrecision(4)} · ${names.join("، ") || (a.cross === null ? "لا اختراق ولا ارتداد" : "لا إشارة من القواعد الثلاث الأساسية")}`;
+                    if (a.cross === null) status.textContent += " · التقاطع غير محسوب: يحتاج 200 شمعة ساعة على الأقل. حدّث الموصل إلى الإصدار 1.21";
+                } else status.textContent += " · بانتظار سعر حديث و100 شمعة ساعة مغلقة على الأقل";
             }
         } catch (error) {
             if (current === session) status.textContent = error.message;

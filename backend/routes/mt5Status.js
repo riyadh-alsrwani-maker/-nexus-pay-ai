@@ -9,12 +9,12 @@ function createMt5Status({ token = process.env.NEXUS_MT5_READ_TOKEN, expectedAcc
     const configured = typeof token === "string" && validToken.test(token) &&
         typeof expectedAccount === "string" && /^[1-9][0-9]{0,18}$/.test(expectedAccount) &&
         typeof expectedServer === "string" && /^[A-Za-z0-9][A-Za-z0-9 ._#-]{0,95}$/.test(expectedServer);
-    let latest = null, record;
+    let latest = null, record, ledger, closed = false;
     const { analyzeMt5 } = require("../services/mt5Analysis");
     const { createMt5Risk } = require("../services/mt5Risk");
     const Database = require("better-sqlite3");
     function openLedger() {
-        const db = new Database(ledgerPath);
+        const db = ledger = new Database(ledgerPath);
         const check = createMt5Risk(db);
         db.exec(`CREATE TABLE IF NOT EXISTS mt5_hourly (
             symbol TEXT NOT NULL, bar INTEGER NOT NULL, observed INTEGER NOT NULL,
@@ -36,7 +36,7 @@ function createMt5Status({ token = process.env.NEXUS_MT5_READ_TOKEN, expectedAcc
 
     router.post("/heartbeat", (req, res) => {
         res.set("Cache-Control", "no-store");
-        if (!configured) return res.sendStatus(503);
+        if (!configured || closed) return res.sendStatus(503);
         const supplied = /^Bearer ([a-f0-9]{64})$/i.exec(req.get("Authorization") ?? "")?.[1];
         if (!supplied || !timingSafeEqual(Buffer.from(supplied, "hex"), Buffer.from(token, "hex"))) {
             return res.sendStatus(401);
@@ -83,6 +83,7 @@ function createMt5Status({ token = process.env.NEXUS_MT5_READ_TOKEN, expectedAcc
 
     return {
         router,
+        close() { closed = true; ledger?.close(); },
         view() {
             const status = !configured ? "disabled" : !latest ? "waiting"
                 : clock() - latest.receivedAt >= 180_000 ? "stale"

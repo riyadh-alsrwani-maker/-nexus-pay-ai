@@ -2,10 +2,16 @@
 
 const { indicators, TRIGGERS } = require("./strategyLab");
 
+// An EMA starts from its first bar, so a short window gives different averages. Against a warmed-up series, 100 bars
+// reported about 60% false EMA 20/50 crosses, 200 bars about 3% and 300 bars none. Below 200 the cross is unknown (null).
+const MIN_BARS = 100, CROSS_BARS = 200, MAX_BARS = 300;
+
 // The authenticated feed checks closure and freshness against the sender's clock.
 // Count traded bars, without interpolating prices over market closures.
 function analyzeMt5(candles) {
-    if (!Array.isArray(candles) || candles.length !== 100) throw new RangeError("Expected 100 H1 candles");
+    if (!Array.isArray(candles) || candles.length < MIN_BARS || candles.length > MAX_BARS) {
+        throw new RangeError("Expected 100 to 300 H1 candles");
+    }
     let previous = 0;
     for (const bar of candles) {
         const { time, open, high, low, close, volume } = bar ?? {};
@@ -39,7 +45,7 @@ function analyzeMt5(candles) {
     return {
         rsi, atr, channel, reentry, pullback,
         breakout: TRIGGERS.breakout.at(x, i),
-        cross: TRIGGERS.cross.at(x, i),
+        cross: candles.length < CROSS_BARS ? null : TRIGGERS.cross.at(x, i),
         bounce: TRIGGERS.bounce.at(x, i)
     };
 }

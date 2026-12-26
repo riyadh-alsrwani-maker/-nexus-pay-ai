@@ -9,11 +9,11 @@ const {createMt5Status} = require("../routes/mt5Status");
 
 test("24 simulated hours without an owner session, restart, outage, loss halt and UTC recovery", async t => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tickmill-"));
-    t.after(() => fs.rmSync(directory,{recursive:true,force:true}));
     const token = "ab".repeat(32);
     const start = Date.UTC(2026, 0, 7);
     let now = start, feed;
     const restart = () => {
+        feed?.close();
         feed = createMt5Status({token, expectedAccount:"111", expectedServer:"TestBroker-01", clock:()=>now, ledgerPath:path.join(directory,"risk.sqlite")});
     };
     restart();
@@ -23,7 +23,12 @@ test("24 simulated hours without an owner session, restart, outage, loss halt an
     const server = await new Promise(resolve=>{
         const instance = app.listen(0,"127.0.0.1",()=>resolve(instance));
     });
-    t.after(()=>new Promise(resolve=>server.close(resolve)));
+    t.after(async()=>{
+        await new Promise(resolve=>server.close(resolve));
+        feed.close();
+        // Windows refuses to delete a database that is still open, so this also proves close() released it.
+        fs.rmSync(directory,{recursive:true,force:true});
+    });
     const url = "http://127.0.0.1:"+server.address().port+"/heartbeat";
     async function send(equity) {
         const sentAt = now/1000;

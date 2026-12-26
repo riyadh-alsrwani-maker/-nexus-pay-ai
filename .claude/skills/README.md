@@ -25,6 +25,8 @@ connector notes that the skills link to. Condensed, Gulf-adapted playbooks for t
 ## MCP servers for development (`.mcp.json`)
 - `playwright`: `npx @playwright/mcp` — browser automation for `/taste`, `impeccable` checks and UI tests.
 - `figma`: Figma's remote MCP server (https://mcp.figma.com/mcp); Claude Code asks you to sign in to Figma on first use.
+- `tradingcalc`: https://tradingcalc.io/api/mcp. No account; 100 calls a day per address. It receives only the arguments of each call.
+- `tradeos`: https://ai.tradeos.xyz/api/agent/mcp/mcp-call. Claude Code asks you to sign in to TradeOS on first use; analyses use that account's balance.
 
 ## Lead finder
 `lead-finder` is copied unchanged from Anthropic's knowledge-work-plugins (`small-business/skills/lead-finder`, commit cda82fc,
@@ -68,3 +70,9 @@ The `trader-*` skills are by Jake Schincariol, MIT (`TRADER-SKILL-LICENSE`), cop
 - Day Trader v2 (github.com/Jakeschincariol/day-trader-skill, commit 3d0f4ef): scanner, news, entry, exit, timemachine, budget, risk, alerts, analyst, pelosi, broker.
 - First pack (github.com/Jakeschincariol/trader-skill): copycat, rebalance, screener, tax.
 `trader-broker` can prepare real orders for a broker the user connects to Claude. MIRACLE itself connects to none; keep it on paper.
+
+Added 2026-12-26, both MIT and copied unchanged. They help whoever works in Claude Code; the portal's agents do not call them:
+- `tradingcalc` (github.com/SKalinin909/tradingcalc-mcp, plugin 1.0.5, `licenses/TRADINGCALC-MIT.txt`): exact trading math such as lot size,
+  pip value, margin, VaR and Sharpe. Never put an account number, a token or a customer's details in a call.
+- `tradeos-analyze` (github.com/TradeOS-AI/tradeos-mcp, plugin 1.0.6, skill `analyze`, `licenses/TRADEOS-MIT.txt`): chart analysis and market
+  news. Its output is an outside opinion: it does not pass the strategy lab or the risk gate, and it is not a reason to trade.

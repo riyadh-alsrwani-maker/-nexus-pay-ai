@@ -15,10 +15,14 @@ const sample = {
 
 test("UTC loss baseline and halt survive reopening, recovery and concurrent connections", t => {
     const directory = mkdtempSync(join(tmpdir(), "mt5-risk-"));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const open = [];
+    t.after(() => {
+        for (const db of open) db.close();
+        rmSync(directory, { recursive: true, force: true });
+    });
     function connect() {
         const db = new Database(join(directory, "risk.db"));
-        t.after(() => db.close());
+        open.push(db);
         return { db, record: createMt5Risk(db) };
     }
     const first = connect();

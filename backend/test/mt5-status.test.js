@@ -69,4 +69,8 @@ test("GTC heartbeat is authenticated, private, and expires without a fresh repor
     assert.equal((await send(token, { ...sample, sentAt:now/1000, terminalConnected: false })).status, 204);
     assert.equal(live.view().status, "broker_disconnected");
     assert.equal(createMt5Status({ token: "" }).view().status, "disabled");
+
+    live.close();
+    live.close();
+    assert.equal((await send(token, { ...sample, sentAt: now/1000 + 1 })).status, 503);
 });

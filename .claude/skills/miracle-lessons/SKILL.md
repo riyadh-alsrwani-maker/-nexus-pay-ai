@@ -20,6 +20,7 @@ If the same mistake returns, the row was not enough: turn it into a test or a co
 | Illustrated products and cartoon videos were published | Real photos of the exact item only, at least 3 | Look at the pictures before publishing |
 | One message covered three different Shopify link errors, and "not installed" was shown for an app that was installed | One cause, one message, with the public value to compare | Test each error code on its own |
 | The store policies were called complete because each one existed, while three were empty | Existing is not complete: read the content before saying so | Open the public page and read it as a customer |
+| 2026-12-26: the MT5 panel read EMA 20/50 crosses from only 100 candles, and about 60% of them were false in simulation | An average that starts from its first bar needs a warm-up. Below it, answer "unknown", not yes or no | Compare the short window with the full history on the same candle (`mt5-analysis.test.js`) |
 | English options and errors confused the owner | Everything the owner reads is in Arabic, with the English name in brackets only when it must be typed or found | Read the screen as the owner |
 
 ## Always
