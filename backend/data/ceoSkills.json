@@ -72,7 +72,7 @@
    "id": "audience-profiler",
    "group": "research",
    "name": "محلل الجمهور",
-   "agent": "MARKETING",
+   "agent": "CUSTOMER_PSYCHOLOGIST",
    "state": "draft",
    "needs": "",
    "method": "Describe up to 3 buyer groups: the situation, the need, the doubt before buying, the words they use, where to reach them. Mark each point as evidence or assumption. No sensitive traits."

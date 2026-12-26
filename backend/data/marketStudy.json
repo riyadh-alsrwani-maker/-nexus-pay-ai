@@ -126,8 +126,8 @@
    "id": "packing-cubes",
    "name": "منظمات حقيبة السفر، 7 قطع",
    "query": "travel packing cubes set",
-   "local": 28,
-   "source": "https://www.kanbkam.com/sa/ar/nanao-packing-cubes-7-pcs-travel-luggage-packing-organizers-set-with-toiletry-bag-navy-B08HMYZ78X",
+   "local": 19.71,
+   "source": "https://www.amazon.sa/-/en/packing-cubes-set/s?k=packing+cubes+set",
    "flags": [],
    "angle": "سفر العمرة والعيد",
    "note": ""
@@ -254,6 +254,19 @@
    ],
    "angle": "",
    "note": ""
+  },
+  {
+   "id": "women-prayer-set",
+   "name": "طقم صلاة نسائي هدية",
+   "query": "women prayer dress rug gift set",
+   "local": 81,
+   "source": "https://www.noon.com/saudi-ar/prayer-mat-and-prayer-shawl-set-for-women/Z03DBF5D7351C39E0C52DZ/p/",
+   "flags": [
+    "season",
+    "heavy"
+   ],
+   "angle": "هدية رمضان تُستخدم كل يوم",
+   "note": "سجادة وشرشف. لا آيات ولا أسماء الله على السجادة"
   }
  ],
  "strategy": {

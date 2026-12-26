@@ -35,7 +35,7 @@ function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(
     const pilot = createAutopilot(db, { runtime, supplier, clock: () => say.now, pollMs: 1, publisher: publisher ?? { configured: () => true,
         async list(store, item, visible) { calls.list.push({ store, item, visible }); return { id: "9", url: "https://store.example/9" }; },
         async hide(store, id) { calls.hide.push({ store, id }); } } });
-    return { pilot, calls, db, say };
+    return { pilot, calls, db, say, runtime };
 }
 
 test("prices keep the smallest margin and at least 5 riyals of profit after cost, shipping and fees", () => {
@@ -829,4 +829,30 @@ test("the log says why the best products were passed over, and new rules bring a
 test("keyboards, gimbals and MagSafe goods never reach the paid judging, while their plain accessories do", () => {
     for (const name of ["Ultra-thin Tri-fold Folding Touch Keyboard [black]", "360 Auto Face Tracking Gimbal", "Car MagSafe Auto-Clamping Phone Holder"]) assert.equal(rules.needsReview({ name }), true, name);
     for (const name of ["Wooden Keyboard Stand", "Keyboard Wrist Rest", "Car Phone Holder"]) assert.equal(rules.needsReview({ name }), false, name);
+});
+
+test("the customer psychologist guides the page and the buying advisor says who it suits, in both languages", async t => {
+    const insight = { buyer: "موظف مكتبه مزدحم", problem: "يضيع وقته في البحث", want: "مكتب مرتب", doubt: "هل يستحق المكان؟", words: ["ترتيب"] };
+    const guide = { fits: ["مكتبك مزدحم بالأدوات", "[يُضاف لاحقًا]"], skip: ["تبحث عن منظم للأدراج"], fits_en: ["Your desk is crowded"], skip_en: ["You need a drawer organiser"] };
+    const run = async answers => {
+        const world = setup(), submit = world.runtime.submit, given = new Map(); t.after(() => world.pilot.close());
+        world.runtime.submit = (owner, agent, input, options) => { const id = submit(owner, agent, input, options); if (agent in answers) given.set(id, answers[agent]); return id; };
+        const result = world.runtime.result; world.runtime.result = (owner, id) => given.has(id) ? given.get(id) : result(owner, id);
+        world.pilot.importRows(1, [row("A1")]); world.pilot.update(1, { enabled: true, mode: "auto" });
+        const outcome = await world.pilot.start(1);
+        return { ...world, outcome, html: world.calls.list[0]?.item.html, of: agent => world.calls.asked.filter(call => call.agent === agent) };
+    };
+    const done = value => ({ status: "completed", text: JSON.stringify(value) });
+    const good = await run({ CUSTOMER_PSYCHOLOGIST: done(insight), PURCHASE_ADVISOR: done(guide) });
+    assert.match(good.of("ARABIC_COPYWRITER")[0].input, /هل يستحق المكان؟/);
+    assert.match(good.html, /يناسبك إذا[^]*مكتبك مزدحم[^]*قد لا يناسبك إذا[^]*للأدراج[^]*lang="en"[^]*A good fit if[^]*crowded[^]*Not the best choice if[^]*drawer/);
+    assert.doesNotMatch(good.html, /[\[\]]/);
+    for (const agent of ["CUSTOMER_PSYCHOLOGIST", "PURCHASE_ADVISOR"]) { assert.equal(good.of(agent).length, 1); assert.equal(good.of(agent)[0].options.webSearch, false); assert.match(good.of(agent)[0].input, /pressure|fear/); }
+    // Their help is optional: a failed or unreadable answer costs one request each and never stops the product.
+    const bad = await run({ CUSTOMER_PSYCHOLOGIST: { status: "failed", error: "x" }, PURCHASE_ADVISOR: { status: "completed", text: "لا أعرف" } });
+    assert.equal(bad.outcome.listed, 1); assert.doesNotMatch(bad.html, /يناسبك إذا/);
+    assert.equal(bad.of("CUSTOMER_PSYCHOLOGIST").length, 1); assert.equal(bad.of("PURCHASE_ADVISOR").length, 1);
+    // A claim we cannot prove waits for the owner, wherever it was written.
+    const risky = await run({ CUSTOMER_PSYCHOLOGIST: done(insight), PURCHASE_ADVISOR: done({ ...guide, fits: ["يعالج آلام الظهر"] }) });
+    assert.equal(risky.calls.list.length, 0);
 });

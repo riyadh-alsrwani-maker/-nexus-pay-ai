@@ -6,7 +6,7 @@ window.liveAgentsUI = (() => {
     const TEAMS = [
         { id: "command", name: "القيادة", city: "الرياض", lat: 24.71, lon: 46.68, label: [0, -30], agents: ["CENTRAL_ORCHESTRATOR"] },
         { id: "store_studio", name: "استوديو المتاجر", city: "دبي", lat: 25.2, lon: 55.27, label: [56, -2],
-            agents: ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "ARABIC_COPYWRITER", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"] },
+            agents: ["STORE_STRATEGIST", "STORE_STRUCTURE_ANALYST", "OFFER_PRICING_ANALYST", "CUSTOMER_PSYCHOLOGIST", "ARABIC_COPYWRITER", "PURCHASE_ADVISOR", "MENA_LOCALIZATION", "ADS_CREATIVE_STRATEGIST", "CONVERSION_AUDITOR", "COMMERCE_COMPLIANCE_REVIEWER"] },
         { id: "marketing_team", name: "فريق التسويق", city: "القاهرة", lat: 30.04, lon: 31.24, label: [-52, -26],
             agents: ["MARKETING", "CAMPAIGN_PLANNER", "CONTENT_CREATOR", "BRAND_GUARDIAN", "COMPETITIVE_ANALYST", "EMAIL_MARKETER", "SEO_SPECIALIST", "PERFORMANCE_ANALYST"] },
         { id: "sales_team", name: "فريق المبيعات", city: "جدة", lat: 21.54, lon: 39.17, label: [-54, 18],
@@ -22,6 +22,8 @@ window.liveAgentsUI = (() => {
         STORE_STRUCTURE_ANALYST: ["محلل بنية الصفحة", "يشرح ترتيب أقسام صفحة المنتج وسؤال العميل الذي يجيب عنه كل قسم."],
         OFFER_PRICING_ANALYST: ["محلل العروض والتسعير", "يصمّم عروضًا صادقة بالعملة المحلية مع الضريبة والتقريب."],
         ARABIC_COPYWRITER: ["كاتب المحتوى العربي", "يكتب وصف المنتج والعناوين والأسئلة الشائعة بالعربية."],
+        CUSTOMER_PSYCHOLOGIST: ["أخصائي علم نفس العميل", "يفهم من يحتاج المنتج، ومشكلته، وما يتردد بسببه، ليجيب عنه نص الصفحة والفيديو. بلا ضغط ولا تخويف."],
+        PURCHASE_ADVISOR: ["مستشار الشراء", "يكتب في صفحة المنتج لمن يناسب ولمن لا يناسب، ليختار العميل بثقة."],
         MENA_LOCALIZATION: ["خبير التوطين", "يضبط الدفع والتوصيل واللغة لكل سوق خليجي أو إفريقي."],
         ADS_CREATIVE_STRATEGIST: ["مخطط الإعلانات", "يقترح زوايا إعلانية وسكربتات فيديو لسناب وتيك توك وإنستغرام."],
         CONVERSION_AUDITOR: ["مدقق التحويل", "يكشف الاستعجال الوهمي والتقييمات غير الموثقة ويقترح بدائل صادقة."],
