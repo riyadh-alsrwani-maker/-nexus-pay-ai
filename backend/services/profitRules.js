@@ -77,8 +77,8 @@ const CLAIMS = /يعالج|علاج|يشفي|مضمون 100|مضمونة 100|ا�
 const UNFINISHED = /[\[\]{}]|ت?ُ?ضاف (?:بعد|لاحق)|قبل النشر|بعد (?:التحقق|التأكد|تأكيدها)|سن(?:عرض|وضح|ضيف|حدد)|\b(?:tbd|todo|placeholder|to be (?:added|confirmed))\b/i;
 const finished = text => String(text ?? "").split(/(?<=[.!?؟])\s+/).filter(sentence => !UNFINISHED.test(sentence)).join(" ");
 // Electronic devices may need a certificate of conformity, and goods under another company's name need its permission.
-const DEVICE = /إلكترون|رقمي|ماسح|أعطال|مصباح|إضاءة|كاميرا|مكبر صوت|ساعة ذكية|\b(electronics?|digital|obd\w*|scanners?|diagnostic|code reader|led|lamps?|lanterns?|bulbs?|lighting|usb|rechargeable|camera(?! (?:lens|bag|strap|case))|speakers?|power bank|projector|smart ?watch|drone|gps|remote control|humidifier|massager|heater|blender)\b/i;
-const BRAND = /\b(ancel|autel|xiaomi|huawei|sony|jbl|anker|baseus|philips|bosch|lego|disney|marvel|pokemon|hello kitty|puma|prada|hermes|zara|casio|swarovski|starbucks|stanley|bmw|mercedes|toyota)\b/i;
+const DEVICE = /إلكترون|رقمي|ماسح|أعطال|مصباح|إضاءة|كاميرا|مكبر صوت|ساعة ذكية|\b(electronics?|digital|obd\w*|scanners?|diagnostic|code reader|led|lamps?|lanterns?|bulbs?|lighting|usb|rechargeable|camera(?! (?:lens|bag|strap|case))|speakers?|power bank|projector|smart ?watch|drone|gps|remote control|humidifier|massager|heater|blender|gimbals?|keyboards?(?! (?:stand|tray|cover|wrist|cleaner|cleaning)))\b/i;
+const BRAND = /\b(ancel|magsafe|autel|xiaomi|huawei|sony|jbl|anker|baseus|philips|bosch|lego|disney|marvel|pokemon|hello kitty|puma|prada|hermes|zara|casio|swarovski|starbucks|stanley|bmw|mercedes|toyota)\b/i;
 const itemText = item => [item.name, item.category].join(" ");
 const blocked = item => BLOCKED.test(itemText(item));
 const needsReview = item => [REVIEW, DEVICE, BRAND].some(rule => rule.test(itemText(item)));

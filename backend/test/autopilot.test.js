@@ -825,3 +825,8 @@ test("the log says why the best products were passed over, and new rules bring a
     createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => false }, publisher: { configured: () => false }, clock: () => say.now }).close();
     assert.equal(db.prepare("SELECT COUNT(*) n FROM autopilot_passed").get().n, 0); assert.ok(calls.asked.length);
 });
+
+test("keyboards, gimbals and MagSafe goods never reach the paid judging, while their plain accessories do", () => {
+    for (const name of ["Ultra-thin Tri-fold Folding Touch Keyboard [black]", "360 Auto Face Tracking Gimbal", "Car MagSafe Auto-Clamping Phone Holder"]) assert.equal(rules.needsReview({ name }), true, name);
+    for (const name of ["Wooden Keyboard Stand", "Keyboard Wrist Rest", "Car Phone Holder"]) assert.equal(rules.needsReview({ name }), false, name);
+});
