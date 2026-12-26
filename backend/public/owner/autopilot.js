@@ -16,7 +16,7 @@ window.autopilotUI = (() => {
             x.dearShipping && `${x.dearShipping} شحنه أكثر من ضعف ثمنه`,
             x.noShipping && `${x.noShipping} لا يُشحن إلى بلد اخترته`, x.photos && `${x.photos} صوره أقل من 3`, x.stock && `${x.stock} مخزونه لا يكفي`,
             x.away && Object.keys(x.away).some(code => code !== "SA") && "الدول التي منعت منتجات: " + Object.entries(x.away).map(([code, n]) => `${COUNTRY[code] ?? code} (${n})`).join(" و"),
-            x.known && `${x.known} موجود لدينا من قبل`, x.incomplete && `${x.incomplete} بياناته ناقصة`].filter(Boolean);
+            x.known && `${x.known} موجود لدينا من قبل`, x.licence && `${x.licence} يحتاج ترخيصًا أو شهادة`, x.incomplete && `${x.incomplete} بياناته ناقصة`].filter(Boolean);
         return x.found ? ` ظهر في البحث ${x.found} منتجًا` + (parts.length ? "، واستُبعد منها: " + parts.join("، ") : "") + "." : " لم يجد البحث أي منتج بهذه الكلمات.";
     }
     const CATALOGUE_HINT = "استورد قائمة المورد ليجهّز الوكلاء منتجات قابلة للبيع.";

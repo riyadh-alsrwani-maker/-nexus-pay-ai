@@ -802,3 +802,14 @@ test("the scouts score like a dropshipping buyer: a daily problem, hard to find,
     assert.ok(scouts.length); for (const { input } of scouts) { assert.match(input, /Score out of 100: solves a daily problem \(30\)/); assert.ok(input.length <= 4000); }
     pilot.close();
 });
+
+test("in auto mode the supplier search is told which goods to leave out", async () => {
+    for (const mode of ["auto", "review"]) {
+        const asked = [], supplier = { NAME: "CJ Dropshipping", configured: () => true, async refresh() { return null; }, async search(_q, options) { asked.push(options.refuse); return []; } };
+        const { pilot } = setup({ supplier });
+        pilot.update(1, { enabled: true, mode, autoSource: true, stores: ["shopify"] }); await pilot.start(1);
+        assert.ok(asked.length);
+        assert.deepEqual([asked[0]?.({ name: "LED lamp", category: "" }) ?? null, asked[0]?.({ name: "Desk tray", category: "" }) ?? null], mode === "auto" ? [true, false] : [null, null]);
+        pilot.close();
+    }
+});

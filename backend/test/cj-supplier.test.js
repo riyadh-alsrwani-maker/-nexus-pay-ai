@@ -392,3 +392,17 @@ test("reach names only the areas where every country gets the product in time an
     assert.deepEqual(asked, ["AE"], "the first country that fails settles its area");
     assert.deepEqual(await supplier.reach("gone", { areas, maxShipDays: 12, maxCost: 40 }), []);
 });
+
+test("goods the agents may not sell are passed over before they cost a request or take a place", async () => {
+    const opened = [], supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async (url, options) => {
+        const { pathname, searchParams } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "a", nameEn: "Rechargeable desk lamp" }, { id: "b", nameEn: "Handy item" }, { id: "c", nameEn: "Travel organizer" }] }] });
+        if (pathname.endsWith("/product/query")) { const id = searchParams.get("pid"); opened.push(id); return ok({ productNameEn: id === "b" ? "Bluetooth speaker" : "Travel organizer", bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: [variant("S" + id)] }); }
+        return ok([{ logisticAging: "6-10", logisticPrice: 3 }]);
+    } });
+    const look = async refuse => { opened.length = 0; const stats = {}; return { stats, rows: (await supplier.search(["x"], { maxShipDays: 12, minStock: 5, perQuery: 1, stats, refuse })).map(row => row.sku) }; };
+    const { rows, stats } = await look(item => /lamp|speaker/i.test(item.name));
+    assert.deepEqual([rows, opened, stats.licence], [["Sc"], ["b", "c"], 2]);
+    assert.deepEqual((await look()).rows, ["Sa"], "the owner still sees them when he decides himself");
+});

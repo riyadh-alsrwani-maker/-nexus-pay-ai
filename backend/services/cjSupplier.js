@@ -156,7 +156,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         },
         // Single-variant products, and one colour of products that differ only in colour (see inColour).
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
-        async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1, maxLanded }) {
+        async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1, maxLanded, refuse = () => false }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
                 const solid = (stats.dearShipping ?? 0) >= DEAR_LIMIT;
@@ -169,6 +169,8 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     seen.add(item.id);
                     // A variant SKU starts with its product's SKU, so products we hold are recognised without opening them.
                     if (item.sku && [...known].some(sku => sku.startsWith(item.sku))) { count("known"); continue; }
+                    // What the agents may not sell takes no request and no place. The list's name is short, so the opened product is checked too.
+                    if (refuse({ name: item.nameEn ?? "", category: item.threeCategoryName ?? "" })) { count("licence"); continue; }
                     const size = variantCount(item);
                     if (size > 1) several.push(item); else (size === 1 ? single : unknown).push(item);
                 }
@@ -178,6 +180,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     if (kept >= perQuery || (!solid && (stats.dearShipping ?? 0) >= DEAR_LIMIT)) break;
                     count("opened");
                     let product = await call("/product/query", { params: { pid: id } }), chosen = product?.variants?.[0];
+                    if (product && refuse({ name: product.productNameEn ?? "", category: product.categoryName ?? "" })) { count("licence"); continue; }
                     if (product?.variants?.length !== 1) {
                         chosen = [...(product?.variants ?? [])].filter(item => inColour(product, item)).sort((a, b) => stockOf(b, origin) - stockOf(a, origin))[0];
                         if (!chosen) { count("variants"); continue; }

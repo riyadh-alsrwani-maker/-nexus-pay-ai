@@ -14,7 +14,7 @@ const { SupplierError, NAME: AUTO_SUPPLIER } = require("./cjSupplier");
 const CATALOGUE_TARGET = 500, BROWSE_PER_CYCLE = 3, FRESH_MS = 24 * 3_600_000, EXPIRE_MS = 10 * 24 * 3_600_000, TRIAL_MS = 7 * 24 * 3_600_000;
 // How an experienced dropshipping buyer weighs a product; both choosing prompts use it.
 const BUYER = "Score out of 100: solves a daily problem (30), hard to find in local shops (25), benefit clear within 3 seconds of video (20), few returns: no sizes, not fragile (15), useful in any country (10).";
-const SUPPLY_MS = 2 * 3_600_000 - 5_000, EARLY_MS = 5_000, PASSED_MS = 24 * 3_600_000, AREAS_MS = 24 * 3_600_000, SUPPLY_RULES = 2; // the supplier at most every two hours; a timer that fires a moment early keeps its turn
+const SUPPLY_MS = 2 * 3_600_000 - 5_000, EARLY_MS = 5_000, PASSED_MS = 24 * 3_600_000, AREAS_MS = 24 * 3_600_000, SUPPLY_RULES = 3; // the supplier at most every two hours; a timer that fires a moment early keeps its turn
 // Shipping one piece costs tens of riyals, so these are light goods that sell locally for well above that; everyday cheap goods are left to local shops.
 const BROWSE = ["leather crossbody bag", "men leather wallet", "evening clutch bag", "cashmere scarf", "polarized sunglasses", "leather laptop sleeve", "leather watch strap", "magnetic chess set",
     "fountain pen gift set", "camping hammock", "anti theft backpack", "leather toiletry bag", "leather passport holder", "men bracelet stainless steel", "pearl necklace set", "jewelry gift set",
@@ -388,7 +388,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                     const known = new Set(db.prepare("SELECT sku FROM supplier_products WHERE owner_id=?").all(owner).map(product => product.sku));
                     // Every country is one more freight request, and US stock is a second search.
                     const most = lane.origin === "US" ? 6 : Math.max(3, Math.ceil(12 / lane.countries.length));
-                    const found = await supplier.search([phrase], { ...s, ...lane, known, stats, page, perQuery: Math.min(most, space), maxLanded: room.get(phrase) });
+                    const found = await supplier.search([phrase], { ...s, ...lane, known, stats, page, perQuery: Math.min(most, space), maxLanded: room.get(phrase), refuse: s.mode === "auto" ? item => rules.blocked(item) || rules.needsReview(item) : undefined });
                     sameScope(owner, s);
                     sourced += importRows(owner, found).saved;
                 }
