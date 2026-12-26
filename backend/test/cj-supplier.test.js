@@ -406,3 +406,12 @@ test("goods the agents may not sell are passed over before they cost a request o
     assert.deepEqual([rows, opened, stats.licence], [["Sc"], ["b", "c"], 2]);
     assert.deepEqual((await look()).rows, ["Sa"], "the owner still sees them when he decides himself");
 });
+
+test("a product sold both as one piece and as a set is left out, because its photos show more than the shopper gets", async () => {
+    const options = { maxShipDays: 12, minStock: 5 };
+    const mixed = (keys, prices) => { const product = colours(keys); product.variants.forEach((item, i) => { item.variantSellPrice = prices[i]; }); return product; };
+    for (const product of [mixed(["Beige", "Beige 7 Pcs Set"], [4, 4]), mixed(["Beige", "Beige No. 1"], [4, 4]), mixed(["Beige", "Black"], [2, 12])]) {
+        const stats = {}; assert.equal((await shop(product).search(["cubes"], { ...options, stats })).length, 0); assert.equal(stats.variants, 1);
+    }
+    assert.equal((await shop(mixed(["Beige", "Black"], [4, 4.2])).search(["cubes"], options)).length, 1);
+});

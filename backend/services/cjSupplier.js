@@ -45,9 +45,15 @@ function gallery(product) {
 
 // The store pages have no colour or size choice. When colour is the only difference, one colour can still be sold honestly as its own
 // product: named, with its own photo first and without the photos of the other colours. Anything else would risk shipping the wrong item.
+// Pieces and sets under one listing: a number or a set word in any variant's name, or prices too far apart for a mere colour.
+const PIECES = /\d|\b(?:set|sets|pcs?|pieces?|pack|kit|suit|combo|single)\b/i, PRICE_SPREAD = 1.15;
+function mixesPieces(variants) {
+    const prices = variants.map(item => Number(item.variantSellPrice)).filter(price => price > 0);
+    return variants.some(item => PIECES.test(item.variantKey ?? "")) || Math.max(...prices) > Math.min(...prices) * PRICE_SPREAD;
+}
 function inColour(product, variant) {
     const colour = String(variant?.variantKey ?? "").trim(), photo = url => /^https:\/\//.test(url ?? "");
-    if (!(product.variants?.length > 1) || !/^colou?r$/i.test(String(product.productKeyEn ?? "").trim()) || !colourOf(colour) || !photo(variant.variantImage)) return null;
+    if (!(product.variants?.length > 1) || !/^colou?r$/i.test(String(product.productKeyEn ?? "").trim()) || !colourOf(colour) || !photo(variant.variantImage) || mixesPieces(product.variants)) return null;
     const others = new Set(product.variants.filter(item => item !== variant).map(item => item.variantImage));
     return { ...product, productNameEn: String(product.productNameEn).slice(0, 135) + " [" + colour + "]", bigImage: variant.variantImage, productImageSet: gallery(product).filter(url => !others.has(url)) };
 }

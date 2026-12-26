@@ -856,3 +856,14 @@ test("the customer psychologist guides the page and the buying advisor says who 
     const risky = await run({ CUSTOMER_PSYCHOLOGIST: done(insight), PURCHASE_ADVISOR: done({ ...guide, fits: ["يعالج آلام الظهر"] }) });
     assert.equal(risky.calls.list.length, 0);
 });
+
+test("the approval agent sees the price our study found for the same goods, and the writer never leans on the product name", async t => {
+    const { pilot, calls } = setup(); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1", { name: "Thickened compression travel cubes organizer" })]); pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    assert.match(calls.asked.find(call => call.agent === "OFFER_PRICING_ANALYST").input, /travel packing cubes set: 19\.71/);
+    assert.match(calls.asked.find(call => call.agent === "ARABIC_COPYWRITER").input, /never write that something is in the product name/);
+    const other = setup(); t.after(() => other.pilot.close());
+    other.pilot.importRows(1, [row("A1")]); other.pilot.update(1, { enabled: true, mode: "auto" }); await other.pilot.start(1);
+    assert.doesNotMatch(other.calls.asked.find(call => call.agent === "OFFER_PRICING_ANALYST").input, /Our own study/);
+});
