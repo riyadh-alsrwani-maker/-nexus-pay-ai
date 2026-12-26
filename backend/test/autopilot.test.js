@@ -704,3 +704,14 @@ test("with every lesson, country and a long catalogue, no request passes the age
     const longest = Math.max(...calls.asked.map(call => call.input.length)); assert.ok(longest <= 4000, String(longest));
     t.diagnostic("longest " + longest + ", refusals told " + Math.max(...calls.asked.map(call => (call.input.match(/our lowest/g) ?? []).length)));
 });
+
+test("notes to the editor never reach a product page", async t => {
+    const { pilot, calls } = setup({ text: JSON.stringify({ title: "ماسح أعطال", intro: "أداة لقراءة أعطال السيارة. سنضيف الطرازات المتوافقة بعد التحقق منها.", benefits: ["سهل الاستخدام", "الوزن: [يُضاف لاحقًا]"], reel: ["لقطة"], caption: "نص",
+        faq: [{ q: "متى يصل الطلب؟", a: "[مدة التوصيل تُضاف بعد تأكيدها من المورد]" }, { q: "ما اللغات؟", a: "سنوضح اللغات المتوفرة بعد التأكد منها." }, { q: "أين يوصل؟", a: "بمنفذ السيارة." }] }) }); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    const { html } = calls.list[0].item;
+    assert.doesNotMatch(html, /[\[\]]|سنضيف|سنوضح|تُضاف/);
+    assert.match(html, /أداة لقراءة أعطال السيارة\./); assert.match(html, /سهل الاستخدام/); assert.match(html, /بمنفذ السيارة/);
+    assert.match(calls.asked.find(call => call.agent === "ARABIC_COPYWRITER").input, /no question about delivery, payment or returns/);
+});

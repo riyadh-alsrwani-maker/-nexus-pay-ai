@@ -72,6 +72,9 @@ const BLOCKED = /سلاح|أسلحة|ذخير|خمر|كحولي|تبغ|سجائ�
 const REVIEW = /عطر|عطور|بخور|كريم|سيروم|بشرة|مكياج|تجميل|شامبو|طفل|أطفال|رضيع|غذا|طعام|شاحن|بطارية|كهربا|سماعة|بلوتوث|لاسلكي|\b(perfume|fragrance|cream|serum|skin|cosmetic|makeup|shampoo|baby|kids|toy|food|charger|battery|electric|bluetooth|wireless|headset|earbuds?|earphones?|headphones?|nike|adidas|gucci|chanel|dior|apple|samsung|louis vuitton|rolex)/i;
 const CLAIMS = /يعالج|علاج|يشفي|مضمون 100|مضمونة 100|الأفضل في العالم|رقم 1|معتمد من|بدون أي آثار|النتيجة مضمونة|آخر قطعة|ينتهي العرض|\b(cures?|treats|clinically|guaranteed|best in the world|fda|sfda|only \d+ left)\b/i;
 
+// Notes a writer leaves for an editor. A page goes live without one, so the sentence that holds a note is dropped.
+const UNFINISHED = /[\[\]{}]|ت?ُ?ضاف (?:بعد|لاحق)|قبل النشر|بعد (?:التحقق|التأكد|تأكيدها)|سن(?:عرض|وضح|ضيف|حدد)|\b(?:tbd|todo|placeholder|to be (?:added|confirmed))\b/i;
+const finished = text => String(text ?? "").split(/(?<=[.!?؟])\s+/).filter(sentence => !UNFINISHED.test(sentence)).join(" ");
 const itemText = item => [item.name, item.category].join(" ");
 const blocked = item => BLOCKED.test(itemText(item));
 const needsReview = item => REVIEW.test(itemText(item));
@@ -123,4 +126,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { finished, FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
