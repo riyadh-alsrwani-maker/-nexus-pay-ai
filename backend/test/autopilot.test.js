@@ -813,3 +813,15 @@ test("in auto mode the supplier search is told which goods to leave out", async 
         pilot.close();
     }
 });
+
+test("the log says why the best products were passed over, and new rules bring a new look at them", async t => {
+    const lines = []; t.mock.method(console, "log", line => lines.push(line));
+    const { pilot, calls, db, say } = setup({ picks: [{ sku: "A1", score: 40, why: "متوفر محليًا" }, { sku: "B1", score: 55, why: "شحنه غالٍ" }] });
+    pilot.importRows(1, [row("A1"), row("B1", { name: "حامل كتب" })]); pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"], everyHours: 0.05 });
+    await pilot.start(1);
+    assert.match(lines.at(-1), /scored too low 2 · passed over: حامل كتب \(55, \d+ SAR\): شحنه غالٍ · passed over: منظم مكتب خشبي \(40, \d+ SAR\): متوفر محليًا/);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM autopilot_passed").get().n, 2);
+    pilot.close(); db.prepare("UPDATE autopilot_settings SET supply_rules=0").run();
+    createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => false }, publisher: { configured: () => false }, clock: () => say.now }).close();
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM autopilot_passed").get().n, 0); assert.ok(calls.asked.length);
+});

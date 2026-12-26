@@ -14,7 +14,7 @@ const { SupplierError, NAME: AUTO_SUPPLIER } = require("./cjSupplier");
 const CATALOGUE_TARGET = 500, BROWSE_PER_CYCLE = 3, FRESH_MS = 24 * 3_600_000, EXPIRE_MS = 10 * 24 * 3_600_000, TRIAL_MS = 7 * 24 * 3_600_000;
 // How an experienced dropshipping buyer weighs a product; both choosing prompts use it.
 const BUYER = "Score out of 100: solves a daily problem (30), hard to find in local shops (25), benefit clear within 3 seconds of video (20), few returns: no sizes, not fragile (15), useful in any country (10).";
-const SUPPLY_MS = 2 * 3_600_000 - 5_000, EARLY_MS = 5_000, PASSED_MS = 24 * 3_600_000, AREAS_MS = 24 * 3_600_000, SUPPLY_RULES = 3; // the supplier at most every two hours; a timer that fires a moment early keeps its turn
+const SUPPLY_MS = 2 * 3_600_000 - 5_000, EARLY_MS = 5_000, PASSED_MS = 24 * 3_600_000, AREAS_MS = 24 * 3_600_000, SUPPLY_RULES = 4; // the supplier at most every two hours; a timer that fires a moment early keeps its turn
 // Shipping one piece costs tens of riyals, so these are light goods that sell locally for well above that; everyday cheap goods are left to local shops.
 const BROWSE = ["leather crossbody bag", "men leather wallet", "evening clutch bag", "cashmere scarf", "polarized sunglasses", "leather laptop sleeve", "leather watch strap", "magnetic chess set",
     "fountain pen gift set", "camping hammock", "anti theft backpack", "leather toiletry bag", "leather passport holder", "men bracelet stainless steel", "pearl necklace set", "jewelry gift set",
@@ -86,6 +86,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     if (!db.prepare("PRAGMA table_info(autopilot_settings)").all().some(column => column.name === "supply_rules")) db.exec("ALTER TABLE autopilot_settings ADD COLUMN supply_rules INTEGER NOT NULL DEFAULT 0");
     // When the rules for finding products change (SUPPLY_RULES), the supplier and the web are asked again once instead of after the usual wait.
     const reruled = db.prepare("SELECT owner_id FROM autopilot_settings WHERE supply_rules<>?").all(SUPPLY_RULES).map(entry => entry.owner_id);
+    for (const owner of reruled) db.prepare("DELETE FROM autopilot_passed WHERE owner_id=?").run(owner); // judged under the old rules
     db.prepare("UPDATE autopilot_settings SET last_sync=NULL, supply_rules=? WHERE supply_rules<>?").run(SUPPLY_RULES, SUPPLY_RULES);
     if (!db.prepare("PRAGMA table_info(supplier_products)").all().some(column => column.name === "images")) {
         db.exec("ALTER TABLE supplier_products ADD COLUMN images TEXT");
@@ -478,7 +479,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
         const tries = slots > 0 ? Math.min(TRIES_PER_CYCLE, pool.length) : room;
         const rank = found => (Array.isArray(found) ? found : []).filter(pick => bySku.has(pick?.sku) && Number(pick.score) >= rules.minScore(s))
             .filter((pick, i, all) => all.findIndex(other => other.sku === pick.sku) === i).sort((a, b) => b.score - a.score).slice(0, tries);
-        const low = new Set(), weigh = found => { for (const pick of Array.isArray(found) ? found : []) if (bySku.has(pick?.sku) && !(Number(pick.score) >= rules.minScore(s))) low.add(pick.sku); };
+        const low = new Map(), weigh = found => { for (const pick of Array.isArray(found) ? found : []) if (bySku.has(pick?.sku) && !(Number(pick.score) >= rules.minScore(s))) low.set(pick.sku, { name: bySku.get(pick.sku).name.slice(0, 60), price: bySku.get(pick.sku).offer.price, score: Math.round(Number(pick.score)) || 0, why: line(pick.why, 160) }); };
         weigh(research.picks);
         let picks = rank(research.picks);
         // Web evidence rarely names a supplier's exact item. When it names too few, the scout judges the catalogue itself, and the approval agent
@@ -498,7 +499,7 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
             if (Array.isArray(chosen.picks) && picks.length < tries) for (const sku of list.map(row => row.split(" | ")[0])) if (!picks.some(pick => pick.sku === sku))
                 db.prepare("INSERT OR REPLACE INTO autopilot_passed(owner_id,sku,price,at) VALUES (?,?,?,?)").run(owner, sku, bySku.get(sku).offer.price, clock());
         }
-        const result = { ideas: ideas.length, catalogue: pool.length, regulated, judged, picked: picks.length, weak: low.size, prepared: 0, refusals: [], ...settled, ...supply };
+        const result = { ideas: ideas.length, catalogue: pool.length, regulated, judged, picked: picks.length, weak: low.size, passedOver: [...low.values()].sort((a, b) => b.score - a.score).slice(0, 3), prepared: 0, refusals: [], ...settled, ...supply };
         const insert = db.prepare(`INSERT INTO autopilot_items(id,owner_id,sku,status,price,margin,profit,score,why,copy,note,verdict,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
         for (const pick of picks) {
@@ -562,9 +563,10 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
     const askSupplier = owner => db.prepare("UPDATE autopilot_settings SET last_sync=NULL WHERE owner_id=?").run(owner);
     // One line per change in the server log, so a closed store can be traced without opening the portal.
     let reported;
-    function report({ countries = [], message, storeError, prepared = 0, listed = 0, catalogue = 0, regulated = 0, judged = 0, waiting, picked = 0, weak = 0, approved = 0, rejected = 0, held = 0, undecided = 0, refusals = [], notListed = [], full, doneToday }) {
+    function report({ countries = [], message, storeError, prepared = 0, listed = 0, catalogue = 0, regulated = 0, judged = 0, waiting, picked = 0, weak = 0, approved = 0, rejected = 0, held = 0, undecided = 0, refusals = [], passedOver = [], notListed = [], full, doneToday }) {
         const line = "Autopilot: " + (storeError ?? message ?? `prepared ${prepared}, listed ${listed}, on offer ${catalogue}` + (regulated ? `, need a licence ${regulated}` : "") + (judged ? `, already judged ${judged}` : "") + (waiting ? ", waiting for new supplier products" : "") + `, chosen ${picked}` + (weak ? `, scored too low ${weak}` : "")
             + Object.entries({ approved, rejected, held, undecided }).map(([name, count]) => count ? `, ${name} ${count}` : "").join("") + (full ? ", store full" : "") + (doneToday ? ", daily limit reached" : "")
+            + passedOver.map(({ name, score, price, why }) => ` · passed over: ${name} (${score}, ${price} SAR): ${why}`).join("")
             + refusals.map(({ name, reason }) => " · " + name + ": " + reason).join("") + (notListed[0] ? ", not listed: " + notListed[0].reason : "")) + (countries.length > 1 ? ` [every product must reach ${countries.join(" ")}]` : "");
         if (line !== reported) console.log(reported = line);
     }
