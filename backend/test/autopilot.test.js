@@ -661,7 +661,7 @@ test("in auto mode the agents choose the product and a reasonable margin; the ot
 
 test("the product page names the one colour that ships", async t => {
     const html = []; const { pilot } = setup({ publisher: { configured: () => true, async list(_store, item) { html.push(item.html); return { id: "9", url: "" }; }, async hide() {} } }); t.after(() => pilot.close());
-    pilot.importRows(1, [row("A1", { name: "Desk lamp [Black]" })]); pilot.update(1, { enabled: true, mode: "auto" });
+    pilot.importRows(1, [row("A1", { name: "Desk Tray [Black]" })]); pilot.update(1, { enabled: true, mode: "auto" });
     await pilot.start(1);
     assert.match(html[0], /اللون:<\/strong> أسود/);
 });
@@ -725,4 +725,35 @@ test("every product page is in Arabic and English, also when we sell in Saudi Ar
     assert.equal(title, "منظم مكتب خشبي أنيق | Wooden desk organiser");
     assert.match(html, /على المكتب[^]*dir="ltr" lang="en"><p>Tidy your &lt;b&gt;desk[^]*On a desk\./); assert.doesNotMatch(html, /to be confirmed|When does it arrive/);
     assert.match(calls.asked.filter(call => call.agent === "ARABIC_COPYWRITER")[1].input, /أين يوضع/);
+});
+
+test("electronic devices and named brands need review, ordinary goods do not", () => {
+    for (const name of ["Ancel AS200 OBD2 Scanner", "Car engine fault code reader", "LED desk lamp", "USB coffee warmer", "Digital kitchen scale", "Smart watch", "ماسح أعطال السيارة", "مصباح مكتب"]) assert.ok(rules.needsReview({ name, category: "" }), name);
+    assert.ok(rules.needsReview({ name: "Holder", category: "Consumer Electronics" }));
+    for (const name of ["Leather crossbody bag", "Manual coffee grinder", "Phone camera lens kit", "Camera bag", "Phone tripod stand", "Watch roll case", "Fancy scarf", "Pedestal vase", "Magnetic chess set"]) assert.ok(!rules.needsReview({ name, category: "Home & Garden" }), name);
+});
+
+test("a product on sale that the new rules exclude is hidden once in auto mode", async () => {
+    const db = new Database(":memory:"), hidden = [], publisher = { configured: () => true, async hide(store, id) { hidden.push(store + id); } };
+    const open = () => createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => false }, publisher, clock: () => T0 });
+    let pilot = open(); pilot.importRows(1, [row("A1", { name: "OBD2 car scanner" }), row("B1")]); pilot.update(1, { enabled: true, mode: "auto", minMargin: 5 }); pilot.close();
+    const add = db.prepare(`INSERT INTO autopilot_items (id, owner_id, sku, status, price, margin, profit, score, why, copy, listings, created_at, updated_at) VALUES (?,1,?,'published',149,20,20,80,'x','{}','{"shopify":{"id":"7","visible":true}}',?,?)`);
+    for (const sku of ["A1", "B1"]) add.run(sku, sku, new Date(T0).toISOString(), new Date(T0).toISOString());
+    db.prepare("UPDATE autopilot_settings SET supply_rules=0").run();
+    pilot = open(); await pilot.round(); await pilot.round(); pilot.close();
+    assert.deepEqual(db.prepare("SELECT sku, status FROM autopilot_items ORDER BY sku").all().map(item => item.sku + item.status), ["A1hidden", "B1published"]);
+    assert.deepEqual(hidden, ["shopify7"]);
+});
+
+test("a restart in the middle of a supplier search is quiet, and the search runs again afterwards", async t => {
+    const db = new Database(":memory:"), errors = t.mock.method(console, "error", () => {}); let release, began;
+    const started = new Promise(resolve => { began = resolve; });
+    const supplier = { configured: () => true, search: () => { began(); return new Promise(resolve => { release = () => resolve([]); }); }, async refresh() { return null; } };
+    const pilot = createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => true }, supplier, clock: () => T0, publisher: { configured: () => true } });
+    pilot.update(1, { enabled: true, mode: "auto", autoSource: true });
+    const job = pilot.start(1); await started;
+    assert.equal(db.prepare("SELECT last_sync FROM autopilot_settings").get().last_sync, T0);
+    pilot.close(); assert.equal(db.prepare("SELECT last_sync FROM autopilot_settings").get().last_sync, null);
+    db.close(); release(); await job;
+    assert.equal(errors.mock.callCount(), 0);
 });
