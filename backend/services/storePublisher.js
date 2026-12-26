@@ -4,6 +4,7 @@
 // Both paths look the product up first (Salla by SKU, Shopify by handle), so a retry updates instead of duplicating.
 
 const { readJson } = require("./boundedJson");
+const { AREAS } = require("./profitRules");
 
 class PublishError extends Error {}
 const SHOPIFY_VERSION = "2026-10";
@@ -153,6 +154,14 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
             }
             return { id, url: "https://" + link.shop + "/products/" + handle };
         },
+        // Each area's Shopify market offers delivery only for products that carry its tag.
+        async reach(id, open) {
+            const closed = Object.keys(AREAS).filter(area => !open.includes(area));
+            for (const [name, areas] of [["tagsRemove", closed], ["tagsAdd", open]]) if (areas.length) {
+                const answer = (await this.graphql(`mutation($id: ID!, $tags: [String!]!) { ${name}(id: $id, tags: $tags) { userErrors { message } } }`, { id, tags: areas.map(area => "ships-" + area) }))[name];
+                if (!answer || answer.userErrors?.length) throw new PublishError("Shopify: تعذّر تحديث دول التوصيل للمنتج");
+            }
+        },
         async hide(id) {
             const { productUpdate } = await this.graphql("mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { userErrors { message } } }",
                 { product: { id, status: "DRAFT" } });
@@ -171,6 +180,7 @@ function createPublisher({ env = process.env, fetchImpl = globalThis.fetch, cloc
         check: id => stores[id].check(),
         list: (id, item, visible) => stores[id].list(item, visible),
         hide: (id, productId) => stores[id].hide(productId),
+        reach: (id, productId, open) => stores[id].reach(productId, open),
         async paidOrders(since) {
             const q = `financial_status:paid AND (fulfillment_status:unfulfilled OR fulfillment_status:partial) AND status:open AND created_at:>='${since}'`, found = [];
             for (let after = null, more = true; more;) {

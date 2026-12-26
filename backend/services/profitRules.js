@@ -26,6 +26,9 @@ const STORES = ["salla", "shopify"];
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
 const COUNTRIES = Object.freeze({ SA: "Saudi Arabia", AE: "United Arab Emirates", KW: "Kuwait", QA: "Qatar", BH: "Bahrain", OM: "Oman", JO: "Jordan",
     CA: "Canada", AU: "Australia", NZ: "New Zealand", SG: "Singapore", MY: "Malaysia", US: "United States" });
+// Places outside Saudi Arabia that the store delivers to, one Shopify market each. A product opens for an area only when CJ reaches every
+// country in it. The shopper pays AREA_FEE for delivery there, so a longer way may cost that much more than the shipping inside the price.
+const AREAS = Object.freeze({ gulf: ["AE", "KW", "QA", "BH", "OM"], world: ["JO", "CA", "AU", "NZ", "SG", "MY"] }), AREA_FEE = 25;
 // Two separate lanes: Chinese stock for every chosen country but the US, and US stock for US shoppers only.
 const lanes = s => [{ origin: "CN", countries: s.countries.filter(code => code !== "US") }, { origin: "US", countries: s.countries.filter(code => code === "US") }].filter(lane => lane.countries.length);
 const round = value => Math.round(value * 100) / 100;
@@ -127,4 +130,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { finished, FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { AREAS, AREA_FEE, finished, FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };

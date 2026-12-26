@@ -194,6 +194,19 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
             return rows;
         },
         // Current cost, stock and shipping of one listed SKU. null means it can no longer be sold on these terms.
+        // The areas where every country gets the product in time and for at most maxCost riyals.
+        async reach(sku, { areas, maxShipDays, maxCost }) {
+            const vid = (await call("/product/query", { params: { variantSku: sku } }))?.variants?.find(item => item.variantSku === sku)?.vid, open = [];
+            for (const [area, countries] of vid ? Object.entries(areas) : []) {
+                let reached = true;
+                for (const country of countries) {
+                    const freight = await shipping(vid, { country, maxShipDays });
+                    if (!freight || freight.cost * USD_TO_SAR > maxCost) { reached = false; break; }
+                }
+                if (reached) open.push(area);
+            }
+            return open;
+        },
         async refresh(sku, { origin = "CN", countries = ["SA"], maxShipDays }) {
             const product = await call("/product/query", { params: { variantSku: sku } });
             const variant = product?.variants?.find(item => item.variantSku === sku);

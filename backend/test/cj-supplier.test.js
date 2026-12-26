@@ -375,3 +375,20 @@ test("shipping dearer than the product itself is left out, and a phrase with a k
     assert.equal(await count(quoted(2, 6)), 1, "a cheap product with cheap shipping stays");
     assert.equal(await count(quoted(30, 20), { maxLanded: 100 }), 0);
 });
+
+test("reach names only the areas where every country gets the product in time and within the checkout delivery fee", async () => {
+    const quote = { AE: [{ logisticAging: "6-10", logisticPrice: 8 }], KW: [{ logisticAging: "6-10", logisticPrice: 9 }], CA: [{ logisticAging: "7-11", logisticPrice: 8 }], AU: [{ logisticAging: "20-40", logisticPrice: 3 }] };
+    const asked = [], supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async (url, options) => {
+        const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/product/query")) return ok(products.p1);
+        const country = JSON.parse(options.body).endCountryCode; asked.push(country); return ok(quote[country]);
+    } });
+    const areas = { gulf: ["AE", "KW"], world: ["CA", "AU"] };
+    assert.deepEqual(await supplier.reach("CJ1", { areas, maxShipDays: 12, maxCost: 40 }), ["gulf"]); // AU is too slow
+    assert.deepEqual(await supplier.reach("CJ1", { areas, maxShipDays: 40, maxCost: 40 }), ["gulf", "world"]);
+    asked.length = 0;
+    assert.deepEqual(await supplier.reach("CJ1", { areas: { gulf: ["AE", "KW"] }, maxShipDays: 12, maxCost: 20 }), []);
+    assert.deepEqual(asked, ["AE"], "the first country that fails settles its area");
+    assert.deepEqual(await supplier.reach("gone", { areas, maxShipDays: 12, maxCost: 40 }), []);
+});

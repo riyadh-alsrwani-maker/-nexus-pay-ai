@@ -9,6 +9,7 @@ const rules = require("../services/profitRules");
 const { createAutopilot } = require("../services/autopilot");
 const { createAutopilotRouter } = require("../routes/autopilot");
 const { createPublisher, PublishError } = require("../services/storePublisher");
+const { SupplierError } = require("../services/cjSupplier");
 const { createProviders } = require("../agents/providers");
 
 const row = (sku, extra = {}) => ({ sku, name: "منظم مكتب خشبي", category: "المنزل", supplier: "مورد", cost: "60", shipping: "25", stock: "40", weight: "0.5",
@@ -17,7 +18,7 @@ const copy = extra => JSON.stringify({ title: "منظم مكتب خشبي أني
 
 const T0 = Date.parse("2026-12-22T09:00:00Z");
 const english = JSON.stringify({ title: "Wooden desk organiser", intro: "Tidy your <b>desk</b>.", benefits: ["Holds your tools in one place"], faq: [{ q: "Where does it go?", a: "On a desk." }, { q: "When does it arrive?", a: "[to be confirmed]" }] });
-function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(), publisher, verdict = { decision: "approve", reason: "سعر مناسب وسهل البيع" } } = {}) {
+function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(), publisher, verdict = { decision: "approve", reason: "سعر مناسب وسهل البيع" }, supplier } = {}) {
     const say = { verdict, now: T0 };
     const calls = { list: [], hide: [], asked: [] };
     const db = new Database(":memory:");
@@ -31,7 +32,7 @@ function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(
             return id;
         },
         result: (_owner, id) => tasks.get(id) };
-    const pilot = createAutopilot(db, { runtime, clock: () => say.now, pollMs: 1, publisher: publisher ?? { configured: () => true,
+    const pilot = createAutopilot(db, { runtime, supplier, clock: () => say.now, pollMs: 1, publisher: publisher ?? { configured: () => true,
         async list(store, item, visible) { calls.list.push({ store, item, visible }); return { id: "9", url: "https://store.example/9" }; },
         async hide(store, id) { calls.hide.push({ store, id }); } } });
     return { pilot, calls, db, say };
@@ -756,4 +757,48 @@ test("a restart in the middle of a supplier search is quiet, and the search runs
     pilot.close(); assert.equal(db.prepare("SELECT last_sync FROM autopilot_settings").get().last_sync, null);
     db.close(); release(); await job;
     assert.equal(errors.mock.callCount(), 0);
+});
+
+test("a CJ product on sale opens only for the areas CJ really reaches, and is checked again every day", async () => {
+    const tagged = [], asked = []; let areas = ["gulf"], down = false;
+    const supplier = { NAME: "CJ Dropshipping", configured: () => true, async search() { return []; }, async refresh() { return null; },
+        async reach(sku, options) { asked.push([sku, options.maxCost]); if (down) throw new SupplierError("CJ لا يرد"); return areas; } };
+    const publisher = { configured: store => store === "shopify", async check() {}, async list() { return { id: "9", url: null }; }, async hide() {}, async reach(store, id, open) { tagged.push([store, id, open]); } };
+    const { pilot, db, say } = setup({ publisher, supplier });
+    pilot.importRows(1, [{ ...row("A1"), supplier: "CJ Dropshipping" }, row("B1")]);
+    pilot.update(1, { enabled: true, mode: "auto", stores: ["shopify"], autoSource: false });
+    await pilot.start(1);
+    const { shipping } = db.prepare("SELECT shipping FROM supplier_products WHERE sku='A1'").get();
+    assert.deepEqual([tagged, asked], [[["shopify", "9", ["gulf"]]], [["A1", shipping + rules.AREA_FEE]]]);
+    const open = () => pilot.view(1).items.find(item => item.sku === "A1").listings.shopify.areas;
+    assert.deepEqual(open(), ["gulf"]);
+    say.now += 3 * 3_600_000; await pilot.start(1); assert.equal(asked.length, 1, "once a day is enough");
+    // CJ does not answer: what is open stays open. The next answer closes the area it no longer reaches.
+    db.prepare("UPDATE supplier_products SET updated_at=?").run(new Date(say.now + 22 * 3_600_000).toISOString());
+    down = true; say.now += 22 * 3_600_000; await pilot.start(1); assert.deepEqual([tagged.length, open()], [1, ["gulf"]]);
+    down = false; areas = []; await pilot.start(1); assert.deepEqual([tagged.at(-1), open()], [["shopify", "9", []], []]);
+    pilot.close();
+});
+
+test("Shopify opens an area by its tag and closes the others", async () => {
+    const env = { NEXUS_SHOPIFY_SHOP: "demo.myshopify.com", NEXUS_SHOPIFY_CLIENT_ID: "id", NEXUS_SHOPIFY_CLIENT_SECRET: "s" }, calls = []; let refuse = [];
+    const publisher = createPublisher({ env, fetchImpl: async (url, options) => {
+        if (url.endsWith("/access_token")) return Response.json({ access_token: "t", expires_in: 3600 });
+        const { query, variables } = JSON.parse(options.body), name = /(tagsAdd|tagsRemove)\(/.exec(query)[1];
+        calls.push([name, variables.id, variables.tags]); return Response.json({ data: { [name]: { userErrors: refuse } } });
+    } });
+    await publisher.reach("shopify", "p1", ["gulf"]);
+    assert.deepEqual(calls, [["tagsRemove", "p1", ["ships-world"]], ["tagsAdd", "p1", ["ships-gulf"]]]);
+    calls.length = 0; await publisher.reach("shopify", "p1", []);
+    assert.deepEqual(calls, [["tagsRemove", "p1", ["ships-gulf", "ships-world"]]]);
+    refuse = [{ message: "no" }]; await assert.rejects(publisher.reach("shopify", "p1", ["world"]), PublishError);
+});
+
+test("the scouts score like a dropshipping buyer: a daily problem, hard to find, clear on video, few returns", async () => {
+    const { pilot, calls } = setup({});
+    pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode: "auto", dailyLimit: 3 });
+    await pilot.start(1);
+    const scouts = calls.asked.filter(call => call.agent === "OPPORTUNITY_SCOUT");
+    assert.ok(scouts.length); for (const { input } of scouts) { assert.match(input, /Score out of 100: solves a daily problem \(30\)/); assert.ok(input.length <= 4000); }
+    pilot.close();
 });
