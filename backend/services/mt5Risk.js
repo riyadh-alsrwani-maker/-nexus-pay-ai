@@ -42,10 +42,13 @@ function createMt5Risk(db) {
         }
         const day = new Date(sentAt * 1000).toISOString().slice(0, 10);
         const sameDay = previous?.day === day;
-        const opening = sameDay ? previous.opening_equity : equity;
-        const lossPct = opening > 0 ? Math.max(0, (opening - equity) / opening * 100) : 100;
+        // An account that has held nothing today has lost nothing; its first deposit sets the baseline.
+        const opening = sameDay && previous.opening_equity !== 0 ? previous.opening_equity : equity;
+        const empty = opening === 0 && equity === 0;
+        const lossPct = empty ? 0 : opening > 0 ? Math.max(0, (opening - equity) / opening * 100) : 100;
         if (!Number.isFinite(lossPct)) reject("MT5_INVALID");
-        const halted = (sameDay && previous.halted === 1) || opening <= 0 || equity <= opening * (0.98 + Number.EPSILON);
+        const halted = (sameDay && previous.halted === 1) ||
+            (!empty && (opening <= 0 || equity <= opening * (0.98 + Number.EPSILON)));
         save.run(salt, identity, sentAt, day, opening, Number(halted));
         return { halted, lossPct, day };
     }).immediate;

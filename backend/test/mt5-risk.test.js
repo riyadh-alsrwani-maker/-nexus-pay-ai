@@ -63,3 +63,23 @@ test("a decimal price on the exact 2% boundary trips the latch", t => {
     record({ ...sample, equity: 3.50 });
     assert.equal(record({ ...sample, sentAt: sample.sentAt + 1, equity: 3.43 }).halted, true);
 });
+
+test("an account that was never funded is not a loss, and its first deposit becomes the baseline", t => {
+    const db = new Database(":memory:");
+    t.after(() => db.close());
+    const record = createMt5Risk(db);
+    const at = (seconds, equity) => ({ ...sample, sentAt: Date.parse("2026-01-02T10:00:00Z") / 1000 + seconds, equity });
+    assert.deepEqual(record(at(0, 0)), { halted: false, lossPct: 0, day: "2026-01-02" });
+    assert.equal(record(at(60, 0)).halted, false);
+    assert.deepEqual(record(at(120, 100)), { halted: false, lossPct: 0, day: "2026-01-02" });
+    assert.equal(record(at(180, 98)).halted, true);
+    assert.equal(record(at(240, 0)).halted, true);
+});
+
+test("a negative balance halts even on an account that started empty", t => {
+    const db = new Database(":memory:");
+    t.after(() => db.close());
+    const record = createMt5Risk(db);
+    assert.equal(record({ ...sample, equity: 0 }).halted, false);
+    assert.equal(record({ ...sample, sentAt: sample.sentAt + 1, equity: -1 }).halted, true);
+});
