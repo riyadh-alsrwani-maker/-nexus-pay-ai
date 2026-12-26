@@ -22,7 +22,7 @@ const wrap = work => async (req, res, next) => {
 const noStore = (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); };
 
 function createAcademyRouters(academy, { auth = require("../security/ownerAuth"), audit = () => {}, fetchCandles = fetchOkx,
-    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, ads, arena, command, paper, ownerSolana, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
+    marketEnabled = marketDataEnabled, displayLicensed = marketDisplayLicensed, room, demos = {}, auditor, ads, arena, command, paper, ownerSolana, mt5Status, storeUrl = process.env.NEXUS_ACADEMY_STORE_URL, clock = Date.now } = {}) {
     const market = new Map();
     let shop = null;
     try { const url = new URL(storeUrl); if (url.protocol === "https:") shop = url.href; } catch { /* not configured */ }
@@ -73,6 +73,7 @@ function createAcademyRouters(academy, { auth = require("../security/ownerAuth")
 
     const owner = express.Router();
     owner.use(auth, noStore);
+    if (mt5Status) owner.get("/mt5-status", (_req, res) => res.json(mt5Status()));
     owner.get("/", (req, res) => res.json({ ...academy.ownerView(req.owner.id), storeUrl: shop, market: marketEnabled(), room: room?.summary() ?? null, okx: demos.okx?.view() ?? null, binance: demos.binance?.view() ?? null, audits: auditor?.list() ?? [],
         exams: Object.fromEntries(["okx", "binance"].map(id => [id, demos[id]?.exam?.(auditor?.list() ?? []) ?? null])) }));
     if (command) owner.get("/command-room", wrap(async (_req, res) => res.json({ ...command.view(), solana: ownerSolana ? await ownerSolana() : [] })));

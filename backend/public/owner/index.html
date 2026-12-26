@@ -28,7 +28,7 @@
 <script src="/owner/demand.js" defer></script>
 <script src="/owner/study.js" defer></script>
 <link rel="stylesheet" href="/owner/command-room.css">
-<script src="/owner/command-room.js" defer></script>
+<script src="/owner/command-room.js?v=mt5-read-5" defer></script>
 <script src="/owner/command-lab.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
@@ -289,6 +289,14 @@
 <details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
 </section>
 <section id="command-room" class="workspace-section cr" aria-labelledby="cr-title">
+<details class="cr-panel" id="cr-mt5-read">
+<summary>وسيط MT5 · حالة الحساب وتحليل الساعة · قراءة فقط</summary>
+<p><a href="/owner/MiracleMT5.mq5" download>تنزيل موصل MT5 للإصدار 1.20</a></p>
+<button id="cr-mt5-check" type="button">افحص اتصال الوسيط</button>
+<p id="cr-mt5-status" role="status"></p>
+<details><summary>سجل آخر خمس شمعات حُللت تلقائيًا</summary><ul id="cr-mt5-history"></ul></details>
+<details><summary>كيف تُقرأ الإشارات؟</summary><p>دونشيان يقارن الإغلاق بأعلى وأدنى سعر في 20 شمعة سابقة. بولينجر يرصد العودة داخل نطاق انحرافين معياريين خلال 20 شمعة. استئناف الاتجاه يرصد عبور السعر لمتوسط 20 مع ثبات اتجاه متوسطي 20 و50. القواعد الأساسية هي اختراق إغلاق 48 شمعة وتقاطع المتوسطين وعودة RSI إلى 30 من أسفل. الإشارات مستقلة وتجريبية ولا ترسل أوامر. أعد الفحص لتحديث القراءة.</p></details>
+</details>
 <header class="cr-head"><div><h2 id="cr-title">مِسبار القرار</h2><p>المدير التنفيذي يأمر الوكلاء ويقترح الصفقة، وبوابة المخاطر تقرر. عملات رقمية وذهب مرمّز بأسعار السوق، والمال وهمي.</p></div><div><span class="cr-mode">تداول ورقي</span><span id="cr-feed"></span><button type="button" id="cr-run">ابدأ دورة الآن</button><button type="button" id="cr-halt" aria-pressed="false">أوقف الصفقات الجديدة</button></div></header>
 <p id="cr-alert" class="cr-alert" role="alert" hidden></p><p id="cr-status" role="status"></p>
 <div class="cr-tape"><ul id="cr-tape" aria-label="أسعار الأصول"></ul><p id="cr-beat"></p></div>

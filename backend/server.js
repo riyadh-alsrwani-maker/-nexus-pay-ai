@@ -161,7 +161,9 @@ const ownerSolana = async () => {
     let wallets = []; try { wallets = require("./services/ownerWallets").listWallets().filter(w => w.asset === "SOL" && w.registrationStatus === "registered").slice(0, 3); } catch (error) { console.error("Wallet registry could not be read:", error.message); }
     return Promise.all(wallets.map(async w => ({ address: w.address, ...(await solana.read(w.address)) })));
 };
-const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana,
+const mt5Status = require("./routes/mt5Status").createMt5Status({ ledgerPath: db.name + ".mt5.sqlite" });
+app.use("/api/mt5/read", mt5Status.router);
+const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana, mt5Status: mt5Status.view,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);

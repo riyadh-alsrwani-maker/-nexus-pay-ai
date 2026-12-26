@@ -109,11 +109,53 @@ window.commandRoomUI = (() => {
         const current = session; clearTimeout(timer);
         try { if (!document.hidden && !$("command-room").hidden || !data) { const d = await request("academy/command-room"); if (current !== session) return; if (!data || data.latest?.id !== d.latest?.id) $("cr-status").textContent = ""; render(d); } }
         catch (error) { if (current !== session) return; $("cr-status").textContent = error.message; }
+        if (current !== session) return;
+        if (!document.hidden && !$("command-room").hidden && $("cr-mt5-read").open) refreshMt5();
         timer = setTimeout(refresh, 15_000);
     }
+    $("cr-mt5-read").ontoggle = () => { if ($("cr-mt5-read").open) refreshMt5(); };
+    $("cr-mt5-check").onclick = () => refreshMt5(true);
+    async function refreshMt5(manual = false) {
+        const current = session, button = $("cr-mt5-check"), status = $("cr-mt5-status");
+        if (button.disabled) return;
+        button.disabled = true;
+        if (manual) status.textContent = "جارٍ فحص اتصال MT5…";
+        try {
+            const result = await request("academy/mt5-status");
+            if (current !== session) return;
+            const labels = {
+                disabled: "تحقق من اسم خادم MT5 ورقم الحساب ورمز القراءة في Railway.",
+                waiting: "بانتظار أول إشارة من إضافة MT5.",
+                stale: "توقفت الإشارات من MT5. تحقق من تشغيل المنصة والإضافة.",
+                broker_disconnected: "الإضافة ترسل حالتها، لكن MT5 لا يبلغ عن اتصال بالوسيط.",
+                connected: "تصل إشارات من الإضافة وMT5 يبلغ عن اتصال بالوسيط."
+            };
+            $("cr-mt5-history").replaceChildren(...(result.history || []).map(h =>
+                el("li", `${when(h.bar * 1000)} · RSI ${h.rsi.toFixed(1)} · ATR ${h.atr.toPrecision(4)}`)));
+            const modes = { real: "حساب حقيقي", demo: "حساب تجريبي", contest: "حساب مسابقة" };
+            status.textContent = labels[result.status] + (result.receivedAt
+                ? ` ${result.server} · ${modes[result.accountMode]} · ${result.symbol} · آخر إشارة: ${when(result.receivedAt)}` : "");
+            if (result.status === "connected") {
+                const { quote, risk, analysis: a } = result;
+                status.textContent += quote ? ` · طلب / عرض البيع: ${quote.bid} / ${quote.ask} · ${when(quote.time * 1000)}` : " · لا يوجد سعر حديث";
+                status.textContent += ` · انخفاض حقوق الحساب منذ أول قراءة اليوم UTC: ${risk.lossPct.toFixed(2)}%`;
+                if (risk.halted) status.textContent += " · توقف التحليل بسبب حد الخسارة اليومي";
+                else if (a) {
+                    const direction = n => n === 1 ? "صاعد" : n === -1 ? "هابط" : "محايد";
+                    status.textContent += ` · افتتاح آخر شمعة مغلقة ${when(result.barTime * 1000)} · دونشيان 20: ${direction(a.channel)} · عودة بولينجر: ${direction(a.reentry)} · استئناف الاتجاه: ${direction(a.pullback)}`;
+                    const names = [a.breakout && "اختراق", a.cross && "تقاطع", a.bounce && "ارتداد"].filter(Boolean);
+                    status.textContent += ` · H1 · RSI ${a.rsi.toFixed(1)} · ATR ${a.atr.toPrecision(4)} · ${names.join("، ") || "لا إشارة من القواعد الثلاث الأساسية"}`;
+                } else status.textContent += " · بانتظار سعر حديث و100 شمعة ساعة مغلقة";
+            }
+        } catch (error) {
+            if (current === session) status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    };
     $("cr-run").onclick = async () => { const b = $("cr-run"); b.disabled = true; try { $("cr-status").textContent = (await request("academy/command-room/run", { body: {} })).message; setTimeout(refresh, 4000); } catch (error) { $("cr-status").textContent = error.message; } setTimeout(() => { b.disabled = false; }, 5000); };
     $("cr-halt").onclick = async () => { const b = $("cr-halt"); b.disabled = true; try { const r = await request("academy/command-room/halt", { body: { halted: !data.halted } }); await refresh(); $("cr-status").textContent = r.message; } catch (error) { $("cr-status").textContent = error.message; } b.disabled = false; };
     $("cr-back").onclick = () => select(null);
     return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
-        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
+        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed", "cr-mt5-status", "cr-mt5-history"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
 })();
