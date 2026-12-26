@@ -234,7 +234,7 @@ test("US stock is searched, priced and refreshed from the US warehouse for US sh
     pilot.update(1, { enabled: true, mode: "publish", autoSource: true, stores: ["salla", "shopify"], countries: ["SA", "US"] });
     assert.equal((await pilot.start(1)).listed, 2);
     assert.deepEqual([...new Set(lanes)].sort(), ["CN:SA", "US:US"]);
-    assert.deepEqual(pages.sort(), ["salla:C1:مشبك", "shopify:C1:مشبك", "shopify:U1:Clip | مشبك"]);
+    assert.deepEqual(pages.sort(), ["salla:C1:مشبك | Clip", "shopify:C1:مشبك | Clip", "shopify:U1:Clip | مشبك"]);
     const checks = prompts.filter(p => p.agent === "OFFER_PRICING_ANALYST").map(p => /in: ([^.]+)\./.exec(p.input)[1]);
     assert.deepEqual(checks.sort(), ["Saudi Arabia", "United States"]);
     pilot.update(1, { countries: ["SA"] });

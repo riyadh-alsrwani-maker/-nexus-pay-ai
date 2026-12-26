@@ -16,6 +16,7 @@ const row = (sku, extra = {}) => ({ sku, name: "منظم مكتب خشبي", cat
 const copy = extra => JSON.stringify({ title: "منظم مكتب خشبي أنيق", intro: "رتّب مكتبك <b>بسهولة</b>.", benefits: ["يجمع أدواتك في مكان واحد"], faq: [], reel: ["مكتب فوضوي"], caption: "رتّب يومك", ...extra });
 
 const T0 = Date.parse("2026-12-22T09:00:00Z");
+const english = JSON.stringify({ title: "Wooden desk organiser", intro: "Tidy your <b>desk</b>.", benefits: ["Holds your tools in one place"], faq: [{ q: "Where does it go?", a: "On a desk." }, { q: "When does it arrive?", a: "[to be confirmed]" }] });
 function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(), publisher, verdict = { decision: "approve", reason: "سعر مناسب وسهل البيع" } } = {}) {
     const say = { verdict, now: T0 };
     const calls = { list: [], hide: [], asked: [] };
@@ -25,7 +26,7 @@ function setup({ picks = [{ sku: "A1", score: 90, why: "طلب" }], text = copy(
         submit(_owner, agent, input, options) {
             const id = String(tasks.size + 1);
             calls.asked.push({ agent, input, options });
-            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? text : agent === "OFFER_PRICING_ANALYST" ? JSON.stringify(say.verdict) :
+            tasks.set(id, { status: "completed", text: agent === "ARABIC_COPYWRITER" ? (input.startsWith("Write the English") ? english : text) : agent === "OFFER_PRICING_ANALYST" ? JSON.stringify(say.verdict) :
                 "نتيجة:\n" + JSON.stringify({ ideas: [{ name: "حقيبة سفر", why: "موسم", source: "javascript:alert(1)" }], picks }) });
             return id;
         },
@@ -714,4 +715,14 @@ test("notes to the editor never reach a product page", async t => {
     assert.doesNotMatch(html, /[\[\]]|سنضيف|سنوضح|تُضاف/);
     assert.match(html, /أداة لقراءة أعطال السيارة\./); assert.match(html, /سهل الاستخدام/); assert.match(html, /بمنفذ السيارة/);
     assert.match(calls.asked.find(call => call.agent === "ARABIC_COPYWRITER").input, /no question about delivery, payment or returns/);
+});
+
+test("every product page is in Arabic and English, also when we sell in Saudi Arabia only", async t => {
+    const { pilot, calls } = setup({ text: copy({ faq: [{ q: "أين يوضع؟", a: "على المكتب." }] }) }); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1")]); pilot.update(1, { enabled: true, mode: "auto", countries: ["SA"] });
+    await pilot.start(1);
+    const { title, html } = calls.list[0].item;
+    assert.equal(title, "منظم مكتب خشبي أنيق | Wooden desk organiser");
+    assert.match(html, /على المكتب[^]*dir="ltr" lang="en"><p>Tidy your &lt;b&gt;desk[^]*On a desk\./); assert.doesNotMatch(html, /to be confirmed|When does it arrive/);
+    assert.match(calls.asked.filter(call => call.agent === "ARABIC_COPYWRITER")[1].input, /أين يوضع/);
 });

@@ -26,10 +26,8 @@ const STORES = ["salla", "shopify"];
 // tax registration, which MIRACLE does not have yet. The US is served only from the supplier's US warehouse.
 const COUNTRIES = Object.freeze({ SA: "Saudi Arabia", AE: "United Arab Emirates", KW: "Kuwait", QA: "Qatar", BH: "Bahrain", OM: "Oman", JO: "Jordan",
     CA: "Canada", AU: "Australia", NZ: "New Zealand", SG: "Singapore", MY: "Malaysia", US: "United States" });
-const ARABIC = new Set(["SA", "AE", "KW", "QA", "BH", "OM", "JO"]);
 // Two separate lanes: Chinese stock for every chosen country but the US, and US stock for US shoppers only.
 const lanes = s => [{ origin: "CN", countries: s.countries.filter(code => code !== "US") }, { origin: "US", countries: s.countries.filter(code => code === "US") }].filter(lane => lane.countries.length);
-const needsEnglish = s => s.countries.some(code => !ARABIC.has(code));
 const round = value => Math.round(value * 100) / 100;
 
 // Share of the price the shopper pays (excluding VAT) left after product cost, shipping and payment fees. Ads are not included.
@@ -126,4 +124,4 @@ function cleanProduct(row) {
     return { item };
 }
 
-module.exports = { finished, FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, needsEnglish, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
+module.exports = { finished, FASTEST, colourOf, namedColour, freedom, minScore, ceilingPrice, DEFAULTS, MODES, goesLive, MIN_PHOTOS, MIN_SCORE, STORES, COUNTRIES, lanes, margin, floorPrice, priceFor, blocked, needsReview, riskyClaim, cleanSettings, cleanProduct };
