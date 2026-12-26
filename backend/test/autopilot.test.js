@@ -673,3 +673,34 @@ test("the owner's order of 2026-12-26 opens room for five products once, and nev
     pilot.update(1, { maxProducts: 1 }); pilot.close();
     pilot = open(); assert.equal(pilot.view(1).settings.maxProducts, 1); pilot.close();
 });
+
+test("the agents learn from the market: real shipping cost and earlier refusals reach the next choice", async t => {
+    const { pilot, calls, say } = setup({ verdict: { decision: "reject", reason: "أغلى من السوق", local: 78, source: "https://www.noon.com/x" } }); t.after(() => pilot.close());
+    pilot.importRows(1, [row("A1", { name: "Watch storage box" })]); pilot.update(1, { enabled: true, mode: "auto" });
+    await pilot.start(1);
+    pilot.importRows(1, [row("B1", { shipping: "40" }), row("C1", { shipping: "40" })]); say.now += 3_600_000;
+    await pilot.start(1);
+    const scouts = calls.asked.filter(call => call.agent === "OPPORTUNITY_SCOUT").slice(-2);
+    for (const { input } of scouts) { assert.match(input, /Shipping one piece costs us about 40 SAR/); assert.match(input, /120 SAR or more/); assert.match(input, /Watch storage box \(local 78, our lowest \d+\)/); }
+});
+
+test("new supply rules ask the supplier and the web again once, not on every start", () => {
+    const db = new Database(":memory:"), open = () => createAutopilot(db, { runtime: { activeOwnerId: () => 1, ready: () => false }, publisher: { configured: () => true } });
+    const synced = () => db.prepare("SELECT last_sync FROM autopilot_settings WHERE owner_id=1").get().last_sync;
+    let pilot = open(); pilot.update(1, { mode: "auto" }); pilot.close();
+    db.prepare("UPDATE autopilot_settings SET last_sync=5, supply_rules=0").run(); pilot = open(); assert.equal(synced(), null); pilot.close();
+    db.prepare("UPDATE autopilot_settings SET last_sync=5").run(); pilot = open(); assert.equal(synced(), 5); pilot.close();
+});
+
+test("with every lesson, country and a long catalogue, no request passes the agents' 4000 characters", async t => {
+    const { pilot, calls, say } = setup({ picks: Array.from({ length: 6 }, (_, turn) => ({ sku: "LONGSKU" + turn + "X1", score: 90, why: "طلب" })), verdict: { decision: "reject", reason: "أغلى من السوق", local: 12345, source: "https://www.noon.com/x" } }); t.after(() => pilot.close());
+    const long = (sku, n) => row(sku + n, { name: "A fairly long supplier product name that keeps going, number " + n, shipping: "40" });
+    pilot.update(1, { enabled: true, mode: "auto", countries: Object.keys(rules.COUNTRIES) });
+    for (let turn = 0; turn < 6; turn++) {
+        pilot.importRows(1, Array.from({ length: 80 }, (_, n) => long("LONGSKU" + turn + "X", n)));
+        say.now += 3 * 3_600_000; await pilot.start(1);
+    }
+    assert.ok(calls.asked.some(call => /Refused earlier/.test(call.input)));
+    const longest = Math.max(...calls.asked.map(call => call.input.length)); assert.ok(longest <= 4000, String(longest));
+    t.diagnostic("longest " + longest + ", refusals told " + Math.max(...calls.asked.map(call => (call.input.match(/our lowest/g) ?? []).length)));
+});

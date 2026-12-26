@@ -169,7 +169,7 @@ test("a full store trades one week-old product for a stronger one, and only when
 });
 
 test("with several countries the price carries the dearest shipping, and a product must reach all of them in time", async () => {
-    const freight = { SA: [{ logisticAging: "6-10", logisticPrice: 3 }], AU: [{ logisticAging: "7-11", logisticPrice: 8 }], CA: [{ logisticAging: "15-25", logisticPrice: 4 }] };
+    const freight = { SA: [{ logisticAging: "6-10", logisticPrice: 3 }], AU: [{ logisticAging: "7-11", logisticPrice: 6 }], CA: [{ logisticAging: "15-25", logisticPrice: 4 }] };
     const supplier = createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async (url, options) => {
         const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
         if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
@@ -179,7 +179,7 @@ test("with several countries the price carries the dearest shipping, and a produ
     } });
     const look = async countries => { const stats = {}; return { stats, rows: await supplier.search(["x"], { countries, maxShipDays: 12, minStock: 5, stats }) }; };
     assert.equal((await look(["SA"])).rows[0].shipping, 11.25);
-    assert.equal((await look(["SA", "AU"])).rows[0].shipping, 30);
+    assert.equal((await look(["SA", "AU"])).rows[0].shipping, 22.5);
     const blocked = await look(["SA", "AU", "CA"]);
     assert.equal(blocked.rows.length, 0);
     assert.deepEqual(blocked.stats.away, { CA: 1 });
@@ -359,4 +359,19 @@ test("a product that differs only in colour is offered as one named colour, show
         colours(["Black", "Red"], { variants: ["Black", "Red"].map(key => variant("X-" + key, { variantKey: key })) })]) {
         const stats = {}; assert.equal((await shop(product).search(["lamp"], { ...options, stats })).length, 0); assert.equal(stats.variants, 1);
     }
+});
+
+test("shipping dearer than the product itself is left out, and a phrase with a known local price keeps to its ceiling", async () => {
+    const quoted = (sell, freight) => createCjSupplier({ gapMs: 0, env: { NEXUS_CJ_API_KEY: "k" }, fetchImpl: async url => {
+        const { pathname } = new URL(url), ok = data => new Response(JSON.stringify({ code: 200, result: true, data }));
+        if (pathname.endsWith("/getAccessToken")) return ok({ accessToken: "t" });
+        if (pathname.endsWith("/listV2")) return ok({ content: [{ productList: [{ id: "a" }] }] });
+        if (pathname.endsWith("/product/query")) return ok({ productNameEn: "Watch box", bigImage: "https://a.example/1.jpg", productImageSet: shots, variants: [variant("W1", { variantSellPrice: sell })] });
+        return ok([{ logisticAging: "6-10", logisticPrice: freight }]);
+    } });
+    const options = { maxShipDays: 12, minStock: 5 }, count = async (supplier, extra) => (await supplier.search(["x"], { ...options, ...extra })).length;
+    assert.equal(await count(quoted(24, 28)), 0); // 90 + 105 SAR: the 195 landed cost the market refused
+    assert.equal(await count(quoted(30, 20)), 1);
+    assert.equal(await count(quoted(2, 6)), 1, "a cheap product with cheap shipping stays");
+    assert.equal(await count(quoted(30, 20), { maxLanded: 100 }), 0);
 });

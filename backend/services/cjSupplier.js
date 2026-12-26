@@ -13,9 +13,9 @@ class SupplierError extends Error { constructor(message, { uncertain = false, co
 const BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 const NAME = "CJ Dropshipping";
 const USD_TO_SAR = 3.75; // official peg
-// Cheap products are welcome while their shipping is cheap. Shipping above both twice the cost and 25 SAR cannot meet local prices,
+// Cheap products are welcome while their shipping is cheap. Shipping above both the cost itself and 25 SAR does not meet local prices,
 // and once a cycle has met that several times, its remaining searches start from dearer products.
-const tooDear = row => row.shipping > Math.max(row.cost * 2, 25), DEAR_LIMIT = 5, COLOURED_PER_SEARCH = 5, CHEAP_USD = 1, SOLID_USD = 10;
+const tooDear = (row, maxLanded = Infinity) => row.shipping > Math.max(row.cost, 25) || row.cost + row.shipping > maxLanded, DEAR_LIMIT = 5, COLOURED_PER_SEARCH = 5, CHEAP_USD = 1, SOLID_USD = 10;
 // A pasted key often brings its variable name, quotes, spaces or invisible marks along; none of these belong to a CJ key.
 const cleanKey = raw => String(raw ?? "").replace(/^\s*NEXUS_CJ_API_KEY\s*=/, "").replace(/[\s"'`\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 // Says what is wrong with the shape of a refused key without showing any of it.
@@ -156,7 +156,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
         },
         // Single-variant products, and one colour of products that differ only in colour (see inColour).
         // stats, when given, counts why products were left out, so an empty search can be explained to the owner.
-        async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1 }) {
+        async search(queries, { perQuery = 3, origin = "CN", countries = ["SA"], maxShipDays, minStock, known = new Set(), stats = {}, page = 1, maxLanded }) {
             const rows = [], seen = new Set(), count = reason => { stats[reason] = (stats[reason] ?? 0) + 1; };
             for (const keyWord of queries) {
                 const solid = (stats.dearShipping ?? 0) >= DEAR_LIMIT;
@@ -187,7 +187,7 @@ function createCjSupplier({ env = process.env, fetchImpl = globalThis.fetch, clo
                     if (known.has(chosen.variantSku)) { count("known"); continue; }
                     if (gallery(product).length < MIN_PHOTOS) { count("photos"); continue; } // one picture is not enough to sell from
                     const row = await toRow(product, chosen, { origin, countries, maxShipDays, minStock, stats });
-                    if (row && tooDear(row)) { count("dearShipping"); continue; }
+                    if (row && tooDear(row, maxLanded)) { count("dearShipping"); continue; }
                     if (row) { rows.push(row); kept++; }
                 }
             }
