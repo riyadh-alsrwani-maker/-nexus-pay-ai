@@ -391,8 +391,8 @@ function createAutopilot(db, { runtime, publisher, supplier = null, clock = Date
                 const asked = db.prepare("SELECT query FROM autopilot_ideas WHERE owner_id=? AND query<>'' ORDER BY id LIMIT 4").all(owner).map(idea => idea.query);
                 const browse = BROWSE_PER_CYCLE * (rules.lanes(s).length > 1 ? 1 : 2), first = browseTurn++ * browse; // one lane leaves points for more phrases
                 // One phrase comes from the market study, kept to the ceiling its Saudi price leaves for product and shipping. The general list fills the rest.
-                const room = new Map(study.products(s).map(product => [product.query, product.maxCost]));
-                const studied = study.phrases(s), lead = Math.min(1, browse, studied.length), at = studyTurn++ * lead;
+                const room = new Map(study.products(rules.freedom(s)).map(product => [product.query, product.maxCost]));
+                const studied = study.phrases(rules.freedom(s)), lead = Math.min(1, browse, studied.length), at = studyTurn++ * lead;
                 const phrases = [...asked.map(phrase => ({ phrase, page: 1 })), ...Array.from({ length: lead }, (_, n) => ({ phrase: studied[(at + n) % studied.length], page: 1 + Math.floor((at + n) / studied.length) % 5 })), ...Array.from({ length: browse - lead }, (_, n) =>
                     ({ phrase: BROWSE[(first + n) % BROWSE.length], page: 1 + Math.floor((first + n) / BROWSE.length) % 5 }))];
                 for (const { phrase, page } of phrases) for (const lane of rules.lanes(s)) { // saved step by step, so a later supplier error loses nothing

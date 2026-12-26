@@ -653,11 +653,12 @@ test("in auto mode the agents choose the product and a reasonable margin; the ot
     assert.equal((await run("auto", { price: 149 })).item.price, usual, "no higher price without a local price that supports it");
     assert.equal((await run("auto", { price: 400, local: 900, source: market.source })).item.price, usual, "an unreasonable margin is refused");
     assert.equal((await run("auto", { price: 90, ...market })).item.price, usual, "never below the smallest margin");
-    const lower = await run("auto", { price: 101, local: 103, source: market.source });
-    assert.equal(lower.item.price, 101); assert.ok(lower.item.margin >= 10 && lower.item.margin < 15);
+    assert.equal((await run("auto", { price: 101, local: 103, source: market.source })).item.price, usual, "never under 10 dollars of profit");
+    const lower = await run("auto", { price: 128, local: 130, source: market.source });
+    assert.equal(lower.item.price, 128); assert.ok(lower.item.price < usual);
     assert.equal((await run("auto", {}, 55)).item, undefined);
     assert.equal((await run("publish", {}, 65)).item, undefined, "the stricter limit stays when the owner reviews");
-    assert.equal((await run("publish", { price: 149, ...market }, 90)).item.price, usual);
+    assert.equal((await run("publish", { price: 149, ...market }, 90)).item.price, 109, "with the owner reviewing, his own range decides the price");
 });
 
 test("the product page names the one colour that ships", async t => {
@@ -866,4 +867,16 @@ test("the approval agent sees the price our study found for the same goods, and 
     const other = setup(); t.after(() => other.pilot.close());
     other.pilot.importRows(1, [row("A1")]); other.pilot.update(1, { enabled: true, mode: "auto" }); await other.pilot.start(1);
     assert.doesNotMatch(other.calls.asked.find(call => call.agent === "OFFER_PRICING_ANALYST").input, /Our own study/);
+});
+
+test("in auto mode one sale leaves at least 10 dollars, on a low margin too, and the search looks for goods with that room", () => {
+    const auto = rules.freedom({ ...rules.DEFAULTS, mode: "auto" });
+    for (const item of [{ cost: 4, shipping: 12 }, { cost: 60, shipping: 25 }, { cost: 280, shipping: 40 }]) {
+        const offer = rules.priceFor(item, auto);
+        assert.ok(offer.profit >= 37.5, `${offer.price} leaves ${offer.profit}`); assert.ok(offer.price >= rules.floorPrice(item, auto));
+    }
+    const dear = { cost: 280, shipping: 40 };
+    assert.ok(rules.margin(rules.floorPrice(dear, auto), dear, auto).percent < 12, "a dear product may go down to a low margin");
+    assert.equal(rules.freedom({ ...rules.DEFAULTS, mode: "auto", minProfit: 60 }).minProfit, 60, "a higher limit of the owner stays");
+    assert.equal(rules.freedom({ ...rules.DEFAULTS, mode: "review" }).minProfit, rules.DEFAULTS.minProfit, "the other modes keep his number");
 });

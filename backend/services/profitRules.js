@@ -11,8 +11,9 @@ const MODES = ["review", "draft", "publish", "auto"];
 const goesLive = mode => mode === "publish" || mode === "auto";
 const MIN_PHOTOS = 3, MIN_SCORE = 75, FASTEST = 0.05; // hours: 3 minutes
 // By the owner's instruction of 2026-12-26 the agents of the auto mode choose the product and a reasonable margin themselves.
-const FREE = Object.freeze({ minMargin: 10, maxMargin: 45, minScore: 60 });
-const freedom = s => s.mode !== "auto" ? s : { ...s, minMargin: Math.min(s.minMargin, FREE.minMargin), maxMargin: Math.max(s.maxMargin, FREE.maxMargin) };
+// Later that day he set the smallest profit of one sale there: 10 to 15 dollars, so 38 riyals or more, even when the margin is low.
+const FREE = Object.freeze({ minMargin: 10, maxMargin: 45, minScore: 60, minProfit: 38 });
+const freedom = s => s.mode !== "auto" ? s : { ...s, minMargin: Math.min(s.minMargin, FREE.minMargin), maxMargin: Math.max(s.maxMargin, FREE.maxMargin), minProfit: Math.max(s.minProfit, FREE.minProfit) };
 const minScore = s => s.mode === "auto" ? FREE.minScore : MIN_SCORE;
 // Colours a product may be named by. A product that comes in several colours is sold as one of these, in its own photo.
 const COLOURS = Object.freeze({ black: "أسود", white: "أبيض", grey: "رمادي", gray: "رمادي", silver: "فضي", gold: "ذهبي", golden: "ذهبي", blue: "أزرق", "dark blue": "أزرق داكن", "light blue": "أزرق فاتح",
