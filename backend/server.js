@@ -155,7 +155,7 @@ app.use("/api/owner/ceo", require("./routes/ceo").createCeoRouter(ceo, { audit: 
 const arena = require("./services/arena").createArena(db, { market: require("./services/arenaMarket"), runtime: ownerAgents.arenaRuntime, enabled: marketDataEnabled });
 const command = require("./services/commandRoom").createCommandRoom(db, { market: require("./services/arenaMarket"), enabled: marketDataEnabled,
     // The chief executive is the one who proposes; the gate that judges him is plain code.
-    runtime: { ...ownerAgents.ceoRuntime, submit: (ownerId, input) => ownerAgents.ceoRuntime.submit(ownerId, "CENTRAL_ORCHESTRATOR", input) } });
+    runtime: { ...ownerAgents.ceoRuntime, submit: (ownerId, input) => ownerAgents.ceoRuntime.submit(ownerId, "CENTRAL_ORCHESTRATOR", input, { paperDecision: true }) } });
 const solana = require("./services/solanaReader").createSolanaReader();
 const paper = require("./services/paperDesk").createPaperDesk(db, { room: command, solana, licensed: require("./services/binanceMarketData").marketDisplayLicensed });
 // The owner's Solana addresses come from the wallet registry; they are read, never signed for.
@@ -165,12 +165,49 @@ const ownerSolana = async () => {
 };
 const mt5Status = require("./routes/mt5Status").createMt5Status({ ledgerPath: db.name + ".mt5.sqlite" });
 app.use("/api/mt5/read", mt5Status.router);
+const { openExecutionBridge, loadLimits } = require("./services/executionBridge");
+const { startMt5Agent, marketForExecution, safePlan } = require("./services/mt5Agent");
+const liveExecution = process.env.NEXUS_MT5_LIVE_AGENT_ENABLED === "true";
+const demoMode = !liveExecution && process.env.NEXUS_MT5_DEMO_EXECUTION_ENABLED === "true";
+const executionMode = liveExecution ? "live" : "demo";
+const executionSecret = process.env.NEXUS_EXECUTION_EA_SECRET;
+const account = { mode: executionMode,
+    login: liveExecution ? process.env.NEXUS_MT5_ACCOUNT_ID : process.env.NEXUS_MT5_DEMO_ACCOUNT_ID,
+    server: liveExecution ? process.env.NEXUS_MT5_SERVER : process.env.NEXUS_MT5_DEMO_SERVER };
+const maxSpread = Number(process.env.NEXUS_MT5_MAX_SPREAD);
+const maxDrift = Number(process.env.NEXUS_MT5_MAX_DRIFT);
+const settingsPresent = ["NEXUS_EXECUTION_MAX_LOTS", "NEXUS_EXECUTION_MAX_DAILY_LOSS",
+    "NEXUS_MT5_MAX_SPREAD", "NEXUS_MT5_MAX_DRIFT"].every(key => {
+    const value = Number(process.env[key]);
+    return Number.isFinite(value) && value > 0;
+});
+const execution = (liveExecution || demoMode) && /^[1-9][0-9]{0,18}$/.test(account.login ?? "") &&
+    /^[A-Za-z0-9][A-Za-z0-9 ._#-]{0,95}$/.test(account.server ?? "") &&
+    executionSecret?.length >= 32 && executionSecret !== process.env.NEXUS_MT5_READ_TOKEN &&
+    (!liveExecution || settingsPresent)
+    ? openExecutionBridge(db.name + ".mt5-" + executionMode + ".sqlite", {
+        limits: { ...loadLimits({ ...process.env, NEXUS_EXECUTION_MODE: executionMode }), maxPending: 1,
+            ...(liveExecution ? { ttlMinutes: 2 } : {}) },
+        eaSecret: executionSecret
+    }) : null;
+const tradeAgent = execution && liveExecution ? startMt5Agent({
+    db, bridge: execution, runtime: ownerAgents.ceoRuntime, feed: mt5Status.view,
+    maxSpread, maxDrift, volume: execution.limits.maxLots
+}) : null;
+app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution, {
+    account,
+    canDispatch: () => !liveExecution || marketForExecution(mt5Status.view(), maxSpread),
+    canSend: order => !liveExecution || safePlan({
+        side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
+    }, mt5Status.view(), maxDrift)
+}));
+app.use("/api/owner/execution", require("./routes/ownerExecution").createOwnerExecutionRouter(execution));
 const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana, mt5Status: mt5Status.view,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); mt5Status.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { tradeAgent?.close(); execution?.close(); ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); mt5Status.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
