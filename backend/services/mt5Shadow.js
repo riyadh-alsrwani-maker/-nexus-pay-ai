@@ -6,11 +6,13 @@
 // are in R: profit after the spread, divided by the first stop distance. Commission and slippage are not in it.
 const { analyzeMt5 } = require("./mt5Analysis");
 const { momentumSignal, momentumPlan, pricedPlan } = require("./mt5Momentum");
+const { patternSides } = require("./mt5Patterns");
 
 const MINUTE = 60, HISTORY = 300, ANALYSIS_BARS = 100;
 const VIDEO = Object.freeze({ look: 48, atrBars: 192, sweepAtr: 0.3 });
 const AGENT = "agent";
 
+const marketOf = symbol => symbol.startsWith("BTC") ? "bitcoin" : "gold";
 const sided = value => value > 0 ? "buy" : value < 0 ? "sell" : null;
 
 // The rules read from the settings screen of the video: a break of the last 48 candles, or a failed one, with RSI.
@@ -106,9 +108,10 @@ function createShadow({ db, account, clock = Date.now, restSeconds }) {
         if (!quote) return;
         const burst = momentumSignal(candles);
         if (burst) enter("momentum", symbol, momentumPlan(burst, quote), quote, bar);
-        const { atr, sides } = ruleSides(bars);
-        for (const [strategy, side] of Object.entries(sides)) {
-            if (side) enter(strategy, symbol, pricedPlan({ side, atr }, quote), quote, bar);
+        for (const { atr, sides } of [ruleSides(bars), patternSides(marketOf(symbol), bars)]) {
+            for (const [strategy, side] of Object.entries(sides)) {
+                if (side) enter(strategy, symbol, pricedPlan({ side, atr }, quote), quote, bar);
+            }
         }
     });
     // The same burst, but only when the AI agent chose to enter, at the price it had by then.

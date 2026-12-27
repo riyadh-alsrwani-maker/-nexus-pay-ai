@@ -13,8 +13,8 @@ const SIGNAL_SECONDS = 45;      // a burst seen later than this after its candle
 const REST_MS = 5 * 60_000;     // pause after a symbol's last order, close or answer, so one burst is not traded or asked about twice
 // Each market has its own price scale, so each needs its own limits.
 const MARKETS = [
-    { symbols: ["BTCUSDT", "BTCUSD"], spread: "NEXUS_MT5_MAX_SPREAD", drift: "NEXUS_MT5_MAX_DRIFT" },
-    { symbols: ["XAUUSD"], spread: "NEXUS_MT5_MAX_SPREAD_GOLD", drift: "NEXUS_MT5_MAX_DRIFT_GOLD" }
+    { name: "bitcoin", symbols: ["BTCUSDT", "BTCUSD"], spread: "NEXUS_MT5_MAX_SPREAD", drift: "NEXUS_MT5_MAX_DRIFT" },
+    { name: "gold", symbols: ["XAUUSD"], spread: "NEXUS_MT5_MAX_SPREAD_GOLD", drift: "NEXUS_MT5_MAX_DRIFT_GOLD" }
 ];
 
 function parseDemoAccounts(text, name = "NEXUS_MT5_DEMO_ACCOUNTS") {
@@ -49,7 +49,7 @@ function symbolLimits(env) {
 }
 
 // gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate }) {
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true }) {
     const symbols = [...limits.keys()], notes = new Map();
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     let day = null;
@@ -70,7 +70,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const market = feed.view(symbol), { maxSpread, maxDrift } = limits.get(symbol);
         return marketForExecution(market, maxSpread, { symbol, accountMode: mode }) && safePlan(plan, market, maxDrift);
     }
-    const canSend = order => sendable(order.symbol, {
+    const canSend = order => switchedOn(order.symbol) && sendable(order.symbol, {
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
     });
     const resting = symbol => {
@@ -87,6 +87,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
 
     function decide(symbol, candles) {
         if (bridge.locked()) return "the real account is locked until the demo test passes";
+        if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
         const signal = momentumSignal(candles);
         if (!signal) return "no momentum";
@@ -112,6 +113,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         pending.delete(symbol);
         restUntil.set(symbol, clock() + REST_MS);
         if (problem) return problem;
+        if (!switchedOn(symbol)) return "the owner switched this market off";
         if (decision.action === "wait") return "the AI agent chose to wait: " + decision.why;
         const risk = Math.min(decision.risk, day.ceiling);
         if (bridge.status().dailyRealizedPnl <= -day.start * risk / 100) return "today's loss is already past the agent's risk level";
@@ -173,6 +175,9 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     // The owner's stop lives in the main database, so it also covers an account that is listed later.
     db.exec("CREATE TABLE IF NOT EXISTS mt5_demo_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT");
     const stopped = () => db.prepare("SELECT value FROM mt5_demo_state WHERE key = 'halted'").get()?.value === "1";
+    const isOff = name => db.prepare("SELECT value FROM mt5_demo_state WHERE key = ?").get("off:" + name)?.value === "1";
+    const switchedOn = symbol => !isOff(MARKETS.find(market => market.symbols.includes(symbol)).name);
+    const switches = () => Object.fromEntries(MARKETS.map(({ name }) => [name, !isOff(name)]));
     const desks = [], agent = createDemoAgent({ runtime, db, clock, others,
         accounts: () => desks.map((desk, i) => ({ account: "ABCDEFGH"[i], type: desk.account.mode, ...desk.state() })) });
     const close = () => desks.forEach(desk => desk.bridge.close());
@@ -183,11 +188,21 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
         for (const { bridge } of desks) bridge.setHalted(halted, actor);
         return { halted };
     }
+    // One market on every account. Switching it off also cancels an order the terminal has not taken yet; open trades stay open.
+    function setMarket(name, on, actor = "owner") {
+        const market = MARKETS.find(item => item.name === name);
+        if (!market || typeof on !== "boolean") throw new RangeError("Choose gold or bitcoin, and true or false");
+        db.prepare("INSERT INTO mt5_demo_state VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run("off:" + name, on ? "0" : "1");
+        for (const { bridge } of on ? [] : desks) {
+            for (const order of bridge.orders(200)) if (order.status === "approved" && market.symbols.includes(order.symbol)) bridge.cancel(order.id, actor);
+        }
+        return { switches: switches() };
+    }
     try {
         const tested = [];
         const passed = account => () => tested.some(desk => brokerOf(desk.account.server) === brokerOf(account.server) && desk.readiness().ready);
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined, switchedOn });
             desks.push(desk);
             if (mode === "demo") tested.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
@@ -196,7 +211,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
         close();
         throw error;
     }
-    return { desks, setHalted, close, mind: () => agent.mind(3) };
+    return { desks, setHalted, setMarket, switches, close, mind: () => agent.mind(3) };
 }
 
 module.exports = { createDemoDesk, parseDemoAccounts };
