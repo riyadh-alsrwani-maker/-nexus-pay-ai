@@ -111,7 +111,6 @@ window.commandRoomUI = (() => {
         catch (error) { if (current !== session) return; $("cr-status").textContent = error.message; }
         if (current !== session) return;
         if (!document.hidden && !$("command-room").hidden && $("cr-mt5-read").open) refreshMt5();
-        if (!document.hidden && !$("command-room").hidden && $("cr-demo-execution").open) updateDemo();
         timer = setTimeout(refresh, 15_000);
     }
     $("cr-mt5-read").ontoggle = () => { if ($("cr-mt5-read").open) refreshMt5(); };
@@ -184,90 +183,9 @@ window.commandRoomUI = (() => {
             button.disabled = false;
         }
     };
-    const RULE_NAMES = { agent: "الزخم بقرار الوكيل", momentum: "الزخم بلا وكيل", channel: "دونشيان 20", reentry: "عودة بولينجر", pullback: "استئناف الاتجاه",
-        breakout: "اختراق 48 شمعة", cross: "تقاطع المتوسطين", bounce: "ارتداد RSI", video: "قاعدة الفيديو" };
-    const CHECK_TEXT = { days: c => `مدة الاختبار ${Math.floor(c.value)} من ${c.need} يومًا`, trades: c => `الصفقات المغلقة ${c.value} من ${c.need}`,
-        net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
-        drawdown: c => c.value === null ? "أكبر تراجع: بانتظار الرصيد" : `أكبر تراجع ${pct(c.value, 1)} والحد ${pct(c.need, 0)}`,
-        unknown: c => `أوامر مجهولة النتيجة ${c.value}` };
-    function renderTest(accounts) {
-        const box = $("cr-demo-report");
-        box.replaceChildren();
-        for (const account of accounts) {
-            const real = account.mode === "live";
-            box.append(el("h4", (real ? "حساب حقيقي · " : "حساب تجريبي · ") + account.server));
-            if (real) { box.append(el("p", account.locked ? "مقفل حتى ينجح الحساب التجريبي لدى الوسيط نفسه." : "مفتوح: نجح الحساب التجريبي لدى الوسيط نفسه.")); continue; }
-            const checks = el("ul");
-            for (const check of account.readiness.checks) checks.append(el("li", (check.pass ? "تحقق · " : "لم يتحقق · ") + CHECK_TEXT[check.id](check)));
-            box.append(el("p", account.readiness.ready ? "اجتاز شروط الجاهزية." : "لم يجتز شروط الجاهزية بعد."), checks);
-            const rules = el("ul");
-            for (const row of [...account.strategies].sort((a, b) => b.averageR - a.averageR)) {
-                rules.append(el("li", `${RULE_NAMES[row.strategy]} · ${row.symbol} · ${row.trades} صفقة وهمية · رابحة ${pct(row.winRate, 0)} · متوسط ${row.averageR.toFixed(3)} من المخاطرة`));
-            }
-            box.append(el("p", account.strategies.length ? "مقارنة الاستراتيجيات بعد السبريد ودون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
-        }
-    }
-    let demoBusy = false, demoHalted = true;
-    async function updateDemo(action) {
-        if (demoBusy) return;
-        demoBusy = true;
-        const current = session;
-        const status = $("cr-demo-status"), controls = $("cr-demo-controls");
-        try {
-            if (action) await action();
-            const state = await request("execution/status");
-            if (session !== current) return;
-            demoHalted = state.halted ?? true;
-            controls.hidden = !state.enabled;
-            $("cr-demo-order").hidden = state.mode !== "demo" || state.automatic === true;
-            const mode = state.automatic ? "التجريبي التلقائي" : "التجريبي";
-            status.textContent = !state.enabled ? "جسر تنفيذ MT5 غير مفعّل على الخادم."
-                : (state.accounts ?? [state]).some(item => item.reconciliationRequired) ? "أُرسل أمر ولم يصل تأكيده. تحقّق من سجل MT5 قبل إرسال أمر جديد."
-                : demoHalted ? `التنفيذ ${mode} متوقف.` : `التنفيذ ${mode} يعمل.`;
-            $("cr-demo-halt").textContent = demoHalted ? "استئناف التنفيذ" : "إيقاف التنفيذ";
-            renderTest(state.accounts ?? []);
-            if (!state.enabled) return;
-            const queue = await request("execution/orders");
-            if (session !== current) return;
-            const labels = { pending_approval:"بانتظار الاعتماد", approved:"معتمد", dispatched:"بانتظار تأكيد الوسيط",
-                filled:"منفّذ", failed:"مرفوض", rejected:"رُفض", cancelled:"أُلغي", expired:"منتهي" };
-            const orders = (queue.accounts ?? [queue]).flatMap(account => account.orders.map(order => ({ ...order, server: account.server })))
-                .sort((a, b) => b.created_at.localeCompare(a.created_at));
-            $("cr-demo-orders").replaceChildren(...orders.slice(0, 10).map(order => {
-                const row = el("li", `${order.server ? order.server + " · " : ""}${order.symbol} · ${order.side === "buy" ? "شراء" : "بيع"} · ${order.volume} لوت · وقف ${order.stop_loss} · ${labels[order.status]}`);
-                if (order.fill_price > 0 && order.reference_price > 0) {
-                    const cost = (order.fill_price / order.reference_price - 1) * (order.side === "buy" ? 1 : -1);
-                    row.append(el("small", " · فرق التنفيذ عن المرجع " + pct(cost, 3) + " (الموجب تكلفة)"));
-                }
-                const actions = order.status === "pending_approval" ? [["approve","اعتمد"],["reject","ارفض"]]
-                    : order.status === "approved" ? [["cancel","ألغِ"]] : [];
-                for (const [path,label] of actions) {
-                    const button = el("button", label);
-                    button.type = "button";
-                    button.onclick = () => updateDemo(() => request(`execution/orders/${order.id}/${path}`, {body:{}}));
-                    row.append(" ", button);
-                }
-                return row;
-            }));
-        } catch (error) {
-            if (session === current) status.textContent = error.message;
-        } finally { demoBusy = false; }
-    }
-    $("cr-demo-execution").ontoggle = () => {
-        if ($("cr-demo-execution").open) updateDemo();
-    };
-    $("cr-demo-halt").onclick = () => updateDemo(() => request("execution/halt", {body:{halted:!demoHalted}}));
-    $("cr-demo-order").onsubmit = event => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const body = {side: fields.get("side"), volume:Number(fields.get("volume")),
-            referencePrice:Number(fields.get("referencePrice")), stopLoss:Number(fields.get("stopLoss"))};
-        if (fields.get("takeProfit")) body.takeProfit = Number(fields.get("takeProfit"));
-        updateDemo(() => request("execution/propose", {body}));
-    };
     $("cr-run").onclick = async () => { const b = $("cr-run"); b.disabled = true; try { $("cr-status").textContent = (await request("academy/command-room/run", { body: {} })).message; setTimeout(refresh, 4000); } catch (error) { $("cr-status").textContent = error.message; } setTimeout(() => { b.disabled = false; }, 5000); };
     $("cr-halt").onclick = async () => { const b = $("cr-halt"); b.disabled = true; try { const r = await request("academy/command-room/halt", { body: { halted: !data.halted } }); await refresh(); $("cr-status").textContent = r.message; } catch (error) { $("cr-status").textContent = error.message; } b.disabled = false; };
     $("cr-back").onclick = () => select(null);
     return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
-        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed", "cr-mt5-status", "cr-mt5-history", "cr-study", "cr-demo-status", "cr-demo-orders", "cr-demo-report"]) $(id).replaceChildren(); $("cr-demo-controls").hidden = true; $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
+        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed", "cr-mt5-status", "cr-mt5-history", "cr-study"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
 })();
