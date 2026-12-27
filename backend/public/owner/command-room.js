@@ -111,10 +111,39 @@ window.commandRoomUI = (() => {
         catch (error) { if (current !== session) return; $("cr-status").textContent = error.message; }
         if (current !== session) return;
         if (!document.hidden && !$("command-room").hidden && $("cr-mt5-read").open) refreshMt5();
+        if (!document.hidden && !$("command-room").hidden && $("cr-demo-execution").open) updateDemo();
         timer = setTimeout(refresh, 15_000);
     }
     $("cr-mt5-read").ontoggle = () => { if ($("cr-mt5-read").open) refreshMt5(); };
     $("cr-mt5-check").onclick = () => refreshMt5(true);
+    function renderStudy(study) {
+        const box = $("cr-study");
+        box.replaceChildren();
+        if (!study) return box.append(el("p", "بانتظار شموع مغلقة وسعر حديث ضمن حدود المخاطر."));
+        if (study.blocked === "history") return box.append(el("p", "يلزم 80 شمعة متتالية على رأس الساعة. المتاح " + study.bars));
+        const direction = s => s === null ? "ينقص الحجم" : s > 0 ? "صاعد" : s < 0 ? "هابط" : "محايد";
+        const regime = { up:"اتجاه صاعد", down:"اتجاه هابط", range:"نطاق عرضي", blocked:"حركة شاذة" };
+        const verdict = study.blocked === "spread" ? "توقف بسبب اتساع الفارق" : study.blocked ? "توقف بسبب حركة شاذة"
+            : !study.decision ? "انتظار لغياب التوافق" : direction(study.decision);
+        box.append(el("strong", regime[study.regime] + " · " + verdict),
+            el("p", study.bars + " شمعة ساعة · فارق السعر " + pct(study.spread, 3)));
+        if (study.distance != null) box.append(el("p", "مسافة الوقف النظرية " + price(study.distance) +
+            " من وحدات السعر · سقف التعرّض الافتراضي " + pct(study.fraction)));
+        const list = el("ul", null, "cr-study-grid");
+        for (const r of study.ranking) {
+            const item = el("li");
+            item.append(el("strong", r.name), el("span", study.blocked ? "متوقف" : direction(r.signal)),
+                el("small", r.sample + " تجربة · " + (r.average == null ? "عينة محدودة" : "متوسط " + pct(r.average, 3))));
+            list.append(item);
+        }
+        if (study.selectedPeriod) box.append(el("p", "فترة الاختراق المختارة من النتائج السابقة · " + study.selectedPeriod + " ساعة"));
+        box.append(list, el("p", study.drawdown95 == null ? "تحتاج محاكاة التراجع إلى 20 نتيجة للتصويت."
+            : "المئين 95 لأقصى تراجع في 500 مسار معاد أخذ عيناتها " + pct(study.drawdown95, 2)),
+            el("p", "الاختبار يتقدّم زمنيًا. الدخول عند الافتتاح التالي، والخروج عند الوقف أو إغلاق الساعة. التكلفة المفترضة " +
+                pct(study.cost, 2) + " ذهابًا وإيابًا. المتوسط من رأس المال الافتراضي لكل تجربة بعد التكلفة، ويظهر من 12 تجربة. لا تمثّل النتائج أداء حسابك."));
+        for (const [key, value] of Object.entries(study.values)) box.append(el("p", key + " · " + price(value)));
+        if (study.unavailable.length) box.append(el("p", "بانتظار مصدر بيانات · " + study.unavailable.join(" · ")));
+    }
     async function refreshMt5(manual = false) {
         const current = session, button = $("cr-mt5-check"), status = $("cr-mt5-status");
         if (button.disabled) return;
@@ -130,6 +159,7 @@ window.commandRoomUI = (() => {
                 broker_disconnected: "الإضافة ترسل حالتها، لكن MT5 لا يبلغ عن اتصال بالوسيط.",
                 connected: "تصل إشارات من الإضافة وMT5 يبلغ عن اتصال بالوسيط."
             };
+            renderStudy(result.research);
             $("cr-mt5-history").replaceChildren(...(result.history || []).map(h =>
                 el("li", `${when(h.bar * 1000)} · RSI ${h.rsi.toFixed(1)} · ATR ${h.atr.toPrecision(4)}`)));
             const modes = { real: "حساب حقيقي", demo: "حساب تجريبي", contest: "حساب مسابقة" };
@@ -149,14 +179,69 @@ window.commandRoomUI = (() => {
                 } else status.textContent += " · بانتظار سعر حديث و100 شمعة ساعة مغلقة على الأقل";
             }
         } catch (error) {
-            if (current === session) status.textContent = error.message;
+            if (current === session) { $("cr-study").replaceChildren(); status.textContent = error.message; }
         } finally {
             button.disabled = false;
         }
+    };
+    let demoBusy = false, demoHalted = true;
+    async function updateDemo(action) {
+        if (demoBusy) return;
+        demoBusy = true;
+        const current = session;
+        const status = $("cr-demo-status"), controls = $("cr-demo-controls");
+        try {
+            if (action) await action();
+            const state = await request("execution/status");
+            if (session !== current) return;
+            demoHalted = state.halted ?? true;
+            controls.hidden = !state.enabled;
+            $("cr-demo-order").hidden = state.mode !== "demo";
+            const mode = state.mode === "live" ? "الحقيقي عبر الوكلاء" : "التجريبي";
+            status.textContent = !state.enabled ? "جسر تنفيذ MT5 غير مفعّل على الخادم."
+                : state.reconciliationRequired ? "أُرسل أمر ولم يصل تأكيده. تحقّق من سجل MT5 قبل إرسال أمر جديد."
+                : demoHalted ? `التنفيذ ${mode} متوقف.` : `التنفيذ ${mode} يعمل.`;
+            $("cr-demo-halt").textContent = demoHalted ? "استئناف التنفيذ" : "إيقاف التنفيذ";
+            if (!state.enabled) return;
+            const { orders } = await request("execution/orders");
+            if (session !== current) return;
+            const labels = { pending_approval:"بانتظار الاعتماد", approved:"معتمد", dispatched:"بانتظار تأكيد الوسيط",
+                filled:"منفّذ", failed:"مرفوض", rejected:"رُفض", cancelled:"أُلغي", expired:"منتهي" };
+            $("cr-demo-orders").replaceChildren(...orders.slice(0, 10).map(order => {
+                const row = el("li", `BTCUSDT · ${order.side === "buy" ? "شراء" : "بيع"} · ${order.volume} لوت · وقف ${order.stop_loss} · ${labels[order.status]}`);
+                if (order.fill_price > 0 && order.reference_price > 0) {
+                    const cost = (order.fill_price / order.reference_price - 1) * (order.side === "buy" ? 1 : -1);
+                    row.append(el("small", " · فرق التنفيذ عن المرجع " + pct(cost, 3) + " (الموجب تكلفة)"));
+                }
+                const actions = order.status === "pending_approval" ? [["approve","اعتمد"],["reject","ارفض"]]
+                    : order.status === "approved" ? [["cancel","ألغِ"]] : [];
+                for (const [path,label] of actions) {
+                    const button = el("button", label);
+                    button.type = "button";
+                    button.onclick = () => updateDemo(() => request(`execution/orders/${order.id}/${path}`, {body:{}}));
+                    row.append(" ", button);
+                }
+                return row;
+            }));
+        } catch (error) {
+            if (session === current) status.textContent = error.message;
+        } finally { demoBusy = false; }
+    }
+    $("cr-demo-execution").ontoggle = () => {
+        if ($("cr-demo-execution").open) updateDemo();
+    };
+    $("cr-demo-halt").onclick = () => updateDemo(() => request("execution/halt", {body:{halted:!demoHalted}}));
+    $("cr-demo-order").onsubmit = event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const body = {side: fields.get("side"), volume:Number(fields.get("volume")),
+            referencePrice:Number(fields.get("referencePrice")), stopLoss:Number(fields.get("stopLoss"))};
+        if (fields.get("takeProfit")) body.takeProfit = Number(fields.get("takeProfit"));
+        updateDemo(() => request("execution/propose", {body}));
     };
     $("cr-run").onclick = async () => { const b = $("cr-run"); b.disabled = true; try { $("cr-status").textContent = (await request("academy/command-room/run", { body: {} })).message; setTimeout(refresh, 4000); } catch (error) { $("cr-status").textContent = error.message; } setTimeout(() => { b.disabled = false; }, 5000); };
     $("cr-halt").onclick = async () => { const b = $("cr-halt"); b.disabled = true; try { const r = await request("academy/command-room/halt", { body: { halted: !data.halted } }); await refresh(); $("cr-status").textContent = r.message; } catch (error) { $("cr-status").textContent = error.message; } b.disabled = false; };
     $("cr-back").onclick = () => select(null);
     return { start() { session++; refresh(); }, select, get state() { return data && { data, cells, path }; }, NAMES, ORDER,
-        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed", "cr-mt5-status", "cr-mt5-history"]) $(id).replaceChildren(); $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
+        clear() { session++; clearTimeout(timer); data = null; chosen = null; for (const id of ["cr-tape", "cr-beat", "cr-kpis", "cr-cells", "cr-decision", "cr-open", "cr-closed", "cr-log", "cr-solana", "cr-curve", "cr-panel-body", "cr-panel-state", "cr-feed", "cr-mt5-status", "cr-mt5-history", "cr-study", "cr-demo-status", "cr-demo-orders"]) $(id).replaceChildren(); $("cr-demo-controls").hidden = true; $("cr-status").textContent = $("cr-alert").textContent = ""; $("cr-alert").hidden = true; window.commandScene?.clear(); } };
 })();
