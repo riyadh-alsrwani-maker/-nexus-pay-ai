@@ -196,19 +196,21 @@ window.commandRoomUI = (() => {
             if (session !== current) return;
             demoHalted = state.halted ?? true;
             controls.hidden = !state.enabled;
-            $("cr-demo-order").hidden = state.mode !== "demo";
-            const mode = state.mode === "live" ? "الحقيقي عبر الوكلاء" : "التجريبي";
+            $("cr-demo-order").hidden = state.mode !== "demo" || state.automatic === true;
+            const mode = state.mode === "live" ? "الحقيقي عبر الوكلاء" : state.automatic ? "التجريبي التلقائي" : "التجريبي";
             status.textContent = !state.enabled ? "جسر تنفيذ MT5 غير مفعّل على الخادم."
-                : state.reconciliationRequired ? "أُرسل أمر ولم يصل تأكيده. تحقّق من سجل MT5 قبل إرسال أمر جديد."
+                : (state.accounts ?? [state]).some(item => item.reconciliationRequired) ? "أُرسل أمر ولم يصل تأكيده. تحقّق من سجل MT5 قبل إرسال أمر جديد."
                 : demoHalted ? `التنفيذ ${mode} متوقف.` : `التنفيذ ${mode} يعمل.`;
             $("cr-demo-halt").textContent = demoHalted ? "استئناف التنفيذ" : "إيقاف التنفيذ";
             if (!state.enabled) return;
-            const { orders } = await request("execution/orders");
+            const queue = await request("execution/orders");
             if (session !== current) return;
             const labels = { pending_approval:"بانتظار الاعتماد", approved:"معتمد", dispatched:"بانتظار تأكيد الوسيط",
                 filled:"منفّذ", failed:"مرفوض", rejected:"رُفض", cancelled:"أُلغي", expired:"منتهي" };
+            const orders = (queue.accounts ?? [queue]).flatMap(account => account.orders.map(order => ({ ...order, server: account.server })))
+                .sort((a, b) => b.created_at.localeCompare(a.created_at));
             $("cr-demo-orders").replaceChildren(...orders.slice(0, 10).map(order => {
-                const row = el("li", `BTCUSDT · ${order.side === "buy" ? "شراء" : "بيع"} · ${order.volume} لوت · وقف ${order.stop_loss} · ${labels[order.status]}`);
+                const row = el("li", `${order.server ? order.server + " · " : ""}${order.symbol} · ${order.side === "buy" ? "شراء" : "بيع"} · ${order.volume} لوت · وقف ${order.stop_loss} · ${labels[order.status]}`);
                 if (order.fill_price > 0 && order.reference_price > 0) {
                     const cost = (order.fill_price / order.reference_price - 1) * (order.side === "buy" ? 1 : -1);
                     row.append(el("small", " · فرق التنفيذ عن المرجع " + pct(cost, 3) + " (الموجب تكلفة)"));
