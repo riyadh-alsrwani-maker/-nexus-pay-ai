@@ -38,15 +38,26 @@ function cycleHours(env = process.env) {
 }
 
 // Anything that is not exactly a proposal or a decision to wait is refused; nothing is guessed on the model's behalf.
-function parseProposal(text) {
+function inspectProposal(text) {
+    const raw = typeof text === "string" ? text.trim() : "";
+    if (!raw) return { error: "لم يتضمن الرد نصًا." };
+    const fence = /^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i.exec(raw);
     let data;
-    try { data = JSON.parse(/\{[\s\S]*\}/.exec(text)[0]); } catch { return null; }
-    const why = clean(data?.why, 240), against = clean(data?.against, 240);
-    if (!why) return null;
-    if (data.action === "wait") return { action: "wait", why, against };
-    const prices = [data.entry, data.stop, data.target];
-    if (data.action !== "buy" || !ids.includes(data.symbol) || !prices.every(n => typeof n === "number" && Number.isFinite(n) && n > 0)) return null;
-    return { action: "buy", symbol: data.symbol, entry: data.entry, stop: data.stop, target: data.target, why, against };
+    try { data = JSON.parse(fence ? fence[1] : raw); }
+    catch { return { error: "تعذّر قراءة الرد كقرار JSON واحد." }; }
+    if (!["buy", "wait"].includes(data?.action)) return { error: "حقل action مفقود أو لا يساوي buy أو wait." };
+    const why = clean(data.why, 240), against = clean(data.against, 240);
+    if (!why) return { error: "سبب القرار مفقود في حقل why." };
+    if (data.action === "wait") return { proposal: { action: "wait", why, against } };
+    if (!ids.includes(data.symbol)) return { error: "رمز الأصل غير موجود في قائمة التداول الورقي." };
+    for (const key of ["entry", "stop", "target"]) {
+        if (!Number.isFinite(data[key]) || data[key] <= 0) return { error: "يلزم رقم موجب في حقل " + key + "." };
+    }
+    return { proposal: { action: "buy", symbol: data.symbol, entry: data.entry, stop: data.stop, target: data.target, why, against } };
+}
+
+function parseProposal(text) {
+    return inspectProposal(text).proposal ?? null;
 }
 
 // What a fill really costs: the ask plus slippage on the way in, the stop less slippage on the way out, and a fee on each side.
@@ -156,8 +167,8 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
     }
     function decide(cycle, result, quotes, now, odds) {
         if (!result || result.status === "failed") return finish(cycle, "no_answer", "لم يصل جواب النموذج في هذه الدورة.");
-        const proposal = parseProposal(result.text), proposed = cycle.proposed ?? now;
-        if (!proposal) return finish(cycle, "invalid", "جواب النموذج لا يطابق الصيغة المطلوبة، فلم يُقبل.");
+        const { proposal, error } = inspectProposal(result.text), proposed = cycle.proposed ?? now;
+        if (!proposal) return finish(cycle, "invalid", error);
         if (proposal.action === "wait") return finish(cycle, "wait", proposal.why, { proposal, proposed });
         if (odds) proposal.odds = odds;
         if (control().halted) return finish(cycle, "rejected", "أوقف المالك الصفقات الجديدة.", { proposal, proposed, checks: [{ id: "halted", name: "الصفقات الجديدة مسموحة", fail: "أوقف المالك الصفقات الجديدة", pass: false, detail: "—" }] });
@@ -179,7 +190,7 @@ function createCommandRoom(db, { market, runtime, enabled = () => false, clock =
             "Your trading skills:", ...SKILLS.filter(s => s.ask).map(s => "- " + s.ask),
             "Columns: symbol, ask, spread %, 24h volume (million USD), 24h change %, hourly RSI14, hourly ATR, distance from EMA50 %, distance from 24h VWAP %, chart shapes.",
             ...facts.map(f => [f.symbol, f.ask, (f.spread * 100).toFixed(3), Math.round(f.volume / 1e6), (f.change * 100).toFixed(1), f.rsi.toFixed(0), show(f.atr), (f.fromEma * 100).toFixed(2), (f.fromVwap * 100).toFixed(2), f.shapes.join("+") || "none"].join(",")),
-            'Reply with JSON only. A trade: {"action":"buy","symbol":"XXX-USDT","entry":number,"stop":number,"target":number,"why":"one Arabic sentence naming the numbers you relied on","against":"one Arabic sentence with the strongest reason this may fail"}. Otherwise: {"action":"wait","why":"one Arabic sentence","against":""}.'].join("\n")) || null;
+            'Reply with JSON only. Use {"action":"wait","why":"الأدلة متضاربة","against":""} if uncertain. For buy use action="buy", symbol exactly from table, positive JSON numbers entry, stop, target, and Arabic strings why (evidence) and against (risk).'].join("\n")) || null;
     }
 
     async function tick() {
