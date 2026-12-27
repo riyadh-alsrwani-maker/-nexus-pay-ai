@@ -11,10 +11,10 @@ const { createShadow, ruleSides, videoSide, carry } = require("../services/mt5Sh
 const { readiness, brokerOf } = require("../services/mt5Readiness");
 const { createEaRouter } = require("../routes/executionEa");
 
-const secret = "readiness-test-" + "a".repeat(40), DAY = 86_400_000, START = 1_800_000_000_000;
+const secret = "readiness-test-" + "a".repeat(40), liveSecret = "real-account-test-" + "b".repeat(40), DAY = 86_400_000, START = 1_800_000_000_000;
 const demo = { login: "111", server: "Tickmill-Demo" }, real = { login: "999", server: "Tickmill-Live" };
 const env = {
-    NEXUS_MT5_DEMO_ACCOUNTS: JSON.stringify([demo]), NEXUS_MT5_LIVE_ACCOUNTS: JSON.stringify([real]), NEXUS_MT5_LIVE_AGENT_ENABLED: "true",
+    NEXUS_MT5_DEMO_ACCOUNTS: JSON.stringify([demo]), NEXUS_MT5_LIVE_ACCOUNTS: JSON.stringify([real]), NEXUS_MT5_LIVE_AGENT_ENABLED: "true", NEXUS_MT5_LIVE_EA_SECRET: liveSecret,
     NEXUS_MT5_MAX_SPREAD: "50", NEXUS_MT5_MAX_DRIFT: "100", NEXUS_MT5_MAX_SPREAD_GOLD: "1", NEXUS_MT5_MAX_DRIFT_GOLD: "3"
 };
 const enter = { status: "completed", text: '{"action":"enter","risk":50,"why":"زخم واضح"}' };
@@ -157,6 +157,30 @@ test("readiness needs every check: time, trades, profit, a small drawdown and no
     assert.notEqual(brokerOf("GTCGlobalTrade-Server"), brokerOf("Tickmill-Demo"));
 });
 
+test("the question keeps room for the shared memory with two demo and two real accounts", () => {
+    const two = kind => JSON.stringify([{ login: "11", server: "Tickmill-" + kind }, { login: "22", server: "GTCGlobalTrade-" + kind }]);
+    const h = openDesk({ settings: { NEXUS_MT5_DEMO_ACCOUNTS: two("Demo"), NEXUS_MT5_LIVE_ACCOUNTS: two("Live") } });
+    try {
+        for (const { bridge } of h.desk.desks.slice(0, 2)) {
+            book(bridge, h.state, { trades: 4 });
+            for (const symbol of ["XAUUSD", "BTCUSDT"]) {
+                const [referencePrice, stopLoss] = symbol === "XAUUSD" ? [4000, 3990] : [50000, 49000];
+                const { id } = bridge.enqueueAgentOrder({ symbol, side: "buy", volume: 0.01, referencePrice, stopLoss });
+                bridge.claimNext("demo");
+                bridge.report({ id, outcome: "filled", fillPrice: referencePrice, ticket: "1" });
+            }
+        }
+        h.desk.desks[0].bridge.orders().filter(order => order.symbol === "XAUUSD" && order.closed_at === null && order.status === "filled")
+            .forEach(order => h.desk.desks[0].bridge.reportClosed({ id: order.id, profit: 1 }));
+        h.state.now = Math.ceil((h.state.now + 600_000) / 60_000) * 60_000;
+        h.send("demo");
+        const [question] = h.state.questions, mind = JSON.parse(question.split("\n").at(-1)).mind;
+        assert.ok(question.length <= 4000, "length " + question.length);
+        assert.deepEqual(mind.accounts.map(item => item.type), ["demo", "demo", "live", "live"]);
+        assert.ok("others" in mind, "nothing had to be left out");
+    } finally { h.close(); }
+});
+
 test("a real account is locked: no question, no order, nothing handed out, until its broker's demo has passed", () => {
     const h = openDesk();
     try {
@@ -207,6 +231,16 @@ test("another broker's demo, a larger size setting or a missing switch does not 
         const h = openDesk({ settings });
         try { assert.deepEqual(h.desk.desks.map(item => item.account.mode), ["demo"]); } finally { h.close(); }
     }
+    const log = console.error, said = [];
+    console.error = message => said.push(message);
+    try {
+        for (const weak of ["", "short", secret, "r".repeat(64)]) {
+            const h = openDesk({ settings: { NEXUS_MT5_LIVE_EA_SECRET: weak, NEXUS_MT5_READ_TOKEN: "r".repeat(64) } });
+            try { assert.deepEqual(h.desk.desks.map(item => item.account.mode), ["demo"], "the demo goes on without the real account"); } finally { h.close(); }
+        }
+    } finally { console.error = log; }
+    assert.equal(said.length, 4);
+    assert.ok(said.every(message => /real accounts are off/.test(message) && !message.includes(secret)));
     assert.throws(() => openDesk({ settings: { NEXUS_MT5_LIVE_ACCOUNTS: "[]" } }), /NEXUS_MT5_LIVE_ACCOUNTS/);
     const limits = loadLimits({ NEXUS_EXECUTION_MODE: "live" });
     assert.throws(() => openExecutionBridge(":memory:", { limits, automatic: true }), RangeError, "no automatic real queue without a gate");
@@ -231,14 +265,17 @@ test("over the network, a locked real account gets NONE and cannot pose as the d
     await new Promise(resolve => server.once("listening", resolve));
     t.after(async () => { await new Promise(resolve => server.close(resolve)); desk.close(); db.close(); });
     let count = 0;
-    const next = async identity => {
+    const next = async (identity, key = secret) => {
         const path = "/api/execution/ea/next", payload = JSON.stringify(identity) + "\n", stamp = String(Math.floor(Date.now() / 1000)), nonce = "readinesstestnonce" + ++count;
-        const hash = createHash("sha256").update(payload).digest("hex"), signature = createHmac("sha256", secret).update([stamp, nonce, "POST", path, hash].join("\n")).digest("hex");
+        const hash = createHash("sha256").update(payload).digest("hex"), signature = createHmac("sha256", key).update([stamp, nonce, "POST", path, hash].join("\n")).digest("hex");
         const reply = await fetch("http://127.0.0.1:" + server.address().port + path, { method: "POST", body: payload,
             headers: { "content-type": "text/plain", "x-nexus-timestamp": stamp, "x-nexus-nonce": nonce, "x-nexus-signature": signature } });
         return [reply.status, await reply.text()];
     };
-    assert.deepEqual(await next(["live", real.login, real.server]), [200, "NONE\n"]);
+    assert.deepEqual(await next(["live", real.login, real.server], liveSecret), [200, "NONE\n"]);
+    assert.equal((await next(["live", real.login, real.server]))[0], 401, "the demo terminal's secret does not open the real queue");
+    assert.equal((await next(["demo", demo.login, demo.server], liveSecret))[0], 401);
+    assert.deepEqual(await next(["demo", demo.login, demo.server]), [200, "NONE\n"]);
     assert.equal((await next(["demo", real.login, real.server]))[0], 403);
     assert.equal((await next(["live", demo.login, demo.server]))[0], 403);
 });
