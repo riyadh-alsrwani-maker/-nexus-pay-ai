@@ -1,5 +1,6 @@
 "use strict";
 
+const { study, context } = require("../services/mt5Research");
 const express = require("express");
 const { timingSafeEqual } = require("node:crypto");
 
@@ -69,7 +70,12 @@ function createMt5Status({ token = process.env.NEXUS_MT5_READ_TOKEN, expectedAcc
             const valid = terminalConnected && quote && now - quote.time <= 90 && now - barTime < 7200;
             const { risk, history } = record({ server, accountMode, accountId, sentAt, equity, terminalConnected },
                 symbol, valid ? analysis : null, barTime, now);
-            latest = { server, symbol, accountMode, terminalConnected, receivedAt, risk,
+            let research;
+            if (valid && !risk.halted) {
+                try { research = { ...study(candles, quote), ...context(req.body.researchContext, symbol, now) }; }
+                catch { console.warn("MT5 research unavailable"); }
+            }
+            latest = { contextAt: Number.isSafeInteger(req.body.researchContext?.time) ? req.body.researchContext.time : 0, research, server, symbol, accountMode, terminalConnected, receivedAt, risk,
                 quote: quote && { bid: quote.bid, ask: quote.ask, time: quote.time },
                 analysis, barTime, history };
         } catch (err) {
@@ -89,12 +95,13 @@ function createMt5Status({ token = process.env.NEXUS_MT5_READ_TOKEN, expectedAcc
                 : clock() - latest.receivedAt >= 180_000 ? "stale"
                     : latest.terminalConnected ? "connected" : "broker_disconnected";
             if (!latest) return { status };
-            const { quote, analysis, barTime, ...base } = latest;
+            const { quote, analysis, barTime, research, contextAt, ...base } = latest;
             const now = clock() / 1000;
+            const visibleStudy = research && now - contextAt > 90 ? { ...research, ...context() } : research;
             const fresh = status === "connected" && quote && now - quote.time <= 90;
             return { status, ...base, executionEnabled: false,
                 ...(fresh ? { quote } : {}),
-                ...(fresh && analysis && now - barTime < 7200 && !base.risk.halted ? { analysis, barTime } : {}) };
+                ...(fresh && analysis && now - barTime < 7200 && !base.risk.halted ? { analysis, barTime, research: visibleStudy } : {}) };
         }
     };
 }
