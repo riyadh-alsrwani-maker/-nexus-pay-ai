@@ -31,7 +31,8 @@ function analyzeMt5(candles) {
         close < Math.min(...prior.map(c => c.low)) ? -1 : 0;
     function bands(end) {
         const window = x.closes.slice(end - 19, end + 1);
-        const mid = window.reduce((sum,c) => sum + c, 0) / 20;
+        const anchor = window[0];
+        const mid = anchor + window.reduce((sum, c) => sum + (c - anchor), 0) / window.length;
         const width = 2 * Math.sqrt(window.reduce((sum,c) => sum + (c-mid)**2, 0) / 20);
         return { lower: mid - width, upper: mid + width };
     }

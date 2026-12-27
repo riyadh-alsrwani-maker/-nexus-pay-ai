@@ -53,11 +53,14 @@
     function ema(values, period) {
         const out = new Array(values.length).fill(null);
         if (values.length < period) return out;
-        let prev = 0;
-        for (let i = 0; i < period; i++) prev += values[i] / period;
+        // Center the seed and update by the difference so flat prices stay exact.
+        const anchor = values[0];
+        let offset = 0;
+        for (let i = 1; i < period; i++) offset += (values[i] - anchor) / period;
+        let prev = anchor + offset;
         out[period - 1] = prev;
         const alpha = 2 / (period + 1);
-        for (let i = period; i < values.length; i++) out[i] = prev = alpha * values[i] + (1 - alpha) * prev;
+        for (let i = period; i < values.length; i++) out[i] = prev += alpha * (values[i] - prev);
         return out;
     }
 

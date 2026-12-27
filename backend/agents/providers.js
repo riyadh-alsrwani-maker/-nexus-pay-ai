@@ -102,7 +102,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             authenticated: Boolean(key),
             destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
             webSearch: name === "anthropic",
-            async generate(prompt, { probe = false, webSearch = false } = {}) {
+            async generate(prompt, { probe = false, webSearch = false, paperDecision = false } = {}) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
@@ -110,6 +110,21 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 const day = new Date().toISOString().slice(0, 10);
                 if (reserveRequest && !reserveRequest(name, day)) throw new Error("Provider request limit reached");
                 const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 8192 : undefined);
+                if (paperDecision && !webSearch && !probe) {
+                    if (name === "anthropic") {
+                        request.body.output_config = { format: { type: "json_schema", schema: {
+                            type: "object", additionalProperties: false, required: ["action", "why"],
+                            properties: {
+                                action: { type: "string", enum: ["wait", "buy"] },
+                                why: { type: "string" }, against: { type: "string" },
+                                symbol: { type: "string" }, entry: { type: "number" },
+                                stop: { type: "number" }, target: { type: "number" }
+                            }
+                        } } };
+                    } else if (native) request.body.format = "json";
+                    else if (name === "local" || name === "openai") request.body.response_format = { type: "json_object" };
+                    else if (name === "google") request.body.generationConfig.responseMimeType = "application/json";
+                }
                 if (webSearch) request.body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5,
                     user_location: { type: "approximate", country: "SA", timezone: "Asia/Riyadh" } }];
                 const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : webSearch ? 180_000 : 150_000));

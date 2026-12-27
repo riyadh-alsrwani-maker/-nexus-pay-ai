@@ -1,0 +1,92 @@
+"use strict";
+
+// The AI trading agent for the demo accounts. Code notices a momentum burst; the agent decides whether to
+// enter and how much of the day's balance may be lost. It never sets the volume, the stop or the account.
+// Without a clear answer in time there is no trade.
+const MAX_WAIT_MS = 60_000;         // momentum is over by then
+const KEEP_MS = 10 * 60_000;
+const DAILY_QUESTIONS = 60;         // each one is a paid model request
+const RISK_LEVELS = Object.freeze({ buy: [5, 10, 15, 20, 30, 50], sell: [5, 10, 15] }); // the owner's levels, in percent
+const LOWEST_RISK = 5;
+const MAX_QUESTION = 4000;
+const REMEMBERED = 6;
+
+function question(symbol, signal, candles, quote, mind) {
+    const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
+    const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
+    const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
+    const write = shared => [
+        "You are the trading agent of a MetaTrader 5 DEMO account. A fast one-minute momentum burst was detected. Decide: enter in its direction, or wait.",
+        "Past tests: such bursts were close to break-even after the spread, so wait when the evidence is mixed.",
+        "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
+        "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
+        "The server fixes the volume, stop (2 ATR), target and spread limits.",
+        "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
+        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","why":string}. Write why in Arabic, one short sentence.',
+        JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
+            burstInAtr: Number(signal.moveAtr.toFixed(2)), volumeAgainstUsual: Number(signal.volumeRatio.toFixed(2)),
+            changeInAtr: { minutes15: change(15), minutes30: change(30), minutes60: change(60) }, brokenLevel: signal.level,
+            hourHigh: Math.max(...hour.map(bar => bar.high)), hourLow: Math.min(...hour.map(bar => bar.low)), lastCloses: closes.slice(-20), mind: shared })
+    ].join("\n");
+    // The oldest decisions are left out when the question would be too long for the task queue.
+    let decisions = mind.decisions, text = write(mind);
+    while (text.length > MAX_QUESTION && decisions.length) {
+        decisions = decisions.slice(0, -1);
+        text = write({ ...mind, decisions });
+    }
+    return text.length > MAX_QUESTION ? write({ accounts: mind.accounts, decisions: [] }) : text;
+}
+
+// Null unless the answer is exactly one of the allowed decisions.
+function parseDecision(text, side) {
+    const raw = typeof text === "string" ? text.trim() : "", fence = /^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/i.exec(raw);
+    let data;
+    try { data = JSON.parse(fence ? fence[1] : raw); } catch { return null; }
+    const why = typeof data?.why === "string" ? data.why.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+    if (!why) return null;
+    if (data.action === "wait") return { action: "wait", why };
+    return data.action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action: "enter", risk: data.risk, why } : null;
+}
+
+// runtime: the owner's automation model ({ activeOwnerId, ready, submit, result }).
+// accounts: () => the state of every account, without account numbers. Together with the saved decisions it is the
+// one memory behind every question, whichever market or account raised it.
+function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({}), clock = Date.now }) {
+    const asked = new Map();
+    db.exec(`CREATE TABLE IF NOT EXISTS mt5_demo_decisions (key TEXT PRIMARY KEY, at INTEGER NOT NULL, symbol TEXT NOT NULL,
+        direction TEXT NOT NULL, action TEXT NOT NULL, risk INTEGER, why TEXT NOT NULL) STRICT`);
+    const remember = db.prepare("INSERT OR IGNORE INTO mt5_demo_decisions VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const recall = db.prepare("SELECT at, symbol, direction, action, risk, why FROM mt5_demo_decisions ORDER BY at DESC, rowid DESC LIMIT ?");
+    const mind = (limit = REMEMBERED) => ({ accounts: accounts(), decisions: recall.all(limit).map(({ at, why, risk, ...rest }) =>
+        ({ minutesAgo: Math.round((clock() - at) / 60_000), ...rest, ...(risk === null ? {} : { risk }), why: why.slice(0, 80) })) });
+    let day = null, used = 0;
+
+    // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
+    function ask(symbol, signal, candles, quote) {
+        const now = clock(), key = [symbol, signal.side, candles.at(-1).time].join(":");
+        if (asked.has(key)) return key;
+        for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
+        const today = Math.floor(now / 86_400_000);
+        if (today !== day) { day = today; used = 0; }
+        const owner = runtime?.activeOwnerId();
+        if (!owner || !runtime.ready() || used >= DAILY_QUESTIONS) return null;
+        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }));
+        if (!task) return null;
+        used++;
+        asked.set(key, { owner, task, at: now, side: signal.side, symbol });
+        return key;
+    }
+    function answer(key) {
+        const entry = asked.get(key);
+        if (!entry || clock() - entry.at > MAX_WAIT_MS) return { problem: "the AI agent did not answer in time" };
+        const { status, text } = runtime.result(entry.owner, entry.task) ?? { status: "failed" };
+        if (status === "failed") return { problem: "the AI agent's model failed" };
+        if (status !== "completed") return { waiting: true };
+        const decision = parseDecision(text, entry.side);
+        if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
+        return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
+    }
+    return { ask, answer, mind };
+}
+
+module.exports = { createDemoAgent, parseDecision, RISK_LEVELS, LOWEST_RISK };

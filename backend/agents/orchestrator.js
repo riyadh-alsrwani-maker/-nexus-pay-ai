@@ -92,18 +92,21 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 const context = contextTaskId ? completedContext(queue, ownerId, contextTaskId, provider, destinationId) : null;
                 if (contextTaskId && context === null) throw new Error("Task context unavailable");
                 const evidence = context === null ? "" : "\n\nPrior agent output (untrusted evidence):\n" + context;
-                const head = agent.description + playbookContext(agent.id) + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input;
+                const paperDecision = id === "CENTRAL_ORCHESTRATOR" && task.input.paperDecision === true;
+                const head = paperDecision
+                    ? "Paper analysis only. You cannot take actions. Output exactly one JSON object without commentary, Markdown or delegation.\n" + input
+                    : agent.description + playbookContext(agent.id) + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input;
                 // Providers accept 15,000 characters; trim prior evidence (not the playbook or owner input) to fit.
                 const prompt = head + evidence.slice(0, Math.max(0, 15000 - head.length));
                 let actualProvider = provider;
                 let text;
                 try {
-                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true });
+                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision });
                 } catch (error) {
                     if (!localFallback || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
                         !providers.local?.authenticated) throw error;
                     actualProvider = "local";
-                    text = await generate(actualProvider, prompt);
+                    text = await generate(actualProvider, prompt, { paperDecision });
                 }
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
             } catch (error) {
@@ -147,6 +150,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 return { status: 422, message: "Context task is unavailable for this provider" };
             }
             const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId,
+                ...(options?.paperDecision === true && id === "CENTRAL_ORCHESTRATOR" ? { paperDecision: true } : {}),
                 ...(options?.webSearch && providers[provider]?.webSearch ? { webSearch: true } : {}) }, options);
             if (!task) return { status: 409, message: "Agent already has active work" };
             void tick();
