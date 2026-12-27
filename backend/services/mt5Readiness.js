@@ -1,8 +1,9 @@
 "use strict";
 
 // What a demo account must show before a real account at the same broker may trade.
+// The owner chose three days. That is short, so the number of trades carries most of the weight.
 // Passing is no promise of profit: it only means the test was long enough, ended in profit and stayed orderly.
-const RULE = Object.freeze({ days: 28, trades: 200, drawdown: 0.10, live: Object.freeze({ lots: 0.01, dailyLossPercent: 5 }) });
+const RULE = Object.freeze({ days: 3, trades: 200, drawdown: 0.10, live: Object.freeze({ lots: 0.01, dailyLossPercent: 5 }) });
 const DAY_MS = 86_400_000, UNKNOWN_MS = 2 * 60_000; // an order that is still being reported is not yet unknown
 
 // The deepest fall of the balance from its highest point, over closed trades.

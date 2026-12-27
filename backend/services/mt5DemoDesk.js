@@ -1,6 +1,6 @@
 "use strict";
 
-const { openExecutionBridge, loadLimits } = require("./executionBridge");
+const { openExecutionBridge, loadLimits, ExecutionError } = require("./executionBridge");
 const { marketForExecution, safePlan } = require("./mt5Agent");
 const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
@@ -86,7 +86,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     const late = candles => clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS;
 
     function decide(symbol, candles) {
-        if (bridge.locked()) return "the real account is locked until the demo test passes";
+        if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
         const signal = momentumSignal(candles);
@@ -158,7 +158,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
 
 // Runs gold and bitcoin on every listed demo account without approvals.
 // Real accounts are listed separately (NEXUS_MT5_LIVE_ACCOUNTS) and need the owner's switch as well. Each one stays
-// locked until a demo account at the same broker has passed every check, and locks again when it no longer does.
+// locked until a demo account at the same broker has passed every check and the owner has then switched to the real
+// account on the page. It locks again when the demo no longer passes, and only the owner can switch it back on.
+// The demo goes on trading beside it, because its results are what keep the real account open.
 // The terminal signs its account type, and a real account signs with its own secret (NEXUS_MT5_LIVE_EA_SECRET),
 // so neither kind can pass as the other.
 // Returns null when no market has its limits.
@@ -174,8 +176,9 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     if (!limits.size) return null;
     // The owner's stop lives in the main database, so it also covers an account that is listed later.
     db.exec("CREATE TABLE IF NOT EXISTS mt5_demo_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT");
-    const stopped = () => db.prepare("SELECT value FROM mt5_demo_state WHERE key = 'halted'").get()?.value === "1";
-    const isOff = name => db.prepare("SELECT value FROM mt5_demo_state WHERE key = ?").get("off:" + name)?.value === "1";
+    const isSet = key => db.prepare("SELECT value FROM mt5_demo_state WHERE key = ?").get(key)?.value === "1";
+    const put = (key, on) => db.prepare("INSERT INTO mt5_demo_state VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, on ? "1" : "0");
+    const stopped = () => isSet("halted"), isOff = name => isSet("off:" + name);
     const switchedOn = symbol => !isOff(MARKETS.find(market => market.symbols.includes(symbol)).name);
     const switches = () => Object.fromEntries(MARKETS.map(({ name }) => [name, !isOff(name)]));
     const desks = [], agent = createDemoAgent({ runtime, db, clock, others,
@@ -184,34 +187,56 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
 
     function setHalted(halted, actor = "owner") {
         if (typeof halted !== "boolean") throw new RangeError("halted must be true or false");
-        db.prepare("INSERT INTO mt5_demo_state VALUES ('halted', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(halted ? "1" : "0");
+        put("halted", halted);
         for (const { bridge } of desks) bridge.setHalted(halted, actor);
         return { halted };
+    }
+    // Orders the terminal has not taken yet. Open trades stay open, with their stop at the broker.
+    function cancelWaiting(bridge, actor, matches = () => true) {
+        for (const order of bridge.orders(200)) if (order.status === "approved" && matches(order)) bridge.cancel(order.id, actor);
     }
     // One market on every account. Switching it off also cancels an order the terminal has not taken yet; open trades stay open.
     function setMarket(name, on, actor = "owner") {
         const market = MARKETS.find(item => item.name === name);
         if (!market || typeof on !== "boolean") throw new RangeError("Choose gold or bitcoin, and true or false");
-        db.prepare("INSERT INTO mt5_demo_state VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run("off:" + name, on ? "0" : "1");
-        for (const { bridge } of on ? [] : desks) {
-            for (const order of bridge.orders(200)) if (order.status === "approved" && market.symbols.includes(order.symbol)) bridge.cancel(order.id, actor);
-        }
+        put("off:" + name, !on);
+        for (const { bridge } of on ? [] : desks) cancelWaiting(bridge, actor, order => market.symbols.includes(order.symbol));
         return { switches: switches() };
     }
+    const ofMode = mode => desks.filter(desk => desk.account.mode === mode), choiceKey = account => "real:" + accountKey(account);
+    const passed = account => ofMode("demo").some(desk => brokerOf(desk.account.server) === brokerOf(account.server) && desk.readiness().ready);
+    // The owner's choice ends as soon as the demo stops passing, so a later recovery cannot reopen the real account by itself.
+    function realOpen(account) {
+        if (!isSet(choiceKey(account))) return false;
+        if (passed(account)) return true;
+        put(choiceKey(account), false);
+        return false;
+    }
+    // real: "missing" (not listed on the server), "testing", "ready" (waits for the owner) or "on".
+    function accountChoice() {
+        const live = ofMode("live"), on = live.some(({ account }) => realOpen(account));
+        return { trading: on ? "live" : "demo", real: !live.length ? "missing" : on ? "on" : live.some(({ account }) => passed(account)) ? "ready" : "testing" };
+    }
+    function setAccount(mode, actor = "owner") {
+        if (mode !== "demo" && mode !== "live") throw new RangeError("Choose demo or live");
+        const live = ofMode("live"), ready = live.filter(({ account }) => passed(account));
+        if (mode === "live" && !live.length) throw new ExecutionError("الحساب الحقيقي غير مضاف على الخادم.");
+        if (mode === "live" && !ready.length) throw new ExecutionError("لم يجتز الحساب التجريبي الشروط بعد.");
+        for (const { account } of mode === "live" ? ready : live) put(choiceKey(account), mode === "live");
+        if (mode === "demo") for (const { bridge } of live) cancelWaiting(bridge, actor);
+        return accountChoice();
+    }
     try {
-        const tested = [];
-        const passed = account => () => tested.some(desk => brokerOf(desk.account.server) === brokerOf(account.server) && desk.readiness().ready);
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined, switchedOn });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn });
             desks.push(desk);
-            if (mode === "demo") tested.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }
     } catch (error) {
         close();
         throw error;
     }
-    return { desks, setHalted, setMarket, switches, close, mind: () => agent.mind(3) };
+    return { desks, setHalted, setMarket, switches, setAccount, accountChoice, close, mind: () => agent.mind(3) };
 }
 
 module.exports = { createDemoDesk, parseDemoAccounts };
