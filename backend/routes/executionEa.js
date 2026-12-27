@@ -24,9 +24,15 @@ function parseLines(body, allowed) {
 
 const number = value => value === undefined || value === "" ? undefined : Number(value);
 
-function createEaRouter(bridge, { account, canDispatch = () => true, canSend } = {}) {
+// desks: one entry per account ({ bridge, account, canSend, accept }). The first line of the body names the
+// account; it only picks whose queue checks the signature, and that signature covers the line itself.
+function createEaRouter(bridge, { account, canDispatch = () => true, canSend, desks } = {}) {
     const router = express.Router();
+    const entries = desks ?? [{ bridge, account, canDispatch, canSend }];
+    const identity = ({ account }) => JSON.stringify([account.mode, account.login, account.server]);
+    const named = body => entries.find(entry => entry.account && body.startsWith(identity(entry) + "\n")) ?? entries[0];
     router.use(rateLimit({ windowMs: 60000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
+    router.use("/market", express.text({ type: () => true, limit: "32kb" })); // one-minute candles
     router.use(express.text({ type: () => true, limit: "2kb" }));
     router.use((_req, res, next) => {
         res.setHeader("Cache-Control", "no-store");
@@ -35,28 +41,28 @@ function createEaRouter(bridge, { account, canDispatch = () => true, canSend } =
     });
     const handle = handler => (req, res) => {
         try {
-            if (!bridge) throw new ExecutionError("Execution ledger is not configured", 503);
             const body = typeof req.body === "string" ? req.body : "";
+            const desk = named(body), { bridge, account } = desk;
+            if (!bridge) throw new ExecutionError("Execution ledger is not configured", 503);
             bridge.verifyEaRequest({
                 method: req.method, path: req.originalUrl.split("?")[0], body,
                 timestamp: req.get("x-nexus-timestamp"), nonce: req.get("x-nexus-nonce"), signature: req.get("x-nexus-signature")
             });
             if (account) {
                 const lineEnd = body.indexOf("\n");
-                const expected = JSON.stringify([account.mode, account.login, account.server]);
-                if (lineEnd < 0 || body.slice(0, lineEnd) !== expected) {
+                if (lineEnd < 0 || body.slice(0, lineEnd) !== identity(desk)) {
                     throw new ExecutionError("Execution account does not match", 403);
                 }
-                return res.send(handler(req, body.slice(lineEnd + 1)));
+                return res.send(handler(req, body.slice(lineEnd + 1), desk));
             }
-            return res.send(handler(req, body));
+            return res.send(handler(req, body, desk));
         } catch (error) {
             const status = error instanceof ExecutionError ? error.status : error instanceof RangeError ? 400 : 500;
             return res.status(status).send("ERROR " + (status === 500 ? "Server error" : error.message));
         }
     };
 
-    const nextOrder = handle(req => {
+    const nextOrder = handle((req, _body, { bridge, account, canDispatch = () => true, canSend, riskOf }) => {
         if (account) {
             const pending = bridge.awaitingBroker();
             if (pending) return "RECONCILE " + pending.id + "\n";
@@ -65,16 +71,20 @@ function createEaRouter(bridge, { account, canDispatch = () => true, canSend } =
         const order = bridge.claimNext(account?.mode ?? req.get("x-nexus-account-mode"), canSend);
         if (!order) return "NONE\n";
         return ["ORDER", "id=" + order.id, "side=" + order.side, "symbol=" + order.symbol, "volume=" + order.volume,
-            "sl=" + order.stop_loss, "tp=" + (order.take_profit ?? 0), ""].join("\n");
+            "sl=" + order.stop_loss, "tp=" + (order.take_profit ?? 0), ...(riskOf ? ["risk=" + riskOf(order.id)] : []), ""].join("\n");
     });
-    if (!account) router.get("/next", nextOrder);
+    if (!entries[0].account) router.get("/next", nextOrder);
     router.post("/next", nextOrder);
-    router.post("/report", handle((_req, body) => {
+    router.post("/market", handle((_req, body, { accept }) => {
+        if (!accept) throw new ExecutionError("Market reports are not used in this mode", 404);
+        return accept(body);
+    }));
+    router.post("/report", handle((_req, body, { bridge }) => {
         const fields = parseLines(body, reportKeys);
         const { duplicate } = bridge.report({ id: fields.id, outcome: fields.outcome, fillPrice: number(fields.price), ticket: fields.ticket, error: fields.error });
         return duplicate ? "OK duplicate\n" : "OK\n";
     }));
-    router.post("/closed", handle((_req, body) => {
+    router.post("/closed", handle((_req, body, { bridge }) => {
         const fields = parseLines(body, closedKeys);
         const { duplicate } = bridge.reportClosed({ id: fields.id, profit: number(fields.profit) });
         return duplicate ? "OK duplicate\n" : "OK\n";
