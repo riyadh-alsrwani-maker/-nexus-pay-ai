@@ -1,28 +1,105 @@
-#property description "MIRACLE execution bridge for BTCUSDT on the configured MT5 account"
+﻿#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.00"
+#property version   "1.08"
 #property strict
 
 #include <Trade\Trade.mqh>
 
-input string ServerUrl         = "https://YOUR-SERVER";  // Origin only: no path, no trailing slash
+enum DAILY_LOSS { 
+   LOSS_5 = 5,   // 5%
+   LOSS_10 = 10, // 10%
+   LOSS_15 = 15, // 15%
+   LOSS_20 = 20, // 20%
+   LOSS_30 = 30, // 30%
+   LOSS_50 = 50  // 50%
+  };
+enum DAILY_PROFIT {
+   PROFIT_3000 = 3000,   // 3,000%
+   PROFIT_10000 = 10000, // 10,000%
+   PROFIT_50000 = 50000  // 50,000%
+  };
+input string ServerUrl         = "https://nexus-pay-ai-production.up.railway.app";  // Origin only: no path, no trailing slash
 input string SharedSecret      = "";                     // Same value as NEXUS_EXECUTION_EA_SECRET (ASCII)
-input int    PollSeconds       = 30;                     // How often to ask for approved orders
+input int    PollSeconds       = 10;                     // How often to send prices and ask for orders
 input int    MaxSlippagePoints = 20;                     // Maximum deviation allowed when filling
 input long   MagicNumber       = 20260101;               // Marks trades opened by this EA
-input double MaxLotsGuard      = 0.05;                   // Local volume cap, independent of the server
+input double MaxLotsGuard      = 0.01;                   // Local volume cap, independent of the server
 input bool AllowRealAccount = false;
 input long ExecutionLogin = 0;
-input string ExecutionServer = "";
-input double MaxSpreadPrice = 0.0; // Difference between ask and bid in price units
+input string AllowedServers = "GTCGlobalTrade-Server,GTCGlobalTrade-Demo,Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
+input string BitcoinSymbols = "BTCUSDT,BTCUSD"; // The first one this broker has is used
+input string GoldSymbols = "XAUUSD";            // The first one this broker has is used
+input double MaxSpreadPrice = 0.0; // Bitcoin: largest ask minus bid, in price units
+input double MaxSpreadGold = 0.0;  // Gold: largest ask minus bid, in price units
 input double MaxLossAtStop = 0.0;  // Estimated loss at stop in account currency
+input DAILY_LOSS MaxDailyLossPercent = LOSS_50; // Highest daily loss the AI agent may choose, share of the balance the day started with; reaching it pauses until the next day
+input DAILY_PROFIT DailyProfitPercent = PROFIT_3000; // Closed profit per broker day that pauses new orders, share of the same balance
+input bool TrailWithCandle = true; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
+input bool CloseGoldFriday = true; // Before the weekend: no new gold trades in the last 30 minutes, close the bot's gold trades in the last 10
+
+string BitcoinSymbol = ""; // Filled by ResolveSymbols, empty until this broker's symbol is known
+string GoldSymbol = "";
+
+bool Traded(const string symbol)
+  {
+   return symbol != "" && (symbol == BitcoinSymbol || symbol == GoldSymbol);
+  }
+
+bool InList(const string list, const string value)
+  {
+   string items[];
+   const int count = StringSplit(list, ',', items);
+   for(int i = 0; i < count; i++)
+     {
+      StringTrimLeft(items[i]);
+      StringTrimRight(items[i]);
+      if(items[i] != "" && items[i] == value)
+         return true;
+     }
+   return false;
+  }
+
+bool AllowedAccount()
+  {
+   return ExecutionLogin > 0 && AccountInfoInteger(ACCOUNT_LOGIN) == ExecutionLogin &&
+          InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER));
+  }
+
+string FirstAtBroker(const string list)
+  {
+   string items[];
+   const int count = StringSplit(list, ',', items);
+   for(int i = 0; i < count; i++)
+     {
+      StringTrimLeft(items[i]);
+      StringTrimRight(items[i]);
+      if(items[i] != "" && SymbolSelect(items[i], true))
+         return items[i];
+     }
+   return "";
+  }
+
+// Repeated by the timer, because symbols can arrive after the EA has started.
+void ResolveSymbols()
+  {
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED) || !AllowedAccount())
+      return;
+   if(BitcoinSymbol == "")
+      BitcoinSymbol = FirstAtBroker(BitcoinSymbols);
+   if(GoldSymbol == "")
+      GoldSymbol = FirstAtBroker(GoldSymbols);
+  }
+
+double SpreadLimit(const string symbol)
+  {
+   return symbol == GoldSymbol ? MaxSpreadGold : MaxSpreadPrice;
+  }
 
 bool ExecutionAccountMatches()
   {
    const long mode = AccountInfoInteger(ACCOUNT_TRADE_MODE);
    return (mode == ACCOUNT_TRADE_MODE_DEMO || (AllowRealAccount && mode == ACCOUNT_TRADE_MODE_REAL)) &&
-          AccountInfoInteger(ACCOUNT_LOGIN) == ExecutionLogin &&
-          AccountInfoString(ACCOUNT_SERVER) == ExecutionServer && _Symbol == "BTCUSDT";
+          AllowedAccount() && Traded(_Symbol);
   }
 
 CTrade trade;
@@ -134,7 +211,7 @@ int Call(const string method, const string route, const string body, string &res
    if(!ExecutionAccountMatches())
       return -1;
    const string identity = "[\"" + AccountMode() + "\",\"" + IntegerToString(ExecutionLogin) +
-                           "\",\"" + ExecutionServer + "\"]\n";
+                           "\",\"" + AccountInfoString(ACCOUNT_SERVER) + "\"]\n";
    const string payload = identity + body;
    const string path = "/api/execution/ea" + route;
    const string timestamp = IntegerToString((long)TimeGMT());
@@ -202,8 +279,304 @@ void ReportFailure(const string id, const string reason)
    SendWithRetry("/report", "id=" + id + "\noutcome=failed\nerror=" + OneLine(reason) + "\n");
   }
 
+//--- on/off buttons ----------------------------------------------------------
+// One button for gold and one for bitcoin. Each choice is saved per account and
+// magic number, so ON survives restarts until the user switches that market off
+// or removes the EA. The first start of each is OFF.
+bool setupReady = false;
+
+string BotButton(const bool gold)
+  {
+   return gold ? "MIRACLE_BOT_GOLD" : "MIRACLE_BOT_BITCOIN";
+  }
+
+string BotSymbol(const bool gold)
+  {
+   return gold ? GoldSymbol : BitcoinSymbol;
+  }
+
+string BotKey(const bool gold)
+  {
+   return "nx_on_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString(MagicNumber) + (gold ? "_gold" : "_btc");
+  }
+
+bool BotSaved(const bool gold)
+  {
+   return GlobalVariableCheck(BotKey(gold)) && GlobalVariableGet(BotKey(gold)) == 1.0;
+  }
+
+void SaveBot(const bool gold, const bool on)
+  {
+   GlobalVariableSet(BotKey(gold), on ? 1.0 : 0.0);
+   GlobalVariablesFlush();
+  }
+
+bool BotPressed(const bool gold)
+  {
+   return ObjectFind(0, BotButton(gold)) >= 0 && ObjectGetInteger(0, BotButton(gold), OBJPROP_STATE) != 0;
+  }
+
+// Empty when this market can trade. A problem with one market does not stop the other.
+string BotIssue(const bool gold)
+  {
+   const string symbol = BotSymbol(gold);
+   return symbol == "" ? "الرمز غير متوفر" : SpreadLimit(symbol) <= 0.0 ? "أدخل حد السبريد" : "";
+  }
+
+bool BotReady(const bool gold)
+  {
+   return setupReady && BotIssue(gold) == "";
+  }
+
+// Reading the button itself also catches a click made while a server call is running.
+bool BotEnabled(const bool gold)
+  {
+   return BotReady(gold) && BotSaved(gold) && BotPressed(gold);
+  }
+
+string BotStatus()
+  {
+   return "MIRACLE 1.08 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+          (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
+  }
+
+double dayStart = 0.0; // Balance at the start of the broker day, without the bot's results since then
+
+double DayLossLimit()
+  {
+   return dayStart * (int)MaxDailyLossPercent / 100.0;
+  }
+
+//--- daily loss limit and profit target --------------------------------------
+// Counts only this bot's positions, closed or open, including ones closed by hand.
+// Reaching either one is saved, so a restart or a new amount cannot reopen the same day.
+datetime BrokerDay()
+  {
+   const datetime now = TimeTradeServer();
+   return now - now % 86400;
+  }
+
+string DailyKey()
+  {
+   return "nx_day_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString(MagicNumber);
+  }
+
+enum DAY_PAUSE { DAY_OPEN, DAY_LOSS, DAY_PROFIT };
+
+// Saved as the broker day for a loss pause, and the day plus 1 for a profit pause.
+DAY_PAUSE DailyPause()
+  {
+   if(!GlobalVariableCheck(DailyKey()))
+      return DAY_OPEN;
+   const long saved = (long)GlobalVariableGet(DailyKey());
+   const long day = (long)BrokerDay();
+   return saved == day ? DAY_LOSS : saved == day + 1 ? DAY_PROFIT : DAY_OPEN;
+  }
+
+void SaveDailyPause(const DAY_PAUSE why)
+  {
+   GlobalVariableSet(DailyKey(), (double)((long)BrokerDay() + (why == DAY_PROFIT ? 1 : 0)));
+   GlobalVariablesFlush();
+  }
+
+bool OpenedByBot(const ulong positionId)
+  {
+   if(!HistorySelectByPosition(positionId))
+      return false;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+     {
+      const ulong deal = HistoryDealGetTicket(i);
+      if((ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal, DEAL_ENTRY) == DEAL_ENTRY_IN &&
+         HistoryDealGetInteger(deal, DEAL_MAGIC) == MagicNumber)
+         return true;
+     }
+   return false;
+  }
+
+// Net result of the bot today. False means unknown, and callers must not trade.
+// worst assumes every open position falls to its stop.
+bool DayResult(double &total, double &closed, double &worst)
+  {
+   total = closed = worst = 0.0;
+   const datetime day = BrokerDay();
+   if(day <= 0 || !HistorySelect(day, day + 2 * 86400))
+      return false;
+   ulong ids[];
+   double sums[];
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+     {
+      const ulong deal = HistoryDealGetTicket(i);
+      if(deal == 0)
+         return false;
+      const ulong id = (ulong)HistoryDealGetInteger(deal, DEAL_POSITION_ID);
+      if(id == 0 || !Traded(HistoryDealGetString(deal, DEAL_SYMBOL)))
+         continue;
+      int k = 0;
+      while(k < ArraySize(ids) && ids[k] != id)
+         k++;
+      if(k == ArraySize(ids))
+        {
+         ArrayResize(ids, k + 1);
+         ArrayResize(sums, k + 1);
+         ids[k] = id;
+         sums[k] = 0.0;
+        }
+      sums[k] += HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) +
+                 HistoryDealGetDouble(deal, DEAL_COMMISSION) + HistoryDealGetDouble(deal, DEAL_FEE);
+     }
+   for(int k = 0; k < ArraySize(ids); k++) // OpenedByBot changes the selected history, so it runs last
+      if(OpenedByBot(ids[k]))
+         closed += sums[k];
+   total = worst = closed;
+   for(int i = 0; i < PositionsTotal(); i++)
+     {
+      if(PositionGetTicket(i) == 0)
+         return false;
+      const string symbol = PositionGetString(POSITION_SYMBOL);
+      if(!Traded(symbol) || PositionGetInteger(POSITION_MAGIC) != MagicNumber)
+         continue;
+      const double profit = PositionGetDouble(POSITION_PROFIT);
+      const double swap = PositionGetDouble(POSITION_SWAP);
+      const double stop = PositionGetDouble(POSITION_SL);
+      double atStop;
+      if(stop <= 0.0 || !OrderCalcProfit(PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? ORDER_TYPE_BUY : ORDER_TYPE_SELL,
+         symbol, PositionGetDouble(POSITION_VOLUME), PositionGetDouble(POSITION_PRICE_OPEN), stop, atStop))
+         atStop = -DBL_MAX / 4; // no stop means the loss is not bounded, so no second position
+      total += profit + swap;
+      worst += MathMin(profit, atStop) + swap;
+     }
+   return MathIsValidNumber(total);
+  }
+
+// Saves the pause when the limit or target is reached. False means no new orders now.
+bool DailyLimitAllows(double &worst)
+  {
+   double total, closed;
+   worst = 0.0;
+   dayStart = 0.0;
+   if(!DayResult(total, closed, worst))
+      return false;
+   dayStart = AccountInfoDouble(ACCOUNT_BALANCE) - closed;
+   if(DailyPause() != DAY_OPEN || !MathIsValidNumber(dayStart) || dayStart <= 0.0)
+      return false;
+   const double profitTarget = dayStart * (int)DailyProfitPercent / 100.0;
+   if(total <= -DayLossLimit())
+     {
+      SaveDailyPause(DAY_LOSS);
+      PrintFormat("MIRACLE: daily loss limit reached (%.2f of %.2f). No new orders until the next broker day.", -total, DayLossLimit());
+      return false;
+     }
+   if(closed >= profitTarget) // open profit can still disappear, so it does not count
+     {
+      SaveDailyPause(DAY_PROFIT);
+      PrintFormat("MIRACLE: daily profit target reached (%.2f of %.2f). No new orders until the next broker day.", closed, profitTarget);
+      return false;
+     }
+   return true;
+  }
+
+void PaintBotButton(const bool gold)
+  {
+   const bool on = BotSaved(gold);
+   const bool ready = BotReady(gold);
+   const DAY_PAUSE pause = ready && on ? DailyPause() : DAY_OPEN;
+   const string name = gold ? "بوت الذهب" : "بوت البيتكوين";
+   string label;
+   color back;
+   if(!ready)
+     {
+      label = on ? "بانتظار الإعدادات، اضغط للإيقاف" : setupReady ? BotIssue(gold) : "أكمل الإعدادات أولاً";
+      back = on ? clrDarkOrange : clrDimGray;
+     }
+   else if(pause != DAY_OPEN)
+     {
+      label = pause == DAY_PROFIT ? "تحقق هدف الربح، يستأنف غدًا" : "بلغ حد الخسارة، يستأنف غدًا";
+      back = pause == DAY_PROFIT ? clrRoyalBlue : clrDarkOrange;
+     }
+   else
+     {
+      label = on ? "يعمل، اضغط للإيقاف" : "متوقف، اضغط للتشغيل";
+      back = on ? clrGreen : clrFireBrick;
+     }
+   ObjectSetString(0, BotButton(gold), OBJPROP_TEXT, name + ": " + label);
+   ObjectSetInteger(0, BotButton(gold), OBJPROP_BGCOLOR, back);
+  }
+
+void PaintBotButtons()
+  {
+   PaintBotButton(true);
+   PaintBotButton(false);
+   ChartRedraw();
+  }
+
+bool CreateBotButton(const bool gold)
+  {
+   const string button = BotButton(gold);
+   ObjectDelete(0, button);
+   if(!ObjectCreate(0, button, OBJ_BUTTON, 0, 0, 0))
+      return false;
+   ObjectSetInteger(0, button, OBJPROP_CORNER, CORNER_RIGHT_UPPER);
+   ObjectSetInteger(0, button, OBJPROP_XDISTANCE, 340);
+   ObjectSetInteger(0, button, OBJPROP_YDISTANCE, gold ? 30 : 78);
+   ObjectSetInteger(0, button, OBJPROP_XSIZE, 320);
+   ObjectSetInteger(0, button, OBJPROP_YSIZE, 40);
+   ObjectSetString(0, button, OBJPROP_FONT, "Arial");
+   ObjectSetInteger(0, button, OBJPROP_FONTSIZE, 11);
+   ObjectSetInteger(0, button, OBJPROP_COLOR, clrWhite);
+   ObjectSetInteger(0, button, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, button, OBJPROP_STATE, BotSaved(gold));
+   return true;
+  }
+
+bool CreateBotButtons()
+  {
+   const bool created = CreateBotButton(true) && CreateBotButton(false);
+   PaintBotButtons();
+   return created;
+  }
+
+void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
+  {
+   if(id != CHARTEVENT_OBJECT_CLICK || (sparam != BotButton(true) && sparam != BotButton(false)))
+      return;
+   const bool gold = sparam == BotButton(true);
+   const bool on = BotPressed(gold) && BotReady(gold); // OFF is always accepted, ON only with valid settings
+   SaveBot(gold, on);
+   ObjectSetInteger(0, BotButton(gold), OBJPROP_STATE, on);
+   if(setupReady)
+      Comment(BotStatus() + (on ? "Waiting for the next check" : "No new orders for the market that is off"));
+   PrintFormat("MIRACLE: %s bot is %s", gold ? "gold" : "bitcoin", on ? "switched ON by the user" : "OFF");
+   PaintBotButtons();
+  }
+
 //--- execution ---------------------------------------------------------------
-void Execute(const string id, const string side, const string symbol, double volume, const double sl, const double tp)
+// Answers that prove the broker opened nothing. Timeouts and lost connections are not here.
+bool BrokerRefused(const uint code)
+  {
+   switch(code)
+     {
+      case TRADE_RETCODE_REQUOTE:
+      case TRADE_RETCODE_REJECT:
+      case TRADE_RETCODE_INVALID:
+      case TRADE_RETCODE_INVALID_VOLUME:
+      case TRADE_RETCODE_INVALID_PRICE:
+      case TRADE_RETCODE_INVALID_STOPS:
+      case TRADE_RETCODE_TRADE_DISABLED:
+      case TRADE_RETCODE_MARKET_CLOSED:
+      case TRADE_RETCODE_NO_MONEY:
+      case TRADE_RETCODE_PRICE_CHANGED:
+      case TRADE_RETCODE_PRICE_OFF:
+      case TRADE_RETCODE_TOO_MANY_REQUESTS:
+      case TRADE_RETCODE_SERVER_DISABLES_AT:
+      case TRADE_RETCODE_CLIENT_DISABLES_AT:
+      case TRADE_RETCODE_INVALID_FILL:
+      case TRADE_RETCODE_LIMIT_VOLUME:
+         return true;
+     }
+   return false;
+  }
+
+void Execute(const string id, const string side, const string symbol, double volume, const double sl, const double tp, const int risk)
   {
    // Local guards that do not depend on the server being right.
    if(side != "buy" && side != "sell")
@@ -216,7 +589,7 @@ void Execute(const string id, const string side, const string symbol, double vol
       ReportFailure(id, "missing stop loss");
       return;
      }
-   if(!ExecutionAccountMatches() || symbol != _Symbol || StringLen(id) != 12 ||
+   if(!ExecutionAccountMatches() || !Traded(symbol) || StringLen(id) != 12 ||
       PositionSelect(symbol) || OrdersTotal() > 0)
      {
       ReportFailure(id, "account, symbol, or open exposure check failed");
@@ -233,7 +606,7 @@ void Execute(const string id, const string side, const string symbol, double vol
      }
    MqlTick tick;
    if(!SymbolInfoTick(symbol, tick) || TimeTradeServer() - tick.time > 30 ||
-      tick.ask < tick.bid || tick.ask - tick.bid > MaxSpreadPrice)
+      tick.ask < tick.bid || tick.ask - tick.bid > SpreadLimit(symbol))
      {
       ReportFailure(id, "stale quote or spread beyond the configured limit");
       return;
@@ -256,6 +629,23 @@ void Execute(const string id, const string side, const string symbol, double vol
       ReportFailure(id, "estimated stop loss or broker execution check failed");
       return;
      }
+   double worst;
+   if(!DailyLimitAllows(worst) || worst + estimatedProfit < -DayLossLimit())
+     {
+      ReportFailure(id, "daily loss limit or profit target");
+      return;
+     }
+   // The agent's level for this order. The user's own limit above always applies as well.
+   if(worst + estimatedProfit < -dayStart * risk / 100.0)
+     {
+      ReportFailure(id, "today's loss would pass the agent's level of " + IntegerToString(risk) + "%");
+      return;
+     }
+   if(!BotEnabled(symbol == GoldSymbol))
+     {
+      ReportFailure(id, "this market's bot is switched off or not set up");
+      return;
+     }
    trade.SetExpertMagicNumber(MagicNumber);
    trade.SetDeviationInPoints(MaxSlippagePoints);
    const string comment = "nx:" + id;
@@ -263,11 +653,13 @@ void Execute(const string id, const string side, const string symbol, double vol
    const uint code = trade.ResultRetcode();
    if(sent && (code == TRADE_RETCODE_DONE || code == TRADE_RETCODE_DONE_PARTIAL))
       ReportFill(id, trade.ResultPrice(), trade.ResultDeal());
+   else if(BrokerRefused(code))
+      ReportFailure(id, "broker refused the order, MT5 retcode " + IntegerToString(code));
    else
       PrintFormat("Verify broker history before any further order. Order %s, MT5 retcode %u.", id, code);
   }
 
-bool ParseOrder(const string text, string &id, string &side, string &symbol, double &volume, double &sl, double &tp)
+bool ParseOrder(const string text, string &id, string &side, string &symbol, double &volume, double &sl, double &tp, int &risk)
   {
    string lines[];
    const int count = StringSplit(text, '\n', lines);
@@ -278,6 +670,7 @@ bool ParseOrder(const string text, string &id, string &side, string &symbol, dou
       return false;
    id = side = symbol = "";
    volume = sl = tp = 0.0;
+   risk = 5; // the lowest level, also when the server sends none
    for(int i = 1; i < count; i++)
      {
       StringTrimRight(lines[i]);
@@ -298,8 +691,10 @@ bool ParseOrder(const string text, string &id, string &side, string &symbol, dou
          sl = StringToDouble(value);
       else if(key == "tp")
          tp = StringToDouble(value);
+      else if(key == "risk")
+         risk = (int)StringToInteger(value);
      }
-   return id != "" && side != "" && symbol != "";
+   return id != "" && side != "" && symbol != "" && risk > 0 && risk <= 50;
   }
 
 // Positive matching only. A missing or ambiguous history result keeps the queue blocked.
@@ -315,7 +710,7 @@ void ReconcileFill(const string id)
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
       const ulong deal = HistoryDealGetTicket(i);
-      if(HistoryDealGetString(deal, DEAL_SYMBOL) != _Symbol ||
+      if(!Traded(HistoryDealGetString(deal, DEAL_SYMBOL)) ||
          HistoryDealGetInteger(deal, DEAL_MAGIC) != MagicNumber ||
          HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_IN ||
          HistoryDealGetString(deal, DEAL_COMMENT) != "nx:" + id)
@@ -331,15 +726,108 @@ void ReconcileFill(const string id)
       ReportFill(id, fill, match);
   }
 
+//--- market reports ----------------------------------------------------------
+// The server decides from this account's own prices. Only a market whose button is ON
+// is reported, so a market that is OFF gets no decisions and no orders.
+string PriceText(const string symbol, const double value)
+  {
+   return DoubleToString(value, (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS));
+  }
+
+// Closed one-minute candles, oldest first, in UTC. Empty when the history is missing or unusable.
+string CandlesJson(const string symbol, const long nowUtc, const long offset)
+  {
+   MqlRates rates[];
+   const int count = CopyRates(symbol, PERIOD_M1, 1, 70, rates); // shift 1 excludes the forming candle
+   if(count < 61)
+      return "";
+   string bars = "";
+   long previous = 0;
+   for(int i = 0; i < count; i++)
+     {
+      const long stamp = (long)rates[i].time - offset;
+      if(stamp <= previous || stamp + 60 > nowUtc || rates[i].tick_volume < 0 ||
+         !MathIsValidNumber(rates[i].open) || !MathIsValidNumber(rates[i].close) ||
+         !MathIsValidNumber(rates[i].high) || !MathIsValidNumber(rates[i].low) ||
+         rates[i].low <= 0 || rates[i].low > MathMin(rates[i].open, rates[i].close) ||
+         rates[i].high < MathMax(rates[i].open, rates[i].close))
+         return "";
+      previous = stamp;
+      bars += (i > 0 ? "," : "") + "{\"time\":" + IntegerToString(stamp) +
+              ",\"open\":" + PriceText(symbol, rates[i].open) + ",\"high\":" + PriceText(symbol, rates[i].high) +
+              ",\"low\":" + PriceText(symbol, rates[i].low) + ",\"close\":" + PriceText(symbol, rates[i].close) +
+              ",\"volume\":" + IntegerToString(rates[i].tick_volume) + "}";
+     }
+   return ",\"candles\":[" + bars + "]";
+  }
+
+datetime sentGoldBar = 0, sentBitcoinBar = 0; // newest candle the server already has
+
+void SendMarket(const bool gold)
+  {
+   const string symbol = BotSymbol(gold);
+   long nowUtc = (long)TimeGMT();
+   const long brokerNow = (long)TimeTradeServer();
+   // Broker times use the broker's own zone, so the current offset is removed.
+   const long offset = (long)MathRound((brokerNow - nowUtc) / 900.0) * 900;
+   if(nowUtc <= 0 || brokerNow <= 0 || MathAbs(offset) > 14 * 3600 || MathAbs(brokerNow - nowUtc - offset) > 60)
+     {
+      Print("MIRACLE: check this computer's clock. No prices were sent.");
+      return;
+     }
+   MqlTick tick;
+   if(!SymbolInfoTick(symbol, tick) || !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid <= 0.0 || tick.ask < tick.bid || brokerNow - (long)tick.time > 90)
+      return; // closed or quiet market
+   // A slow computer clock must not make the broker's newest candle look like the future.
+   nowUtc = MathMax(nowUtc, (long)tick.time - offset);
+   const datetime newest = iTime(symbol, PERIOD_M1, 1);
+   string candles = "";
+   if(newest > 0 && newest != (gold ? sentGoldBar : sentBitcoinBar))
+      candles = CandlesJson(symbol, nowUtc, offset);
+   const string body = "{\"symbol\":\"" + symbol + "\",\"sentAt\":" + IntegerToString(nowUtc) +
+                       ",\"quote\":{\"bid\":" + PriceText(symbol, tick.bid) + ",\"ask\":" + PriceText(symbol, tick.ask) +
+                       ",\"time\":" + IntegerToString((long)tick.time - offset) + "}" +
+                       ",\"account\":{\"dayStart\":" + DoubleToString(dayStart, 2) +
+                       ",\"lossPercent\":" + IntegerToString((int)MaxDailyLossPercent) + "}" + candles + "}";
+   string response;
+   const int status = Call("POST", "/market", body, response);
+   if(status != 200)
+     {
+      PrintFormat("MIRACLE: %s prices were not accepted (%d): %s", symbol, status, OneLine(response));
+      return;
+     }
+   datetime known = gold ? sentGoldBar : sentBitcoinBar;
+   if(candles != "")
+      known = newest;
+   else if(StringFind(response, "CANDLES") == 0)
+      known = 0; // for example after a server restart: send them with the next report
+   if(gold)
+      sentGoldBar = known;
+   else
+      sentBitcoinBar = known;
+  }
+
+// Broker prices move in fixed steps; an order with a price between two steps is refused.
+double OnPriceGrid(const string symbol, const double price)
+  {
+   const double tickSize = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE);
+   return tickSize <= 0.0 ? price : NormalizeDouble(MathRound(price / tickSize) * tickSize, (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS));
+  }
+
 void PollOnce()
   {
    string response;
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
+      Comment(status == 503 ? "MIRACLE 1.08 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.08 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.08 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
+   Comment(BotStatus() + "Execution server responded");
    if(StringFind(response, "RECONCILE ") == 0)
      {
       ReconcileFill(StringSubstr(response, 10, 12));
@@ -347,13 +835,19 @@ void PollOnce()
      }
    string id, side, symbol;
    double volume, sl, tp;
-   if(StringFind(response, "NONE") == 0 || !ParseOrder(response, id, side, symbol, volume, sl, tp))
+   int risk;
+   if(StringFind(response, "NONE") == 0 || !ParseOrder(response, id, side, symbol, volume, sl, tp, risk))
       return;
-   PrintFormat("NexusBridge: executing order %s (%s %s %.2f)", id, side, symbol, volume);
-   Execute(id, side, symbol, volume, sl, tp);
+   PrintFormat("NexusBridge: executing order %s (%s %s %.2f), agent's daily loss level %d%%", id, side, symbol, volume, risk);
+   Execute(id, side, symbol, volume, OnPriceGrid(symbol, sl), OnPriceGrid(symbol, tp), risk);
   }
 
 //--- closed-trade results (feeds the server's daily loss limit) -------------------
+string ReportedKey(const ulong positionId)
+  {
+   return "nx_rep_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString((long)positionId);
+  }
+
 string OrderIdOfPosition(const ulong positionId)
   {
    if(!HistorySelectByPosition(positionId))
@@ -361,7 +855,8 @@ string OrderIdOfPosition(const ulong positionId)
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
       const ulong ticket = HistoryDealGetTicket(i);
-      if((ENUM_DEAL_ENTRY)HistoryDealGetInteger(ticket, DEAL_ENTRY) != DEAL_ENTRY_IN)
+      if((ENUM_DEAL_ENTRY)HistoryDealGetInteger(ticket, DEAL_ENTRY) != DEAL_ENTRY_IN ||
+         HistoryDealGetInteger(ticket, DEAL_MAGIC) != MagicNumber)
          continue;
       const string comment = HistoryDealGetString(ticket, DEAL_COMMENT);
       if(StringFind(comment, "nx:") == 0)
@@ -389,11 +884,11 @@ void ReportClosedPositions()
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
       const ulong ticket = HistoryDealGetTicket(i);
-      if(HistoryDealGetInteger(ticket, DEAL_MAGIC) != MagicNumber ||
-         (ENUM_DEAL_ENTRY)HistoryDealGetInteger(ticket, DEAL_ENTRY) != DEAL_ENTRY_OUT)
-         continue;
+      const ENUM_DEAL_ENTRY entry = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(ticket, DEAL_ENTRY);
+      if(!Traded(HistoryDealGetString(ticket, DEAL_SYMBOL)) || (entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_OUT_BY))
+         continue; // the opening deal is checked in OrderIdOfPosition
       const ulong positionId = (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
-      if(GlobalVariableCheck("nx_rep_" + IntegerToString((long)positionId)) || PositionStillOpen(positionId))
+      if(GlobalVariableCheck(ReportedKey(positionId)) || PositionStillOpen(positionId))
          continue; // already reported, or still open
       bool known = false;
       for(int k = 0; k < ArraySize(positions); k++)
@@ -417,51 +912,256 @@ void ReportClosedPositions()
                    HistoryDealGetDouble(ticket, DEAL_COMMISSION) + HistoryDealGetDouble(ticket, DEAL_FEE);
         }
       if(SendWithRetry("/closed", "id=" + id + "\nprofit=" + DoubleToString(profit, 2) + "\n"))
-         GlobalVariableSet("nx_rep_" + IntegerToString((long)positions[k]), 1.0);
+         GlobalVariableSet(ReportedKey(positions[k]), 1.0);
      }
   }
 
-//--- lifecycle ---------------------------------------------------------------
-int OnInit()
+//--- candle trailing stop ----------------------------------------------------
+// Protects open positions even while the button is off or the day is paused.
+// The stop only ever moves toward less loss or more locked profit.
+void TrailPosition(const ulong ticket)
   {
-   if(!SelfTestSignature())
+   const string symbol = PositionGetString(POSITION_SYMBOL);
+   const datetime opened = iTime(symbol, _Period, 0); // open of the forming candle, so the close of the last one
+   const double low = iLow(symbol, _Period, 1);
+   const double high = iHigh(symbol, _Period, 1);
+   const double tickSize = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE);
+   const int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+   MqlTick tick;
+   if(opened <= 0 || low <= 0.0 || high < low || tickSize <= 0.0 || !SymbolInfoTick(symbol, tick) ||
+      tick.bid <= 0.0 || tick.ask < tick.bid || (datetime)PositionGetInteger(POSITION_TIME) >= opened)
+      return; // no data, or no candle has closed since this position opened
+   const double distance = SymbolInfoDouble(symbol, SYMBOL_POINT) *
+                           (double)MathMax(SymbolInfoInteger(symbol, SYMBOL_TRADE_STOPS_LEVEL),
+                                           SymbolInfoInteger(symbol, SYMBOL_TRADE_FREEZE_LEVEL));
+   const double current = PositionGetDouble(POSITION_SL);
+   double stop;
+   if(PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY)
      {
-      Print("NexusBridge: signature self-test FAILED; refusing to start. Do not use this build.");
-      return INIT_FAILED;
+      stop = NormalizeDouble(MathFloor(low / tickSize + 1e-7) * tickSize, digits);
+      if(stop < current + tickSize / 2 || tick.bid - stop <= distance)
+         return;
      }
-   if(StringLen(SharedSecret) < 32)
+   else
      {
-      Print("NexusBridge: SharedSecret must be at least 32 ASCII characters.");
-      return INIT_PARAMETERS_INCORRECT;
+      // A sell closes at the ask while candles show the bid, so the spread is added to the high.
+      stop = NormalizeDouble(MathCeil((high + tick.ask - tick.bid) / tickSize - 1e-7) * tickSize, digits);
+      if((current > 0.0 && stop > current - tickSize / 2) || stop - tick.ask <= distance)
+         return;
      }
-   if(StringFind(ServerUrl, "https://") != 0 || StringSubstr(ServerUrl, StringLen(ServerUrl) - 1) == "/")
+   if(trade.PositionModify(ticket, stop, PositionGetDouble(POSITION_TP)) && trade.ResultRetcode() == TRADE_RETCODE_DONE)
+      PrintFormat("MIRACLE: %s stop moved with the candle from %s to %s", symbol, DoubleToString(current, digits), DoubleToString(stop, digits));
+   else
+      PrintFormat("MIRACLE: %s stop was not moved, MT5 retcode %u. It will be tried again.", symbol, trade.ResultRetcode());
+  }
+
+void TrailStops()
+  {
+   if(!TrailWithCandle || !setupReady || !ExecutionAccountMatches() || !TerminalInfoInteger(TERMINAL_CONNECTED) ||
+      !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED) || !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+      return;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
-      Print("NexusBridge: ServerUrl must start with https:// and have no trailing slash.");
-      return INIT_PARAMETERS_INCORRECT;
+      const ulong ticket = PositionGetTicket(i);
+      if(ticket > 0 && Traded(PositionGetString(POSITION_SYMBOL)) && PositionGetInteger(POSITION_MAGIC) == MagicNumber)
+         TrailPosition(ticket);
      }
-   if(!ExecutionAccountMatches() || ExecutionLogin <= 0 || ExecutionServer == "" || StringFind(ExecutionServer, "\"") >= 0 ||
-      StringFind(ExecutionServer, "\\") >= 0 || StringFind(ExecutionServer, "\n") >= 0 ||
-      PollSeconds < 10 || MaxLotsGuard <= 0.0 || MaxSpreadPrice <= 0.0 || MaxLossAtStop <= 0.0)
-      return INIT_PARAMETERS_INCORRECT;
-   MathSrand((int)(TimeLocal() ^ GetTickCount()));
-   if(!EventSetTimer(PollSeconds))
-      return INIT_FAILED;
+  }
+
+// Seconds until gold's last trading session of the week ends. -1 on other days or when the broker gives no schedule.
+long SecondsToWeekend()
+  {
+   MqlDateTime now;
+   if(GoldSymbol == "" || !TimeToStruct(TimeTradeServer(), now) || now.day_of_week != FRIDAY)
+      return -1;
+   long last = -1;
+   datetime from, to;
+   for(uint i = 0; SymbolInfoSessionTrade(GoldSymbol, FRIDAY, i, from, to); i++)
+      last = MathMax(last, (long)to);
+   const long left = last - (now.hour * 3600 + now.min * 60 + now.sec);
+   return last < 0 || left < 0 ? -1 : left;
+  }
+
+bool WeekendWithin(const int minutes)
+  {
+   const long left = SecondsToWeekend();
+   return CloseGoldFriday && left >= 0 && left <= minutes * 60;
+  }
+
+void CloseGoldBeforeWeekend()
+  {
+   if(!WeekendWithin(10) || !setupReady || !ExecutionAccountMatches() || !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
+      !MQLInfoInteger(MQL_TRADE_ALLOWED) || !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+      return;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      const ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != GoldSymbol || PositionGetInteger(POSITION_MAGIC) != MagicNumber)
+         continue;
+      if(trade.PositionClose(ticket) && trade.ResultRetcode() == TRADE_RETCODE_DONE)
+         Print("MIRACLE: gold trade closed before the weekend");
+      else
+         PrintFormat("MIRACLE: gold trade was not closed before the weekend, MT5 retcode %u. It will be tried again.", trade.ResultRetcode());
+     }
+  }
+
+// Acts when either market starts a new candle. The timer repeats anything that could not be done then.
+void OnTick()
+  {
+   static datetime bitcoinBar = 0, goldBar = 0;
+   if(!setupReady)
+      return;
+   const datetime bitcoin = iTime(BitcoinSymbol, _Period, 0);
+   const datetime gold = iTime(GoldSymbol, _Period, 0);
+   if(bitcoin == bitcoinBar && gold == goldBar)
+      return;
+   bitcoinBar = bitcoin;
+   goldBar = gold;
+   TrailStops();
+  }
+//--- lifecycle ---------------------------------------------------------------
+bool signatureOk = false;
+string lastIssues = "";
+
+// Repeated by the timer until it passes, for example when MT5 logs in after the EA loads.
+bool OtherBotRunning()
+  {
+   for(long chart = ChartFirst(); chart >= 0; chart = ChartNext(chart))
+     {
+      const string name = ChartGetString(chart, CHART_EXPERT_NAME);
+      if(chart != ChartID() && (StringFind(name, "MiracleMT5Setup") == 0 || StringFind(name, "MiracleMT5Execution") == 0))
+         return true;
+     }
+   return false;
+  }
+
+bool CheckSetup()
+  {
+   ResolveSymbols();
+   string issues = "";
+   if(!signatureOk) issues += "\nSignature self-test failed";
+   if(ServerUrl != "https://nexus-pay-ai-production.up.railway.app") issues += "\nServerUrl: incorrect Railway URL";
+   if(StringLen(SharedSecret) != 64) issues += "\nSharedSecret: 64 hex characters required";
+   else
+     {
+      for(int i=0; i<64; i++)
+         if(StringFind("0123456789abcdefABCDEF", StringSubstr(SharedSecret,i,1)) < 0)
+           {
+            issues += "\nSharedSecret: invalid format";
+            break;
+           }
+     }
+   if(!Traded(_Symbol)) issues += "\nChart: open it on this broker's bitcoin or gold symbol";
+   if(BitcoinSymbol != "" && BitcoinSymbol == GoldSymbol) issues += "\nBitcoinSymbols and GoldSymbols must differ";
+   if(BotIssue(true) != "" && BotIssue(false) != "")
+      issues += "\nNo market is ready: check the symbol names, MaxSpreadGold and MaxSpreadPrice";
+   if(OtherBotRunning()) issues += "\nAnother MIRACLE trading bot is on another chart. Keep one only, it has both buttons";
+   if(ExecutionLogin <= 0 || ExecutionLogin != AccountInfoInteger(ACCOUNT_LOGIN)) issues += "\nExecutionLogin: missing or different account";
+   if(!InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER)) || StringFind(AllowedServers, "\"") >= 0 ||
+      StringFind(AllowedServers, "\\") >= 0 || StringFind(AllowedServers, "\n") >= 0)
+      issues += "\nAllowedServers: this broker server is not in the list: " + AccountInfoString(ACCOUNT_SERVER);
+   if(AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL && !AllowRealAccount)
+      issues += "\nLive account locked (AllowRealAccount=false)";
+   if(!ExecutionAccountMatches()) issues += "\nAccount or chart not authorized";
+   if(PollSeconds < 10) issues += "\nPollSeconds: minimum 10";
+   if(MaxSlippagePoints < 0) issues += "\nMaxSlippagePoints: negative";
+   if(MaxLotsGuard <= 0 || MaxLotsGuard > 0.01) issues += "\nMaxLotsGuard: must be positive and at most 0.01";
+   if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
+   if(issues != "")
+     {
+      string message = "MIRACLE 1.08 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      Comment(message);
+      if(issues != lastIssues)
+         Print(message);
+      lastIssues = issues;
+      return false;
+     }
+   lastIssues = "";
+   setupReady = true;
+   PaintBotButtons();
+   Comment(BotStatus() + "Local settings valid");
    PrintFormat("NexusBridge started on a %s account. Allow %s under Tools > Options > Expert Advisors > Allow WebRequest.",
                AccountMode(), ServerUrl);
+   return true;
+  }
+
+int OnInit()
+  {
+   setupReady = false;
+   lastIssues = "";
+   BitcoinSymbol = "";
+   GoldSymbol = ""; // the account may have changed to another broker
+   sentGoldBar = 0;
+   sentBitcoinBar = 0;
+   EventKillTimer();
+   MathSrand((int)(TimeLocal() ^ GetTickCount()));
+   signatureOk = SelfTestSignature();
+   if(!CreateBotButtons() || !EventSetTimer(MathMax(PollSeconds, 10)))
+      return INIT_FAILED;
+   CheckSetup();
    return INIT_SUCCEEDED;
   }
 
 void OnDeinit(const int reason)
   {
+   setupReady = false;
+   Comment("");
    EventKillTimer();
+   ObjectDelete(0, BotButton(true));
+   ObjectDelete(0, BotButton(false));
+   if(reason == REASON_REMOVE || reason == REASON_CHARTCLOSE)
+     {
+      SaveBot(true, false); // adding the EA again later must not start it by itself
+      SaveBot(false, false);
+     }
   }
 
 void OnTimer()
   {
-   if(!ExecutionAccountMatches() || !TerminalInfoInteger(TERMINAL_CONNECTED))
+   if(ObjectFind(0, BotButton(true)) < 0 || ObjectFind(0, BotButton(false)) < 0)
+      CreateBotButtons();
+   if(!setupReady && !CheckSetup())
       return;
+   ResolveSymbols(); // one market can become available after the other
+   if(!ExecutionAccountMatches())
+     {
+      Comment("MIRACLE 1.08 | Account, server or symbol mismatch");
+      return;
+     }
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+     {
+      Comment("MIRACLE 1.08 | MT5 disconnected from broker");
+      return;
+     }
+   TrailStops();
+   CloseGoldBeforeWeekend();
    ReportClosedPositions();
+   if(!BotEnabled(true) && !BotEnabled(false))
+     {
+      PaintBotButtons();
+      Comment(BotStatus() + "No new orders");
+      return;
+     }
+   double worst;
+   const bool allowed = DailyLimitAllows(worst);
+   PaintBotButtons(); // shows the pause, and clears it on the next broker day
+   if(!allowed)
+     {
+      const DAY_PAUSE pause = DailyPause();
+      Comment(pause == DAY_LOSS ? BotStatus() + "Daily loss limit reached. Resumes next broker day" :
+              pause == DAY_PROFIT ? BotStatus() + "Daily profit target reached. Resumes next broker day" :
+              BotStatus() + "Today's result is unavailable. No new orders");
+      return;
+     }
    if(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
       MQLInfoInteger(MQL_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+     {
+      if(BotEnabled(true) && !WeekendWithin(30))
+         SendMarket(true);
+      if(BotEnabled(false))
+         SendMarket(false);
       PollOnce();
+     }
+   else
+      Comment("MIRACLE 1.08 | Algorithmic trading permission is disabled");
   }
