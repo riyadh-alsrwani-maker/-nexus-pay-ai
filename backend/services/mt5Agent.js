@@ -2,9 +2,9 @@
 
 const maxDecisionAge = 120_000;
 
-function marketForExecution(view, maxSpread) {
-    return view?.status === "connected" && view.accountMode === "real" &&
-        view.symbol === "BTCUSDT" && view.risk?.halted === false &&
+function marketForExecution(view, maxSpread, { symbol = "BTCUSDT", accountMode = "real" } = {}) {
+    return view?.status === "connected" && view.accountMode === accountMode &&
+        view.symbol === symbol && view.risk?.halted === false &&
         Number.isFinite(view.quote?.bid) && Number.isFinite(view.quote?.ask) &&
         view.quote.bid > 0 && view.quote.ask >= view.quote.bid &&
         view.quote.ask - view.quote.bid <= maxSpread;

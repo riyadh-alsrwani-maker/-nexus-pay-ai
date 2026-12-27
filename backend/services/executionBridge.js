@@ -18,8 +18,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const Database = require("better-sqlite3");
-function normalizeSymbol(value) {
-    if (value !== "BTCUSDT") throw new RangeError("This bridge only supports BTCUSDT");
+function normalizeSymbol(value, symbols) {
+    if (!symbols.includes(value)) throw new RangeError("This bridge only supports " + symbols.join(", "));
     return value;
 }
 
@@ -60,8 +60,8 @@ const iso = ms => new Date(ms).toISOString();
 const startOfUtcDay = ms => iso(Math.floor(ms / 86400000) * 86400000);
 const price = value => Number.isFinite(value) && value > 0 && value <= 1e12;
 
-function validateOrder(order, limits) {
-    const symbol = normalizeSymbol(order?.symbol);
+function validateOrder(order, limits, symbols) {
+    const symbol = normalizeSymbol(order?.symbol, symbols);
     if (order.side !== "buy" && order.side !== "sell") throw new RangeError("side must be buy or sell");
     if (!Number.isFinite(order.volume) || order.volume < 0.01 || order.volume > limits.maxLots) {
         throw new RangeError("volume must be from 0.01 to " + limits.maxLots + " lots");
@@ -79,7 +79,10 @@ function validateOrder(order, limits) {
     return { symbol, takeProfit };
 }
 
-function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret } = {}) {
+// automatic: the agent's demo queue. It starts running, a daily loss pauses it only until the next UTC day,
+// and the owner's stop still holds until the owner lifts it.
+function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret, symbols = ["BTCUSDT"], automatic = false } = {}) {
+    if (automatic && limits.mode !== "demo") throw new RangeError("The automatic queue is for demo accounts only");
     let target = filename;
     if (filename !== ":memory:") {
         target = path.resolve(filename);
@@ -116,7 +119,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
         CREATE TABLE IF NOT EXISTS execution_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, order_id TEXT, detail TEXT);
         CREATE TABLE IF NOT EXISTS ea_nonces (nonce TEXT PRIMARY KEY, seen_at INTEGER NOT NULL);
-        INSERT OR IGNORE INTO execution_state (key, value) VALUES ('halted', '1');`);
+        INSERT OR IGNORE INTO execution_state (key, value) VALUES ('halted', '${automatic ? 0 : 1}');`);
     } catch (error) {
         db.close();
         throw error;
@@ -139,7 +142,13 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     function dailyRealizedPnl() {
         return db.prepare("SELECT COALESCE(SUM(profit), 0) AS total FROM execution_orders WHERE closed_at >= ?").get(startOfUtcDay(now())).total;
     }
-    const lossLimitReached = () => dailyRealizedPnl() <= -limits.maxDailyLoss;
+    let maxDailyLoss = limits.maxDailyLoss;
+    const lossLimitReached = () => dailyRealizedPnl() <= -maxDailyLoss;
+    // The demo limit is a share of the account balance, which only the terminal knows. Until it reports, 0 blocks every order.
+    function setDailyLoss(amount) {
+        if (!automatic || !Number.isFinite(amount) || amount <= 0) throw new RangeError("The daily loss limit must be a positive amount");
+        maxDailyLoss = amount;
+    }
 
     function getOrder(id) {
         const order = typeof id === "string" ? byId.get(id) : undefined;
@@ -148,7 +157,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     function propose(input, actor = "owner") {
-        const { symbol, takeProfit } = validateOrder(input, limits);
+        const { symbol, takeProfit } = validateOrder(input, limits, symbols);
         const source = typeof input.source === "string" && input.source.length <= 40 ? input.source : "manual";
         const rationale = typeof input.rationale === "string" ? input.rationale.slice(0, 400) : null;
         return db.transaction(() => {
@@ -199,7 +208,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     const setHalted = db.transaction((halted, actor = "owner") => {
         if (typeof halted !== "boolean") throw new RangeError("halted must be true or false");
         db.prepare("UPDATE execution_state SET value = ? WHERE key = 'halted'").run(halted ? "1" : "0");
-        if (halted && limits.mode === "live") {
+        if (halted && (limits.mode === "live" || automatic)) {
             const pending = db.prepare("SELECT id FROM execution_orders WHERE status IN ('approved','pending_approval')").all();
             for (const { id } of pending) {
                 db.prepare("UPDATE execution_orders SET status='cancelled', decided_at=? WHERE id=?").run(iso(now()), id);
@@ -218,9 +227,12 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
             expireStale();
             if (isHalted() || lossLimitReached()) return null;
             // A missing broker response must block later dispatches until reconciled.
-            if (db.prepare("SELECT 1 FROM execution_orders WHERE status = 'dispatched' OR (status = 'filled' AND closed_at IS NULL) LIMIT 1").get()) return null;
-            const order = db.prepare("SELECT * FROM execution_orders WHERE status = 'approved' ORDER BY created_at LIMIT 1").get();
-            if (!order || !canSend(order)) return null;
+            if (db.prepare("SELECT 1 FROM execution_orders WHERE status = 'dispatched' LIMIT 1").get()) return null;
+            // One open position per symbol; another symbol's position or unsendable order does not hold this one back.
+            const waiting = db.prepare(`SELECT * FROM execution_orders WHERE status = 'approved' AND symbol NOT IN
+                (SELECT symbol FROM execution_orders WHERE status = 'filled' AND closed_at IS NULL) ORDER BY created_at`).all();
+            const order = waiting.find(row => canSend(row));
+            if (!order) return null;
             db.prepare("UPDATE execution_orders SET status = 'dispatched', dispatched_at = ? WHERE id = ? AND status = 'approved'").run(iso(now()), order.id);
             log("ea", "dispatched", order.id);
             return byId.get(order.id);
@@ -250,7 +262,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
             if (order.closed_at !== null) return { order, duplicate: true };
             db.prepare("UPDATE execution_orders SET profit = ?, closed_at = ? WHERE id = ?").run(profit, iso(now()), id);
             log("ea", "closed", id, String(profit));
-            if (lossLimitReached() && !isHalted()) {
+            if (lossLimitReached() && !isHalted() && !automatic) {
                 setHalted(true, "system");
                 log("system", "loss_limit_halt", id);
             }
@@ -258,13 +270,13 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
         })();
     }
 
+    const busyRow = db.prepare(`SELECT 1 FROM execution_orders WHERE symbol = ? AND
+        (status IN ('pending_approval','approved','dispatched') OR (status = 'filled' AND closed_at IS NULL)) LIMIT 1`);
+    const symbolBusy = symbol => (expireStale(), busyRow.get(symbol) !== undefined);
+
     function enqueueAgentOrder(input) {
         return db.transaction(() => {
-            if (isHalted() || lossLimitReached()) return null;
-            const busy = db.prepare(`SELECT 1 FROM execution_orders
-                WHERE status IN ('pending_approval','approved','dispatched')
-                   OR (status = 'filled' AND closed_at IS NULL) LIMIT 1`).get();
-            if (busy) return null;
+            if (isHalted() || lossLimitReached() || symbolBusy(input.symbol)) return null;
             const order = propose({ ...input, source: "ai-agent" }, "trading-agent");
             return approve(order.id, "risk-gate");
         }).immediate();
@@ -274,7 +286,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
         expireStale();
         const counts = Object.fromEntries(db.prepare("SELECT status, COUNT(*) AS count FROM execution_orders GROUP BY status").all().map(row => [row.status, row.count]));
         const openPositions = db.prepare("SELECT COUNT(*) AS total FROM execution_orders WHERE status='filled' AND closed_at IS NULL").get().total;
-        return { mode: limits.mode, openPositions, halted: isHalted(), limits, dailyRealizedPnl: dailyRealizedPnl(), dailyLossLimitReached: lossLimitReached(),
+        return { mode: limits.mode, openPositions, halted: isHalted(), limits: { ...limits, maxDailyLoss }, dailyRealizedPnl: dailyRealizedPnl(), dailyLossLimitReached: lossLimitReached(),
             counts, reconciliationRequired: (counts.dispatched ?? 0) > 0, eaConfigured: typeof eaSecret === "string" && eaSecret.length >= minimumSecretLength };
     }
 
@@ -299,7 +311,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     const awaitingBroker = () => db.prepare("SELECT id, dispatched_at FROM execution_orders WHERE status = 'dispatched' ORDER BY dispatched_at LIMIT 1").get();
-    return { propose, awaitingBroker, enqueueAgentOrder, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, auditTrail,
+    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, auditTrail,
         verifyEaRequest, limits, close: () => db.close() };
 }
 
