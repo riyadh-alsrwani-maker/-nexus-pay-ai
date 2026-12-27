@@ -5,7 +5,7 @@
 // Rule ideas adapted from the Apache-2.0 "momentum-trading", "scalping-strategy" and "breakout-trading"
 // skills of SKE-Labs/agent-trading-skills. The numbers below are this project's own choices.
 // Tested on July to November 2026 one-minute prices: profitable before costs, about break-even or losing after
-// the spread. It is not a proven strategy, which is why it runs on demo accounts only.
+// the spread. It is not a proven strategy, which is why a real account stays locked until a demo account passes mt5Readiness.js.
 // It decides nothing by itself: a signal is a question to the AI agent (mt5DemoAgent.js).
 const RULE = Object.freeze({
     moveBars: 5,        // length of the burst
@@ -53,14 +53,18 @@ function momentumSignal(candles, rule = RULE) {
     return { side: direction > 0 ? "buy" : "sell", atr, level, moveAtr: Math.abs(move) / atr, volumeRatio };
 }
 
-// Turns a signal into prices at the current quote. Null when the move has already failed or costs are too high.
-function momentumPlan(signal, quote, rule = RULE) {
-    const direction = signal.side === "buy" ? 1 : -1, spread = quote.ask - quote.bid;
-    const entry = direction > 0 ? quote.ask : quote.bid, distance = rule.stopAtr * signal.atr;
-    if (spread > rule.maxCostShare * distance) return null;
-    if (direction * ((quote.bid + quote.ask) / 2 - signal.level) <= 0) return null;
-    return { side: signal.side, referencePrice: entry, stopLoss: entry - direction * distance,
+// Prices for an entry at the current quote. Null when the spread is too large a share of the stop distance.
+function pricedPlan({ side, atr }, quote, rule = RULE) {
+    const direction = side === "buy" ? 1 : -1, spread = quote.ask - quote.bid;
+    const entry = direction > 0 ? quote.ask : quote.bid, distance = rule.stopAtr * atr;
+    if (!(distance > 0) || spread > rule.maxCostShare * distance) return null;
+    return { side, referencePrice: entry, stopLoss: entry - direction * distance,
         takeProfit: entry + direction * (rule.reward * (distance + spread) + spread) };
 }
+// The same for a momentum signal. Null as well when the move has already failed.
+function momentumPlan(signal, quote, rule = RULE) {
+    const direction = signal.side === "buy" ? 1 : -1;
+    return direction * ((quote.bid + quote.ask) / 2 - signal.level) > 0 ? pricedPlan(signal, quote, rule) : null;
+}
 
-module.exports = { momentumSignal, momentumPlan, RULE, MIN_BARS };
+module.exports = { momentumSignal, momentumPlan, pricedPlan, RULE, MIN_BARS };
