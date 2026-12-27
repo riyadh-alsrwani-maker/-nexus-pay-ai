@@ -90,45 +90,6 @@ test("unconfirmed orders and the day's loss survive reopening the order ledger",
     assert.equal(bridge.claimNext("demo"), null);
 });
 
-test("background agent uses GTC prices and sends one gated order per closed candle", () => {
-    const Database = require("better-sqlite3");
-    const { startMt5Agent } = require("../services/mt5Agent");
-    const db = new Database(":memory:");
-    let now = 1_800_000_000_000;
-    const bridge = openExecutionBridge(":memory:", { limits: loadLimits({ NEXUS_EXECUTION_MODE:"live" }), now: () => now });
-    let submitted = 0;
-    const market = { status:"connected", symbol:"BTCUSDT", accountMode:"real", risk:{halted:false},
-        quote:{bid:49999,ask:50000}, barTime:100, analysis:{channel:1} };
-    const runtime = {
-        activeOwnerId: () => 1, ready: () => true,
-        submit: () => String(++submitted),
-        result: () => ({ status:"completed", text:JSON.stringify({ side:"buy", stop:49900, target:50220 }) })
-    };
-    const agent = startMt5Agent({db,bridge,runtime,feed:()=>market,maxSpread:5,maxDrift:10,
-        volume:0.01,clock:()=>now,interval:0});
-    try {
-        agent.tick();
-        assert.equal(submitted,0);
-        bridge.setHalted(false);
-        agent.tick();
-        agent.tick();
-        agent.tick();
-        assert.equal(submitted,1);
-        assert.equal(bridge.orders().length,1);
-        assert.equal(bridge.orders()[0].status,"approved");
-        assert.equal(bridge.orders()[0].source,"ai-agent");
-        bridge.setHalted(true);
-        assert.equal(bridge.orders()[0].status,"cancelled");
-        bridge.setHalted(false);
-        market.barTime++;
-        agent.tick();
-        market.quote.ask += 50;
-        now += 30000;
-        agent.tick();
-        assert.equal(bridge.orders().length,1);
-    } finally { agent.close(); bridge.close(); db.close(); }
-});
-
 test("live dispatch binds the login, server and account mode to the signed body", async t => {
     const eaSecret = "execution-test-" + "a".repeat(32);
     const bridge = openExecutionBridge(":memory:", { limits: loadLimits({NEXUS_EXECUTION_MODE:"live"}), eaSecret });

@@ -36,9 +36,9 @@ function checkedCandles(candles, now) {
     });
 }
 
-// Prices of one demo terminal, kept in memory per symbol. The caller has already checked the request
+// Prices of one terminal, kept in memory per symbol. The caller has already checked the request
 // signature and the account. Candles arrive once a minute, quotes with every report.
-function createDemoFeed({ symbols, clock = Date.now }) {
+function createDemoFeed({ symbols, clock = Date.now, mode = "demo" }) {
     const latest = new Map();
 
     // Returns the symbol and, when this report brought a newer closed candle, the candles.
@@ -61,7 +61,7 @@ function createDemoFeed({ symbols, clock = Date.now }) {
         if (!seen) return { status: "waiting" };
         const status = clock() - seen.receivedAt >= REPORT_AGE_MS ? "stale" : "connected";
         const fresh = status === "connected" && clock() / 1000 - seen.quote.time <= QUOTE_AGE;
-        return { status, symbol, accountMode: "demo", risk: { halted: false }, ...(fresh ? { quote: seen.quote } : {}) };
+        return { status, symbol, accountMode: mode, risk: { halted: false }, ...(fresh ? { quote: seen.quote } : {}) };
     }
 
     return { accept, view };

@@ -1,6 +1,6 @@
 "use strict";
 
-// The AI trading agent for the demo accounts. Code notices a momentum burst; the agent decides whether to
+// The AI trading agent of the MT5 accounts. Code notices a momentum burst; the agent decides whether to
 // enter and how much of the day's balance may be lost. It never sets the volume, the stop or the account.
 // Without a clear answer in time there is no trade.
 const MAX_WAIT_MS = 60_000;         // momentum is over by then
@@ -16,7 +16,7 @@ function question(symbol, signal, candles, quote, mind) {
     const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
-        "You are the trading agent of a MetaTrader 5 DEMO account. A fast one-minute momentum burst was detected. Decide: enter in its direction, or wait.",
+        "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. A fast one-minute momentum burst was detected. Decide: enter in its direction, or wait.",
         "Past tests: such bursts were close to break-even after the spread, so wait when the evidence is mixed.",
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",

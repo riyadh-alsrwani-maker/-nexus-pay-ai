@@ -79,10 +79,12 @@ function validateOrder(order, limits, symbols) {
     return { symbol, takeProfit };
 }
 
-// automatic: the agent's demo queue. It starts running, a daily loss pauses it only until the next UTC day,
+// automatic: the agent's own queue. It starts running, a daily loss pauses it only until the next UTC day,
 // and the owner's stop still holds until the owner lifts it.
-function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret, symbols = ["BTCUSDT"], automatic = false } = {}) {
-    if (automatic && limits.mode !== "demo") throw new RangeError("The automatic queue is for demo accounts only");
+// gate: for a real account. While it does not return true, no order is accepted and none is handed out.
+function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret, symbols = ["BTCUSDT"], automatic = false, gate } = {}) {
+    if (automatic && limits.mode !== "demo" && typeof gate !== "function") throw new RangeError("An automatic queue for a real account needs a gate");
+    const locked = () => gate !== undefined && gate() !== true;
     let target = filename;
     if (filename !== ":memory:") {
         target = path.resolve(filename);
@@ -144,11 +146,19 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
     let maxDailyLoss = limits.maxDailyLoss;
     const lossLimitReached = () => dailyRealizedPnl() <= -maxDailyLoss;
-    // The demo limit is a share of the account balance, which only the terminal knows. Until it reports, 0 blocks every order.
+    // The automatic limit is a share of the account balance, which only the terminal knows. Until it reports, 0 blocks every order.
     function setDailyLoss(amount) {
         if (!automatic || !Number.isFinite(amount) || amount <= 0) throw new RangeError("The daily loss limit must be a positive amount");
         maxDailyLoss = amount;
     }
+
+    // The first balance is kept: the test's largest fall is measured from it.
+    const noteBalance = amount => db.prepare("INSERT OR IGNORE INTO execution_state (key, value) VALUES ('start_balance', ?)").run(String(amount));
+    const record = () => ({
+        balance: Number(db.prepare("SELECT value FROM execution_state WHERE key = 'start_balance'").get()?.value ?? 0),
+        closed: db.prepare("SELECT closed_at, profit FROM execution_orders WHERE closed_at IS NOT NULL ORDER BY closed_at, rowid").all(),
+        awaiting: db.prepare("SELECT dispatched_at FROM execution_orders WHERE status = 'dispatched'").all()
+    });
 
     function getOrder(id) {
         const order = typeof id === "string" ? byId.get(id) : undefined;
@@ -184,6 +194,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
             expireStale();
             const order = getOrder(id);
             if (order.status !== "pending_approval") throw new ExecutionError("Order is " + order.status + " and cannot be approved");
+            if (locked()) throw new ExecutionError("The real account is locked");
             if (isHalted()) throw new ExecutionError("Execution is halted");
             if (lossLimitReached()) throw new ExecutionError("The daily loss limit has been reached");
             db.prepare("UPDATE execution_orders SET status = 'approved', decided_at = ? WHERE id = ?").run(iso(now()), id);
@@ -225,7 +236,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
         if (accountMode !== limits.mode) throw new ExecutionError("Account type " + accountMode + " does not match the server mode " + limits.mode, 403);
         return db.transaction(() => {
             expireStale();
-            if (isHalted() || lossLimitReached()) return null;
+            if (locked() || isHalted() || lossLimitReached()) return null;
             // A missing broker response must block later dispatches until reconciled.
             if (db.prepare("SELECT 1 FROM execution_orders WHERE status = 'dispatched' LIMIT 1").get()) return null;
             // One open position per symbol; another symbol's position or unsendable order does not hold this one back.
@@ -276,7 +287,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
 
     function enqueueAgentOrder(input) {
         return db.transaction(() => {
-            if (isHalted() || lossLimitReached() || symbolBusy(input.symbol)) return null;
+            if (locked() || isHalted() || lossLimitReached() || symbolBusy(input.symbol)) return null;
             const order = propose({ ...input, source: "ai-agent" }, "trading-agent");
             return approve(order.id, "risk-gate");
         }).immediate();
@@ -311,7 +322,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     const awaitingBroker = () => db.prepare("SELECT id, dispatched_at FROM execution_orders WHERE status = 'dispatched' ORDER BY dispatched_at LIMIT 1").get();
-    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, auditTrail,
+    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, auditTrail,
         verifyEaRequest, limits, close: () => db.close() };
 }
 

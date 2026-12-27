@@ -5,6 +5,8 @@ const { marketForExecution, safePlan } = require("./mt5Agent");
 const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
+const { createShadow } = require("./mt5Shadow");
+const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
 
 const MAX_ACCOUNTS = 4, ORDER_MINUTES = 1;
 const SIGNAL_SECONDS = 45;      // a burst seen later than this after its candle closed is old news
@@ -15,21 +17,21 @@ const MARKETS = [
     { symbols: ["XAUUSD"], spread: "NEXUS_MT5_MAX_SPREAD_GOLD", drift: "NEXUS_MT5_MAX_DRIFT_GOLD" }
 ];
 
-function parseDemoAccounts(text) {
+function parseDemoAccounts(text, name = "NEXUS_MT5_DEMO_ACCOUNTS") {
     let list;
-    try { list = JSON.parse(text); } catch { throw new RangeError("NEXUS_MT5_DEMO_ACCOUNTS must be a JSON list"); }
+    try { list = JSON.parse(text); } catch { throw new RangeError(name + " must be a JSON list"); }
     if (!Array.isArray(list) || !list.length || list.length > MAX_ACCOUNTS) {
-        throw new RangeError("NEXUS_MT5_DEMO_ACCOUNTS must hold 1 to " + MAX_ACCOUNTS + " accounts");
+        throw new RangeError(name + " must hold 1 to " + MAX_ACCOUNTS + " accounts");
     }
     const accounts = list.map(item => {
         const { login, server } = item ?? {};
         if (typeof login !== "string" || !/^[1-9][0-9]{0,18}$/.test(login) ||
             typeof server !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 ._#-]{0,95}$/.test(server)) {
-            throw new RangeError("Each demo account needs a login and a server, both as text");
+            throw new RangeError("Each account in " + name + " needs a login and a server, both as text");
         }
         return { login, server };
     });
-    if (new Set(accounts.map(accountKey)).size !== accounts.length) throw new RangeError("A demo account is listed twice");
+    if (new Set(accounts.map(accountKey)).size !== accounts.length) throw new RangeError("An account is listed twice in " + name);
     return accounts;
 }
 
@@ -46,25 +48,27 @@ function symbolLimits(env) {
     return limits;
 }
 
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent }) {
+// gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate }) {
     const symbols = [...limits.keys()], notes = new Map();
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     let day = null;
-    const feed = createDemoFeed({ symbols, clock });
-    const bridge = openExecutionBridge(ledgerPath(accountKey(account)), {
+    const feed = createDemoFeed({ symbols, clock, mode });
+    const bridge = openExecutionBridge(ledgerPath(accountKey(account), mode), {
         limits: {
-            ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: "demo" }),
+            ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: mode }), ...(mode === "live" ? { maxLots: READY.live.lots } : {}),
             maxDailyLoss: 0, maxPending: symbols.length, ttlMinutes: ORDER_MINUTES
         },
-        now: clock, eaSecret: secret, automatic: true, symbols
+        now: clock, eaSecret: secret, automatic: true, symbols, gate
     });
+    const shadow = mode === "demo" ? createShadow({ db, account: accountKey(account), clock, restSeconds: REST_MS / 1000 }) : null;
 
     // NEXUS_EXECUTION_MAX_DAILY_LOSS, when set, is a fixed amount that no percentage can exceed.
     const cap = env.NEXUS_EXECUTION_MAX_DAILY_LOSS ? loadLimits(env).maxDailyLoss : Infinity;
 
     function sendable(symbol, plan) {
         const market = feed.view(symbol), { maxSpread, maxDrift } = limits.get(symbol);
-        return marketForExecution(market, maxSpread, { symbol, accountMode: "demo" }) && safePlan(plan, market, maxDrift);
+        return marketForExecution(market, maxSpread, { symbol, accountMode: mode }) && safePlan(plan, market, maxDrift);
     }
     const canSend = order => sendable(order.symbol, {
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
@@ -75,8 +79,15 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent })
         return last !== undefined && clock() - Date.parse(last.closed_at ?? last.created_at) < REST_MS;
     };
 
+    // Comparison only: a fault here must never touch the real queue.
+    function compare(work) {
+        try { if (shadow) work(shadow); } catch (error) { console.error("MT5 strategy comparison failed:", error.message); }
+    }
+    const late = candles => clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS;
+
     function decide(symbol, candles) {
-        if (clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS) return "late candle";
+        if (bridge.locked()) return "the real account is locked until the demo test passes";
+        if (late(candles)) return "late candle";
         const signal = momentumSignal(candles);
         if (!signal) return "no momentum";
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
@@ -114,14 +125,20 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent })
             rationale: "AI agent, daily loss up to " + risk + "%: " + decision.why + " | M1 momentum: move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, risk);
+        compare(book => book.agentEntered(symbol, plan, quote));
         return signal.side + " order queued by the AI agent, daily loss up to " + risk + "%: " + decision.why;
     }
 
     // A price report from this account's terminal. A finished answer is used at once, so the terminal's next request gets the order.
     function accept(text) {
         const { symbol, candles, day: reported, reply } = feed.accept(text);
-        day = reported;
+        day = mode === "live" ? { ...reported, ceiling: Math.min(reported.ceiling, READY.live.dailyLossPercent) } : reported;
+        bridge.noteBalance(day.start);
         bridge.setDailyLoss(Math.min(day.start * day.ceiling / 100, cap));
+        if (candles) {
+            const { quote } = feed.view(symbol);
+            compare(book => book.step(symbol, candles, quote && !late(candles) && quote.ask - quote.bid <= limits.get(symbol).maxSpread ? quote : null));
+        }
         const note = pending.has(symbol) ? settle(symbol) : candles ? decide(symbol, candles) : null;
         if (note) notes.set(symbol, { at: new Date(clock()).toISOString(), decision: note });
         return reply;
@@ -134,22 +151,30 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent })
             lastResults: orders.filter(order => order.closed_at !== null).slice(0, 4).map(order => short(order) + " " + order.profit) };
     }
     const markets = () => symbols.map(symbol => ({ symbol, status: feed.view(symbol).status, ...notes.get(symbol) }));
-    return { account: { mode: "demo", ...account }, symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state };
+    return { account: { mode, ...account }, readiness: () => readiness(bridge.record(), clock()), strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state };
 }
 
-// Runs gold and bitcoin on every listed demo account without approvals. It cannot reach a real
-// account: the terminal signs its account type, and only "demo" is accepted here.
+// Runs gold and bitcoin on every listed demo account without approvals.
+// Real accounts are listed separately (NEXUS_MT5_LIVE_ACCOUNTS) and need the owner's switch as well. Each one stays
+// locked until a demo account at the same broker has passed every check, and locks again when it no longer does.
+// The terminal signs its account type, and a real account signs with its own secret (NEXUS_MT5_LIVE_EA_SECRET),
+// so neither kind can pass as the other.
 // Returns null when no market has its limits.
 function createDemoDesk({ db, secret, runtime, others, env = process.env, clock = Date.now,
-    ledgerPath = key => db.name + ".mt5-demo-" + key + ".sqlite" }) {
+    ledgerPath = (key, mode) => db.name + ".mt5-" + mode + "-" + key + ".sqlite" }) {
     const accounts = parseDemoAccounts(env.NEXUS_MT5_DEMO_ACCOUNTS);
+    const liveSecret = env.NEXUS_MT5_LIVE_EA_SECRET, listed = env.NEXUS_MT5_LIVE_AGENT_ENABLED === "true" && Boolean(env.NEXUS_MT5_LIVE_ACCOUNTS);
+    const ownSecret = liveSecret?.length >= 32 && liveSecret !== secret && liveSecret !== env.NEXUS_MT5_READ_TOKEN;
+    if (listed && !ownSecret) console.error("MT5 real accounts are off: NEXUS_MT5_LIVE_EA_SECRET needs 32 characters or more and must differ from the other secrets");
+    const real = listed && ownSecret
+        ? parseDemoAccounts(env.NEXUS_MT5_LIVE_ACCOUNTS, "NEXUS_MT5_LIVE_ACCOUNTS") : [];
     const limits = symbolLimits(env);
     if (!limits.size) return null;
     // The owner's stop lives in the main database, so it also covers an account that is listed later.
     db.exec("CREATE TABLE IF NOT EXISTS mt5_demo_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT");
     const stopped = () => db.prepare("SELECT value FROM mt5_demo_state WHERE key = 'halted'").get()?.value === "1";
     const desks = [], agent = createDemoAgent({ runtime, db, clock, others,
-        accounts: () => desks.map((desk, i) => ({ account: "ABCD"[i], ...desk.state() })) });
+        accounts: () => desks.map((desk, i) => ({ account: "ABCDEFGH"[i], type: desk.account.mode, ...desk.state() })) });
     const close = () => desks.forEach(desk => desk.bridge.close());
 
     function setHalted(halted, actor = "owner") {
@@ -159,9 +184,12 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
         return { halted };
     }
     try {
-        for (const account of accounts) {
-            const desk = openAccount({ secret, env, clock, ledgerPath, account, limits, agent });
+        const tested = [];
+        const passed = account => () => tested.some(desk => brokerOf(desk.account.server) === brokerOf(account.server) && desk.readiness().ready);
+        for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined });
             desks.push(desk);
+            if (mode === "demo") tested.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }
     } catch (error) {
