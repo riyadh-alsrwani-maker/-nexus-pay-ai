@@ -29,6 +29,7 @@ function createOwnerExecutionRouter(single, demo = null) {
     const actor = req => req.owner.email;
 
     router.get("/status", (_req, res) => res.json(bridge ? { enabled: true, ...bridge.status(), automatic: bridge.automatic,
+        ...(demo ? { switches: demo.switches(), account: demo.accountChoice() } : {}),
         ...perAccount(desk => ({ ...desk.bridge.status(), markets: desk.markets(), locked: desk.bridge.locked(),
             ...(desk.account.mode === "demo" ? { readiness: desk.readiness(), strategies: desk.strategies() } : {}) })) } : { enabled: false }));
     router.get("/orders", handle((_req, res) => res.json({ orders: bridge.orders(), ...perAccount(desk => ({ orders: desk.bridge.orders() })) })));
@@ -46,6 +47,14 @@ function createOwnerExecutionRouter(single, demo = null) {
     router.post("/orders/:id/approve", demoOnly((req, res) => res.json({ order: bridge.approve(req.params.id, actor(req)) })));
     router.post("/orders/:id/reject", handle((req, res) => res.json({ order: holding(req.params.id).reject(req.params.id, actor(req)) })));
     router.post("/orders/:id/cancel", handle((req, res) => res.json({ order: holding(req.params.id).cancel(req.params.id, actor(req)) })));
+    router.post("/market", handle((req, res) => {
+        if (!demo) throw new ExecutionError("Markets have no separate switch here");
+        return res.json(demo.setMarket(req.body?.market, req.body?.on, actor(req)));
+    }));
+    router.post("/account", handle((req, res) => {
+        if (!demo) throw new ExecutionError("There is no account to switch here");
+        return res.json(demo.setAccount(req.body?.mode, actor(req)));
+    }));
     router.post("/halt", handle((req, res) => res.json((demo ?? bridge).setHalted(req.body?.halted, actor(req)))));
     return router;
 }

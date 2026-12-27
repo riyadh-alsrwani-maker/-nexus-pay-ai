@@ -44,7 +44,7 @@ function openDesk({ reply = enter, settings = {}, db = new Database(":memory:"),
         close() { desk.close(); db.close(); } };
 }
 // Books closed trades in a ledger, spread evenly over the given days.
-function book(bridge, state, { trades = 200, days = 28, profit = i => i % 2 ? 2 : -1 } = {}) {
+function book(bridge, state, { trades = 200, days = 3, profit = i => i % 2 ? 2 : -1 } = {}) {
     const first = state.now;
     for (let i = 0; i < trades; i++) {
         state.now = first + Math.round(i * days * DAY / Math.max(1, trades - 1));
@@ -142,13 +142,13 @@ test("a fault in the comparison never stops the real queue", () => {
 });
 
 test("readiness needs every check: time, trades, profit, a small drawdown and no unknown order", () => {
-    const now = START + 60 * DAY, trade = (i, profit, days = 28, n = 200) => ({ closed_at: new Date(START + i * days * DAY / (n - 1)).toISOString(), profit });
-    const list = (profit, n = 200, days = 28) => Array.from({ length: n }, (_, i) => trade(i, profit(i), days, n));
+    const now = START + 60 * DAY, trade = (i, profit, days = 3, n = 200) => ({ closed_at: new Date(START + i * days * DAY / (n - 1)).toISOString(), profit });
+    const list = (profit, n = 200, days = 3) => Array.from({ length: n }, (_, i) => trade(i, profit(i), days, n));
     const good = { balance: 1000, closed: list(i => i % 2 ? 2 : -1), awaiting: [] }, failed = input => readiness(input, now).checks.filter(check => !check.pass).map(check => check.id);
     assert.equal(readiness(good, now).ready, true);
     assert.deepEqual(failed({ balance: 0, closed: [], awaiting: [] }), ["days", "trades", "net", "drawdown"]);
     assert.deepEqual(failed({ ...good, closed: list(i => i % 2 ? 2 : -1, 199) }), ["trades"]);
-    assert.deepEqual(failed({ ...good, closed: list(i => i % 2 ? 2 : -1, 200, 27.9) }), ["days"]);
+    assert.deepEqual(failed({ ...good, closed: list(i => i % 2 ? 2 : -1, 200, 2.9) }), ["days"]);
     assert.deepEqual(failed({ ...good, closed: list(i => i % 2 ? 1 : -1) }), ["net"], "break-even is not enough");
     assert.deepEqual(failed({ ...good, closed: list(i => i < 11 ? -10 : 5) }), ["drawdown"], "110 of 1000 lost before the profit came");
     assert.deepEqual(failed({ ...good, awaiting: [{ dispatched_at: new Date(now - 121_000).toISOString() }] }), ["unknown"]);
@@ -186,7 +186,8 @@ test("a real account is locked: no question, no order, nothing handed out, until
     try {
         const live = h.of("live"), { bridge } = h.of("demo"), gold = { symbol: "XAUUSD", side: "buy", volume: 0.01, referencePrice: 4010.1, stopLoss: 4000, takeProfit: 4045 };
         h.send("live");
-        assert.equal(live.markets().find(market => market.symbol === "XAUUSD").decision, "the real account is locked until the demo test passes");
+        assert.equal(live.markets().find(market => market.symbol === "XAUUSD").decision, "the real account is locked, or the owner has not switched to it");
+        assert.deepEqual(h.desk.accountChoice(), { trading: "demo", real: "testing" });
         assert.equal(h.state.questions.length, 0);
         assert.equal(live.bridge.enqueueAgentOrder(gold), null);
         assert.throws(() => live.bridge.approve(live.bridge.propose(gold).id), /locked/);
@@ -196,9 +197,13 @@ test("a real account is locked: no question, no order, nothing handed out, until
         bridge.noteBalance(1000);
         book(bridge, h.state, { trades: 199 });
         assert.equal(live.bridge.locked(), true, "one trade short");
+        assert.throws(() => h.desk.setAccount("live"), error => error.status === 409);
         h.state.now += 600_000;
         book(bridge, h.state, { trades: 1, profit: () => 2 });
         assert.equal(h.of("demo").readiness().ready, true);
+        assert.equal(live.bridge.locked(), true, "passing alone starts nothing");
+        assert.deepEqual(h.desk.accountChoice(), { trading: "demo", real: "ready" });
+        assert.deepEqual(h.desk.setAccount("live"), { trading: "live", real: "on" });
         assert.equal(live.bridge.locked(), false);
 
         h.state.now = Math.ceil(h.state.now / 60_000) * 60_000;
@@ -215,6 +220,12 @@ test("a real account is locked: no question, no order, nothing handed out, until
         bridge.reportClosed({ id: bad.id, profit: -500 });
         assert.equal(live.bridge.locked(), true, "a demo that turns bad locks it again");
         assert.equal(live.bridge.claimNext("live"), null, "even an order that was already approved");
+        bridge.setDailyLoss(1e6);
+        const good = bridge.enqueueAgentOrder({ ...gold, referencePrice: 4000, stopLoss: 3990, takeProfit: 4030 });
+        assert.equal(h.desk.accountChoice().trading, "demo");
+        bridge.claimNext("demo");
+        bridge.report({ id: good.id, outcome: "failed", error: "test" });
+        assert.equal(live.bridge.locked(), true);
     } finally { h.close(); }
 });
 
@@ -224,12 +235,17 @@ test("another broker's demo, a larger size setting or a missing switch does not 
         other.of("demo").bridge.noteBalance(1000);
         book(other.of("demo").bridge, other.state);
         assert.equal(other.of("demo").readiness().ready, true);
+        assert.throws(() => other.desk.setAccount("live"), error => error.status === 409);
         assert.equal(other.of("live").bridge.locked(), true);
         assert.equal(other.of("live").bridge.limits.maxLots, 0.01);
     } finally { other.close(); }
     for (const settings of [{ NEXUS_MT5_LIVE_AGENT_ENABLED: "false" }, { NEXUS_MT5_LIVE_AGENT_ENABLED: "" }, { NEXUS_MT5_LIVE_ACCOUNTS: "" }]) {
         const h = openDesk({ settings });
-        try { assert.deepEqual(h.desk.desks.map(item => item.account.mode), ["demo"]); } finally { h.close(); }
+        try {
+            assert.deepEqual(h.desk.desks.map(item => item.account.mode), ["demo"]);
+            assert.deepEqual(h.desk.accountChoice(), { trading: "demo", real: "missing" });
+            assert.throws(() => h.desk.setAccount("live"), error => error.status === 409);
+        } finally { h.close(); }
     }
     const log = console.error, said = [];
     console.error = message => said.push(message);
@@ -246,6 +262,35 @@ test("another broker's demo, a larger size setting or a missing switch does not 
     assert.throws(() => openExecutionBridge(":memory:", { limits, automatic: true }), RangeError, "no automatic real queue without a gate");
     const unsure = openExecutionBridge(":memory:", { limits, automatic: true, gate: () => "yes" });
     try { assert.equal(unsure.locked(), true, "only true opens it"); } finally { unsure.close(); }
+});
+
+test("the owner's choice of account survives a restart, ends when the demo fails, and never comes back by itself", () => {
+    const folder = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mt5-choice-")), db = new Database(":memory:");
+    const open = () => openDesk({ db, ledgerPath: (key, mode) => require("node:path").join(folder, mode + key + ".sqlite") });
+    let h = open();
+    try {
+        assert.throws(() => h.desk.setAccount("real"), RangeError);
+        h.of("demo").bridge.noteBalance(1000);
+        book(h.of("demo").bridge, h.state);
+        h.desk.setAccount("live");
+        const at = Math.ceil((h.state.now + 600_000) / 60_000) * 60_000;
+        h.desk.close();
+        h = open();
+        h.state.now = at;
+        assert.deepEqual(h.desk.accountChoice(), { trading: "live", real: "on" });
+        h.send("live");
+        assert.equal(h.of("live").bridge.orders()[0].status, "approved");
+        assert.deepEqual(h.desk.setAccount("demo"), { trading: "demo", real: "ready" });
+        assert.equal(h.of("live").bridge.orders()[0].status, "cancelled", "an order the terminal has not taken is withdrawn");
+        assert.equal(h.of("live").bridge.locked(), true);
+
+        h.desk.setAccount("live");
+        const { bridge } = h.of("demo");
+        book(bridge, h.state, { trades: 1, days: 0, profit: () => -500 });
+        assert.deepEqual(h.desk.accountChoice(), { trading: "demo", real: "testing" });
+        book(bridge, h.state, { trades: 1, days: 0, profit: () => 5000 });
+        assert.equal(h.of("live").bridge.locked(), true, "a recovery does not reopen it");
+    } finally { h.desk.close(); db.close(); require("node:fs").rmSync(folder, { recursive: true, force: true }); }
 });
 
 test("the owner's stop covers the real account, and each mode keeps its own ledger", () => {

@@ -28,8 +28,10 @@
 <script src="/owner/demand.js" defer></script>
 <script src="/owner/study.js" defer></script>
 <link rel="stylesheet" href="/owner/command-room.css?v=study-1">
-<script src="/owner/command-room.js?v=study-1" defer></script>
+<script src="/owner/command-room.js?v=study-2" defer></script>
 <script src="/owner/command-lab.js" defer></script>
+<link rel="stylesheet" href="/owner/trading-bot.css">
+<script src="/owner/trading-bot.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
@@ -97,6 +99,7 @@
 <a href="#autopilot">البيع الآلي</a>
 <a href="#link-tracker">تتبع المبيعات</a>
 <a href="#store-studio">استوديو المتاجر</a>
+<a href="#trading-bot">بوت التداول</a>
 <a href="#command-room">مِسبار القرار</a>
 <a href="#arena">ساحة التحدي</a>
 <a href="#trading-academy">بروفيسور التداول</a>
@@ -288,6 +291,37 @@
 </section>
 <details class="growth-center"><summary>آخر التحليلات</summary><ul id="studio-history"></ul></details>
 </section>
+<section id="trading-bot" class="workspace-section tb" aria-labelledby="tb-title">
+<header class="tb-head"><h2 id="tb-title">بوت التداول</h2>
+<div class="tb-accounts" role="group" aria-label="الحساب الذي يتداول عليه البوت">
+<button id="tb-demo" type="button" aria-pressed="true" disabled>الحساب التجريبي</button>
+<button id="tb-live" type="button" aria-pressed="false" aria-describedby="tb-account" disabled>الحساب الحقيقي<span id="tb-live-state"></span></button>
+</div></header>
+<p id="tb-account" class="tb-account" role="status"></p>
+<div id="tb-board" class="tb-board" data-state="loading">
+<button id="tb-power" class="tb-power" type="button" disabled>
+<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v17M34.5 12.5a15 15 0 1 1-21 0"/></svg>
+<span id="tb-power-label">جارٍ القراءة</span></button>
+<p id="tb-state" class="tb-state" role="status"></p>
+<div class="tb-markets" role="group" aria-label="أسواق البوت">
+<button id="tb-gold" class="tb-market" type="button" role="switch" aria-checked="false" disabled><b>الذهب</b><span id="tb-gold-state"></span><i aria-hidden="true"></i></button>
+<button id="tb-bitcoin" class="tb-market" type="button" role="switch" aria-checked="false" disabled><b>BTC</b><span id="tb-bitcoin-state"></span><i aria-hidden="true"></i></button>
+</div></div>
+<p id="tb-error" class="tb-error" role="alert" hidden></p>
+<details id="tb-details"><summary>التفاصيل</summary>
+<div id="tb-report"></div>
+<h3>آخر الأوامر</h3><ul id="tb-orders" class="tb-lines"></ul>
+<form id="tb-order" hidden>
+<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
+<label>اللوت <input name="volume" type="number" min="0.01" step="any" required></label>
+<label>السعر المرجعي <input name="referencePrice" type="number" min="0" step="any" required></label>
+<label>وقف الخسارة <input name="stopLoss" type="number" min="0" step="any" required></label>
+<label>الهدف <input name="takeProfit" type="number" min="0" step="any"></label>
+<button type="submit">سجّل أمرًا للمراجعة</button>
+</form>
+<p><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.08.mq5">تنزيل البوت لبرنامج MT5، الإصدار 1.08</a></p>
+</details>
+</section>
 <section id="command-room" class="workspace-section cr" aria-labelledby="cr-title">
 <details class="cr-panel" id="cr-mt5-read">
 <summary>وسيط MT5 · حالة الحساب وتحليل الساعة · قراءة فقط</summary>
@@ -297,25 +331,6 @@
 <section aria-label="مختبر استراتيجيات MT5"><h3>مختبر الاستراتيجيات · محاكاة فقط</h3><div id="cr-study"></div></section>
 <details><summary>سجل آخر خمس شمعات حُللت تلقائيًا</summary><ul id="cr-mt5-history"></ul></details>
 <details><summary>كيف تُقرأ الإشارات؟</summary><p>دونشيان يقارن الإغلاق بأعلى وأدنى سعر في 20 شمعة سابقة. بولينجر يرصد العودة داخل نطاق انحرافين معياريين خلال 20 شمعة. استئناف الاتجاه يرصد عبور السعر لمتوسط 20 مع ثبات اتجاه متوسطي 20 و50. القواعد الأساسية هي اختراق إغلاق 48 شمعة وتقاطع المتوسطين وعودة RSI إلى 30 من أسفل. الإشارات مستقلة وتجريبية ولا ترسل أوامر. أعد الفحص لتحديث القراءة.</p></details>
-<details id="cr-demo-execution">
-<summary>تنفيذ أوامر الذهب والبيتكوين</summary>
-<p><a href="/owner/MiracleMT5Execution.mq5" download>تنزيل موصل التنفيذ</a></p>
-<p id="cr-demo-status" role="status"></p>
-<div id="cr-demo-controls" hidden>
-<button id="cr-demo-halt" type="button">إيقاف</button>
-<form id="cr-demo-order">
-<label>الاتجاه <select name="side"><option value="buy">شراء</option><option value="sell">بيع</option></select></label>
-<label>اللوت <input name="volume" type="number" min="0.01" step="any" required></label>
-<label>السعر المرجعي <input name="referencePrice" type="number" min="0" step="any" required></label>
-<label>وقف الخسارة <input name="stopLoss" type="number" min="0" step="any" required></label>
-<label>الهدف <input name="takeProfit" type="number" min="0" step="any"></label>
-<button type="submit">سجّل أمرًا للمراجعة</button>
-</form>
-<ul id="cr-demo-orders"></ul>
-<div id="cr-demo-report"></div>
-</div>
-</details>
-
 </details>
 <header class="cr-head"><div><h2 id="cr-title">مِسبار القرار</h2><p>المدير التنفيذي يأمر الوكلاء ويقترح الصفقة، وبوابة المخاطر تقرر. عملات رقمية وذهب مرمّز بأسعار السوق، والمال وهمي.</p></div><div><span class="cr-mode">تداول ورقي</span><span id="cr-feed"></span><button type="button" id="cr-run">ابدأ دورة الآن</button><button type="button" id="cr-halt" aria-pressed="false">أوقف الصفقات الجديدة</button></div></header>
 <p id="cr-alert" class="cr-alert" role="alert" hidden></p><p id="cr-status" role="status"></p>

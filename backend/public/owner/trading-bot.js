@@ -1,0 +1,155 @@
+"use strict";
+
+// The trading bot page: one main switch, one switch per market, and everything else behind "التفاصيل".
+// It switches the server's side only. The bot itself runs inside MT5, so the page says when MT5 is not connected.
+window.tradingBotUI = (() => {
+    const $ = id => document.getElementById(id), el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
+    const pct = (value, digits = 1) => `${value < 0 ? "−" : ""}${Math.abs(value * 100).toFixed(digits)}%`;
+    const REFRESH_MS = 10_000, MARKETS = { gold: symbol => symbol.startsWith("XAU"), bitcoin: symbol => symbol.startsWith("BTC") };
+    let timer, session = 0, busy = false, state = null, explained = false;
+    const RULE_NAMES = { agent: "الزخم بقرار الوكيل", momentum: "الزخم بلا وكيل", channel: "دونشيان 20", reentry: "عودة بولينجر", pullback: "استئناف الاتجاه",
+        breakout: "اختراق 48 شمعة", cross: "تقاطع المتوسطين", bounce: "ارتداد RSI", video: "قاعدة الفيديو الأول",
+        breakOfStructure: "كسر الهيكل", changeOfCharacter: "تغيّر الاتجاه", insideBar: "الشمعة الداخلية", vwapReturn: "العودة إلى VWAP" };
+    const CHECK_TEXT = { days: c => `أيام التداول قبل فتح الحقيقي ${Math.floor(c.value)} من ${c.need}`, trades: c => `الصفقات المغلقة ${c.value} من ${c.need}`,
+        net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
+        drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
+        unknown: c => `أوامر مجهولة النتيجة ${c.value}` };
+    function renderReport(accounts) {
+        const box = $("tb-report");
+        box.replaceChildren();
+        for (const account of accounts) {
+            const real = account.mode === "live";
+            box.append(el("h3", (real ? "الحساب الحقيقي " : "الحساب التجريبي ") + account.server));
+            if (real) { box.append(el("p", !account.locked ? "يتداول الآن بقواعد التجريبي نفسها." : state.account?.real === "ready" ? "جاهز، وينتظر تبديلك إليه." : "مقفل حتى ينجح الحساب التجريبي لدى الوسيط نفسه.")); continue; }
+            const checks = el("ul"), rules = el("ul");
+            for (const check of account.readiness.checks) checks.append(el("li", (check.pass ? "تحقق: " : "لم يتحقق: ") + CHECK_TEXT[check.id](check)));
+            for (const row of [...account.strategies].sort((a, b) => b.averageR - a.averageR)) {
+                const line = el("li", `${RULE_NAMES[row.strategy] ?? row.strategy}، ${row.symbol}`);
+                line.append(el("small", `${row.trades} صفقة وهمية، رابحة ${pct(row.winRate, 0)}، ومتوسط النتيجة ${row.averageR.toFixed(3)} من المخاطرة`));
+                rules.append(line);
+            }
+            const hours = Math.floor(24 * (account.readiness.checks.find(check => check.id === "days")?.value ?? 0));
+            box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
+            box.append(el("p", account.readiness.ready ? "اجتاز شروط فتح الحساب الحقيقي." : "لم يجتز شروط فتح الحساب الحقيقي بعد."), checks, el("h4", "مقارنة الاستراتيجيات"),
+                el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
+        }
+    }
+    const REAL = { missing: "مقفل", testing: "مقفل", ready: "جاهز", on: "" };
+    const using = () => state?.account?.trading ?? state?.mode, inUse = () => (state?.accounts ?? []).filter(account => account.mode === using());
+    // Why the real account is closed, or what is left to do. Shown after the owner presses it.
+    function realNote() {
+        const tests = state.accounts.filter(account => account.mode === "demo").map(account => account.readiness);
+        if (state.account.real === "ready") return "اجتاز التجريبي الشروط. يمكنك التبديل إلى الحساب الحقيقي.";
+        if (tests.some(test => test.ready)) return "اجتاز التجريبي الشروط. بقي إضافة الحساب الحقيقي لدى الوسيط نفسه في إعدادات الخادم.";
+        const best = id => { const found = tests.flatMap(test => test.checks.filter(check => check.id === id)); return `${Math.floor(Math.max(0, ...found.map(check => check.value)))} من ${found[0]?.need}`; };
+        return `يُفتح الحقيقي بعد نجاح التجريبي. الأيام: ${best("days")}، والصفقات المغلقة: ${best("trades")}، مع ربح صافٍ وتراجع محدود.`;
+    }
+    function renderAccount(enabled) {
+        const choice = enabled ? state.account : null, live = using() === "live";
+        for (const [id, pressed] of [["tb-demo", !live], ["tb-live", live]]) {
+            $(id).disabled = !choice || busy;
+            $(id).setAttribute("aria-pressed", String(pressed));
+        }
+        $("tb-live-state").textContent = choice ? REAL[choice.real] : "";
+        const servers = inUse().filter(account => !account.locked).map(account => account.server).join("، ");
+        $("tb-account").textContent = !choice ? "" : live ? `أموال حقيقية، ${servers}` : explained || choice.real === "ready" ? realNote() : servers;
+    }
+    function renderMarket(name) {
+        const button = $("tb-" + name), text = $("tb-" + name + "-state"), known = Boolean(state?.enabled && state.switches);
+        const on = known && state.switches[name], seen = known && inUse().some(account => account.markets.some(market => MARKETS[name](market.symbol) && market.status === "connected"));
+        const [tone, label] = !known ? ["off", ""] : !on ? ["off", "متوقف"] : state.halted ? ["off", "يبدأ مع البوت"] : seen ? ["on", "يعمل"] : ["wait", "ينتظر MT5"];
+        button.disabled = !known || busy;
+        button.setAttribute("aria-checked", String(on));
+        button.dataset.state = tone;
+        text.textContent = label;
+        return tone;
+    }
+    function render() {
+        const tones = Object.keys(MARKETS).map(renderMarket), power = $("tb-power"), enabled = Boolean(state?.enabled), running = enabled && !state.halted;
+        const accounts = state?.accounts ?? [], lost = (state?.accounts ?? (state ? [state] : [])).some(account => account.reconciliationRequired);
+        const flow = !running ? "off" : tones.includes("on") ? "on" : tones.includes("wait") ? "wait" : "off";
+        $("tb-board").dataset.state = flow;
+        power.disabled = !enabled || busy;
+        $("tb-power-label").textContent = !state ? "جارٍ القراءة" : !enabled ? "غير مفعّل" : running ? "أوقف البوت" : "شغّل البوت";
+        $("tb-state").textContent = !state ? "" : !enabled ? "التنفيذ غير مفعّل على الخادم."
+            : lost ? "أُرسل أمر ولم يصل تأكيده. راجع الصفقات في MT5."
+            : !running ? "البوت متوقف ولا يفتح صفقات جديدة."
+            : flow === "on" ? "البوت يعمل." : flow === "wait" ? "البوت مشغّل، وينتظر اتصال MT5 على الكمبيوتر." : "البوت مشغّل، والسوقان متوقفان.";
+        renderAccount(enabled);
+        renderReport(accounts);
+        $("tb-order").hidden = !enabled || state.mode !== "demo" || state.automatic === true;
+    }
+    function fail(error) {
+        $("tb-error").textContent = error ? error.message : "";
+        $("tb-error").hidden = !error;
+    }
+    const LABELS = { pending_approval: "بانتظار الاعتماد", approved: "معتمد", dispatched: "بانتظار تأكيد الوسيط", filled: "منفّذ", failed: "رفضه الوسيط", rejected: "مرفوض", cancelled: "ملغى", expired: "انتهت مهلته" };
+    function renderOrders(queue) {
+        const orders = (queue.accounts ?? [queue]).flatMap(account => account.orders).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10);
+        $("tb-orders").replaceChildren(...orders.length ? orders.map(order => {
+            const row = el("li", `${order.side === "buy" ? "شراء" : "بيع"} ${order.symbol}، ${LABELS[order.status]}`);
+            const cost = order.fill_price > 0 && order.reference_price > 0 ? (order.fill_price / order.reference_price - 1) * (order.side === "buy" ? 1 : -1) : null;
+            row.append(el("small", `${order.volume} لوت، والوقف ${order.stop_loss}` + (cost === null ? "" : `، وتكلفة التنفيذ ${pct(cost, 3)}`) + (order.profit === null || order.profit === undefined ? "" : `، والنتيجة ${order.profit.toFixed(2)}`)));
+            const actions = order.status === "pending_approval" ? [["approve", "اعتمد"], ["reject", "ارفض"]] : order.status === "approved" ? [["cancel", "ألغِ"]] : [];
+            for (const [path, label] of actions) {
+                const button = el("button", label);
+                button.type = "button";
+                button.onclick = () => act(() => request(`execution/orders/${order.id}/${path}`, { body: {} }));
+                row.append(button);
+            }
+            return row;
+        }) : [el("li", "لا توجد أوامر بعد.")]);
+    }
+    async function read(current) {
+        const next = await request("execution/status");
+        if (current !== session) return;
+        state = next;
+        if (!state.enabled || !$("tb-details").open) return;
+        const queue = await request("execution/orders");
+        if (current === session) renderOrders(queue);
+    }
+    // A change is shown only after the server has confirmed it.
+    async function act(change) {
+        if (busy) return;
+        const current = session;
+        busy = true;
+        render();
+        let problem = null;
+        try { await change(); } catch (error) { problem = error; }
+        try { await read(current); } catch (error) { problem ??= error; }
+        busy = false;
+        if (current !== session) return;
+        fail(problem);
+        render();
+    }
+    async function refresh() {
+        const current = session;
+        clearTimeout(timer);
+        if (!busy && !document.hidden && !$("trading-bot").hidden) {
+            try { await read(current); if (current === session && !busy) { fail(null); render(); } }
+            catch (error) { if (current === session) { state = null; render(); $("tb-power-label").textContent = "تعذّرت القراءة"; fail(error); } }
+        }
+        if (current === session) timer = setTimeout(refresh, REFRESH_MS);
+    }
+    $("tb-power").onclick = () => act(() => request("execution/halt", { body: { halted: !state.halted } }));
+    for (const name of Object.keys(MARKETS)) $("tb-" + name).onclick = () => act(() => request("execution/market", { body: { market: name, on: !state.switches[name] } }));
+    $("tb-demo").onclick = () => { explained = false; if (using() === "live") act(() => request("execution/account", { body: { mode: "demo" } })); else render(); };
+    $("tb-live").onclick = () => {
+        if (using() === "live") return;
+        if (state.account.real !== "ready") { explained = true; render(); return; }
+        if (confirm("سيتداول البوت بأموالك الحقيقية، بحجم 0.01 لوت وحد خسارة يومي 5%. نجاح التجريبي لا يضمن الربح. هل تريد التبديل؟")) act(() => request("execution/account", { body: { mode: "live" } }));
+    };
+    $("tb-details").ontoggle = () => { if ($("tb-details").open && state) refresh(); };
+    $("tb-order").onsubmit = event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget), body = { side: fields.get("side") };
+        for (const key of ["volume", "referencePrice", "stopLoss", "takeProfit"]) if (fields.get(key)) body[key] = Number(fields.get(key));
+        act(() => request("execution/propose", { body }));
+    };
+    // Opening the tab reads at once instead of waiting for the next round.
+    new MutationObserver(() => { if (!$("trading-bot").hidden && session) refresh(); }).observe($("trading-bot"), { attributes: true, attributeFilter: ["hidden"] });
+    return {
+        start() { session++; refresh(); },
+        clear() { session++; clearTimeout(timer); state = null; busy = false; explained = false; fail(null); render(); $("tb-orders").replaceChildren(); $("tb-details").open = false; }
+    };
+})();
