@@ -157,12 +157,16 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
 // Runs gold and bitcoin on every listed demo account without approvals.
 // Real accounts are listed separately (NEXUS_MT5_LIVE_ACCOUNTS) and need the owner's switch as well. Each one stays
 // locked until a demo account at the same broker has passed every check, and locks again when it no longer does.
-// The terminal signs its account type, so a real account cannot pass as a demo one.
+// The terminal signs its account type, and a real account signs with its own secret (NEXUS_MT5_LIVE_EA_SECRET),
+// so neither kind can pass as the other.
 // Returns null when no market has its limits.
 function createDemoDesk({ db, secret, runtime, others, env = process.env, clock = Date.now,
     ledgerPath = (key, mode) => db.name + ".mt5-" + mode + "-" + key + ".sqlite" }) {
     const accounts = parseDemoAccounts(env.NEXUS_MT5_DEMO_ACCOUNTS);
-    const real = env.NEXUS_MT5_LIVE_AGENT_ENABLED === "true" && env.NEXUS_MT5_LIVE_ACCOUNTS
+    const liveSecret = env.NEXUS_MT5_LIVE_EA_SECRET, listed = env.NEXUS_MT5_LIVE_AGENT_ENABLED === "true" && Boolean(env.NEXUS_MT5_LIVE_ACCOUNTS);
+    const ownSecret = liveSecret?.length >= 32 && liveSecret !== secret && liveSecret !== env.NEXUS_MT5_READ_TOKEN;
+    if (listed && !ownSecret) console.error("MT5 real accounts are off: NEXUS_MT5_LIVE_EA_SECRET needs 32 characters or more and must differ from the other secrets");
+    const real = listed && ownSecret
         ? parseDemoAccounts(env.NEXUS_MT5_LIVE_ACCOUNTS, "NEXUS_MT5_LIVE_ACCOUNTS") : [];
     const limits = symbolLimits(env);
     if (!limits.size) return null;
@@ -183,7 +187,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
         const tested = [];
         const passed = account => () => tested.some(desk => brokerOf(desk.account.server) === brokerOf(account.server) && desk.readiness().ready);
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? passed(account) : undefined });
             desks.push(desk);
             if (mode === "demo") tested.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
