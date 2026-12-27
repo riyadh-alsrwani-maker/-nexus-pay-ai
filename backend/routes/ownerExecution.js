@@ -29,7 +29,8 @@ function createOwnerExecutionRouter(single, demo = null) {
     const actor = req => req.owner.email;
 
     router.get("/status", (_req, res) => res.json(bridge ? { enabled: true, ...bridge.status(), automatic: bridge.automatic,
-        ...perAccount(desk => ({ ...desk.bridge.status(), markets: desk.markets() })) } : { enabled: false }));
+        ...perAccount(desk => ({ ...desk.bridge.status(), markets: desk.markets(), locked: desk.bridge.locked(),
+            ...(desk.account.mode === "demo" ? { readiness: desk.readiness(), strategies: desk.strategies() } : {}) })) } : { enabled: false }));
     router.get("/orders", handle((_req, res) => res.json({ orders: bridge.orders(), ...perAccount(desk => ({ orders: desk.bridge.orders() })) })));
     router.get("/audit", handle((_req, res) => res.json({ audit: bridge.auditTrail(), ...perAccount(desk => ({ audit: desk.bridge.auditTrail() })) })));
 
