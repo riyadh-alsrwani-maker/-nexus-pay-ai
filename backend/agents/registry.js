@@ -1,6 +1,6 @@
 "use strict";
 
-const allProviders = Object.freeze(["simulation", "local", "openai", "anthropic", "google", "external"]);
+const allProviders = Object.freeze(["simulation", "local", "openai", "anthropic", "google", "kimi", "external"]);
 const definitions = [
     // Command: plans the work and hands it to the teams.
     ["CENTRAL_ORCHESTRATOR", "Chief of staff: turn the owner's goal into a short plan, assign it to the MIRACLE teams and report progress for owner review. Drafts only; never spends, publishes or contacts anyone."],

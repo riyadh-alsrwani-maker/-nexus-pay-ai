@@ -56,8 +56,8 @@ window.liveAgentsUI = (() => {
     const STATUS = {
         idle: "جاهز", queued: "في الانتظار", running: "يعمل الآن", done: "أنجز مهمة", failed: "تعثّر", paused: "متوقف"
     };
-    const CLOUD = ["anthropic", "openai", "google"];
-    const MODEL_NAMES = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", local: "النموذج المحلي", external: "مزوّد خارجي" };
+    const CLOUD = ["anthropic", "openai", "google", "kimi"];
+    const MODEL_NAMES = { anthropic: "Claude", openai: "OpenAI", google: "Gemini", kimi: "Kimi", local: "النموذج المحلي", external: "مزوّد خارجي" };
     const $ = id => document.getElementById(id);
     const teamOf = id => TEAMS.find(team => team.agents.includes(id));
     const nameOf = id => AGENTS[id]?.[0] ?? id;

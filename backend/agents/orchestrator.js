@@ -26,6 +26,10 @@ function publicTask(task) {
 // A trading decision is worthless after a minute, so it has its own worker and is not sent once it is that old.
 const DECISION_MS = 60_000;
 const DECISION_RETRY_MS = 10_000; // after a later failure a second answer would come too late, and it is paid for
+const COUNCIL_MS = 40_000; // one slow model must not use up the minute that the others kept
+const COUNCIL = ["anthropic", "openai", "google", "kimi"];
+const validCouncil = council => council && typeof council === "object" && Object.keys(council).length > 0 &&
+    Object.entries(council).every(([name, note]) => COUNCIL.includes(name) && typeof note === "string" && note.length <= 2000);
 const validRisks = list => Array.isArray(list) && list.length > 0 && list.length <= 10 &&
     list.every(risk => Number.isSafeInteger(risk) && risk > 0 && risk <= 100);
 
@@ -67,11 +71,22 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             return text.slice(0, 16000);
         } catch (error) {
             // Only these fixed messages leave this function; raw provider errors may hold sensitive text.
-            const diagnostic = /^(?:(?:local|openai|anthropic|google|external) provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))|Provider request limit reached)$/.exec(error?.message)?.[0];
+            const diagnostic = /^(?:(?:local|openai|anthropic|google|kimi|external) provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))|Provider request limit reached)$/.exec(error?.message)?.[0];
             if (options?.probe) console.warn(diagnostic ?? "Model probe failed");
             health.set(name, { status: "failed", checkedAt: new Date().toISOString() });
             throw Object.assign(new Error(diagnostic ?? "Provider request failed"), { safe: true });
         }
+    }
+
+    // Every member gets the same question at the same time, with its own note. One that fails leaves its error; the others still count.
+    async function askCouncil(members, prompt, decisionRisks) {
+        const answers = await Promise.all(members.map(async ({ name, note, destinationId }) => {
+            if (!availability(name) || providers[name].destinationId !== destinationId) return { provider: name, error: "Provider is unavailable" };
+            try { return { provider: name, text: (await generate(name, prompt + (note ? "\n\n" + note : ""), { decisionRisks, limitMs: COUNCIL_MS })).slice(0, 2000) }; }
+            catch (error) { return { provider: name, error: error.message }; }
+        }));
+        if (answers.every(answer => answer.error)) throw Object.assign(new Error(answers[0].error), { safe: true });
+        return JSON.stringify({ answers });
     }
 
     function availability(name) {
@@ -115,9 +130,9 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 let actualProvider = provider;
                 let text;
                 try {
-                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision, decisionRisks });
+                    text = task.input.council ? await askCouncil(task.input.council, prompt, decisionRisks) : provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision, decisionRisks });
                 } catch (error) {
-                    if (!localFallback || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
+                    if (!localFallback || task.input.council || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
                         !providers.local?.authenticated) throw error;
                     actualProvider = "local";
                     text = await generate(actualProvider, prompt, { paperDecision, decisionRisks });
@@ -166,9 +181,12 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             }
             const decisionRisks = options?.decisionRisks;
             if (decisionRisks !== undefined && (id !== "CENTRAL_ORCHESTRATOR" || !validRisks(decisionRisks))) return { status: 400, message: "Invalid risk levels" };
+            const council = options?.council;
+            if (council !== undefined && (!decisionRisks || !validCouncil(council))) return { status: 400, message: "Invalid council" };
             const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId,
                 ...(options?.paperDecision === true && id === "CENTRAL_ORCHESTRATOR" ? { paperDecision: true } : {}),
                 ...(decisionRisks ? { decisionRisks } : {}),
+                ...(council ? { council: Object.entries(council).map(([name, note]) => ({ name, note, destinationId: providers[name]?.destinationId ?? null })) } : {}),
                 ...(options?.webSearch && providers[provider]?.webSearch ? { webSearch: true } : {}) }, options);
             if (!task) return { status: 409, message: "Agent already has active work" };
             void tick();

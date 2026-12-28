@@ -12,7 +12,7 @@ const definitions = [
 ];
 const engineProfiles = Object.freeze(definitions.map(([id, ar, en, specialists, localOnly = false]) =>
     Object.freeze({ id, label: Object.freeze({ ar, en }), specialists: Object.freeze(specialists), localOnly })));
-const providerOrder = ["local", "openai", "anthropic", "google", "external", "simulation"];
+const providerOrder = ["local", "openai", "anthropic", "google", "kimi", "external", "simulation"];
 const providerStates = new Set(["connected", "simulated", "reachable_unauthenticated", "unverified", "unconfigured", "disabled", "failed"]);
 
 function describeEngineProfiles({ registry = defaultRegistry, providers = [] } = {}) {

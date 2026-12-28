@@ -3,6 +3,9 @@
 // The AI trading agent of the MT5 accounts. Code notices a momentum burst; the agent decides whether to
 // enter and how much of the day's balance may be lost. It never sets the volume, the stop or the account.
 // Without a clear answer in time there is no trade.
+const { momentumPlan } = require("./mt5Momentum");
+const { countVotes, createScorebook } = require("./aiCouncil");
+
 const MAX_WAIT_MS = 60_000;         // momentum is over by then
 const KEEP_MS = 10 * 60_000;
 const DAILY_QUESTIONS = 60;         // each one is a paid model request
@@ -56,11 +59,19 @@ function parseDecision(text, side) {
     return action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action, risk: data.risk, why } : null;
 }
 
+// The reply of a council: one text or error for each member. A member without a usable answer has no decision.
+function parseVotes(text, members, side) {
+    let answers;
+    try { ({ answers } = JSON.parse(text)); } catch { answers = null; }
+    return members.map(member => ({ member, decision: parseDecision((Array.isArray(answers) ? answers : []).find(item => item?.provider === member)?.text, side) }));
+}
+
+// council: the models that vote (see aiCouncil.js). Empty: the automation model decides alone.
 // runtime: the owner's automation model ({ activeOwnerId, ready, submit, result }).
 // accounts: () => the state of every account, without account numbers. Together with the saved decisions it is the
 // one memory behind every question, whichever market or account raised it.
-function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({}), clock = Date.now }) {
-    const asked = new Map();
+function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({}), council = [], clock = Date.now }) {
+    const asked = new Map(), book = council.length ? createScorebook({ db, clock }) : null;
     db.exec(`CREATE TABLE IF NOT EXISTS mt5_demo_decisions (key TEXT PRIMARY KEY, at INTEGER NOT NULL, symbol TEXT NOT NULL,
         direction TEXT NOT NULL, action TEXT NOT NULL, risk INTEGER, why TEXT NOT NULL) STRICT`);
     const remember = db.prepare("INSERT OR IGNORE INTO mt5_demo_decisions VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -81,17 +92,20 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         return Boolean(runtime?.activeOwnerId()) && Boolean(runtime.ready()) && used < DAILY_QUESTIONS;
     }
 
+    // source: the account whose candles will show how the question ended. It stays on the server.
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
-    function ask(symbol, signal, candles, quote) {
+    function ask(symbol, signal, candles, quote, source = "") {
         const now = clock(), key = [symbol, signal.side, candles.at(-1).time].join(":");
         if (asked.has(key)) return key;
         for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
         if (!available()) return null;
         const owner = runtime.activeOwnerId();
         const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }),
-            { decisionRisks: RISK_LEVELS[signal.side] });
+            { decisionRisks: RISK_LEVELS[signal.side], ...(book ? { council: Object.fromEntries(council.map(name => [name, book.lessons(name)])) } : {}) });
         if (!task) return null;
         used++;
+        const plan = book && momentumPlan(signal, quote);
+        if (plan) book.open(key, source, symbol, plan, quote, candles.at(-1).time);
         asked.set(key, { owner, task, at: now, side: signal.side, symbol });
         return key;
     }
@@ -101,11 +115,17 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         const { status, text } = runtime.result(entry.owner, entry.task) ?? { status: "failed" };
         if (status === "failed") return { problem: "the AI agent's model failed" };
         if (status !== "completed") return { waiting: true };
-        const decision = parseDecision(text, entry.side);
+        let decision;
+        if (book) {
+            const votes = parseVotes(text, council, entry.side);
+            book.record(key, votes);
+            decision = countVotes(votes);
+        } else decision = parseDecision(text, entry.side);
         if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
         return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
     }
-    return { ask, answer, mind, last, available };
+    return { ask, answer, mind, last, available, observe: (source, symbol, candles) => book?.observe(source, symbol, candles),
+        council: () => book?.summary(council) ?? null };
 }
 
 module.exports = { createDemoAgent, parseDecision, RISK_LEVELS, LOWEST_RISK };

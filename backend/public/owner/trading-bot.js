@@ -33,6 +33,7 @@ window.tradingBotUI = (() => {
     function renderReport(accounts) {
         const box = $("tb-report");
         box.replaceChildren();
+        renderCouncil(box);
         for (const account of accounts) {
             const real = account.mode === "live";
             box.append(el("h3", (real ? "الحساب الحقيقي " : "الحساب التجريبي ") + account.server));
@@ -59,6 +60,28 @@ window.tradingBotUI = (() => {
         if (tests.some(test => test.ready)) return "اجتاز التجريبي الشروط. بقي إضافة الحساب الحقيقي لدى الوسيط نفسه في إعدادات الخادم.";
         const best = id => { const found = tests.flatMap(test => test.checks.filter(check => check.id === id)); return `${Math.floor(Math.max(0, ...found.map(check => check.value)))} من ${found[0]?.need}`; };
         return `يُفتح الحقيقي بعد نجاح التجريبي. الأيام: ${best("days")}، والصفقات المغلقة: ${best("trades")}، مع ربح صافٍ وتراجع محدود.`;
+    }
+    // Practice trades every setup on the demo account. The real account never uses it.
+    function renderPractice(enabled) {
+        const button = $("tb-practice"), known = enabled && typeof state.practice === "boolean", on = known && state.practice;
+        button.disabled = !known || busy;
+        button.setAttribute("aria-checked", String(on));
+        button.dataset.state = on ? "on" : "off";
+        $("tb-practice-state").textContent = !known ? "" : on ? "ينفّذ كل فرصة على الحساب التجريبي فورًا، بحد خسارة يومي 5%." : "متوقف. لا يدخل البوت إلا بموافقة الذكاء الاصطناعي.";
+    }
+    // Who voted, and how often each model was right.
+    function renderCouncil(box) {
+        const council = state?.council;
+        if (!council) return;
+        const scores = el("ul"), { last } = council;
+        for (const row of council.members) {
+            const line = el("li", row.name);
+            line.append(el("small", !row.entered && !row.waited ? "لا نتائج محسومة بعد" : `أيّد الدخول ${row.entered} مرة وربح منها ${row.won}` +
+                (row.averageR === null ? "" : `، بمتوسط ${row.averageR.toFixed(2)} من المخاطرة`) + `. ونصح بالانتظار ${row.waited} مرة، وتجنّب بها ${row.avoided} خسارة`));
+            scores.append(line);
+        }
+        box.append(el("h3", "مجلس النماذج"), scores);
+        if (last) box.append(el("p", `آخر تصويت على ${last.side === "buy" ? "شراء" : "بيع"} ${last.symbol}: ` + last.votes.map(vote => `${vote.name} ${vote.action === "enter" ? "دخول" : "انتظار"}`).join("، ")));
     }
     function renderAccount(enabled) {
         const choice = enabled ? state.account : null, live = using() === "live";
@@ -105,6 +128,7 @@ window.tradingBotUI = (() => {
             : !running ? "البوت متوقف ولا يفتح صفقات جديدة."
             : flow === "on" ? "البوت يعمل." : flow === "wait" ? "البوت مشغّل، وينتظر اتصال MT5 على الكمبيوتر." : "البوت مشغّل، والسوقان متوقفان.";
         renderAccount(enabled);
+        renderPractice(enabled);
         renderDecision(enabled);
         renderReport(accounts);
         $("tb-order").hidden = !enabled || state.mode !== "demo" || state.automatic === true;
@@ -163,6 +187,7 @@ window.tradingBotUI = (() => {
     }
     $("tb-power").onclick = () => act(() => request("execution/halt", { body: { halted: !state.halted } }));
     for (const name of Object.keys(MARKETS)) $("tb-" + name).onclick = () => act(() => request("execution/market", { body: { market: name, on: !state.switches[name] } }));
+    $("tb-practice").onclick = () => act(() => request("execution/practice", { body: { on: !state.practice } }));
     $("tb-demo").onclick = () => { explained = false; if (using() === "live") act(() => request("execution/account", { body: { mode: "demo" } })); else render(); };
     $("tb-live").onclick = () => {
         if (using() === "live") return;

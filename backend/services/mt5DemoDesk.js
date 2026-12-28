@@ -7,6 +7,7 @@ const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
+const { councilMembers } = require("./aiCouncil");
 const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
 
 const MAX_ACCOUNTS = 4, ORDER_MINUTES = 1;
@@ -51,9 +52,11 @@ function symbolLimits(env) {
 
 // gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
 // onEnter: told about every decision to enter, before this account's own checks.
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, onEnter = () => {} }) {
+// practising: demo accounts only. Every setup is traded at once at the lowest daily loss, and the AI's answer is only recorded.
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, practising = () => false, onEnter = () => {} }) {
     const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
+    const watched = new Map(), source = mode + ":" + accountKey(account); // practice trades whose question is still open, by symbol
     let day = null;
     const feed = createDemoFeed({ symbols, clock, mode });
     const bridge = openExecutionBridge(ledgerPath(accountKey(account), mode), {
@@ -102,10 +105,35 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (!sendable(symbol, plan)) return "outside the spread or drift limit";
         const { halted, dailyLossLimitReached } = bridge.status();
         if (halted || dailyLossLimitReached) return "stopped, or the daily loss limit was reached";
-        const key = agent.ask(symbol, signal, candles, quote);
+        if (mode === "demo" && practising()) return practise(symbol, signal, candles, quote, plan);
+        const key = agent.ask(symbol, signal, candles, quote, source);
         if (!key) return "the AI agent is not available";
         pending.set(symbol, { key, signal, asked: quote });
         return settle(symbol);
+    }
+
+    // The order goes out before the question, so nothing the AI does can hold it back.
+    function practise(symbol, signal, candles, quote, plan) {
+        if (bridge.status().dailyRealizedPnl <= -day.start * LOWEST_RISK / 100) return "practice reached its daily loss";
+        const order = bridge.enqueueAgentOrder({ symbol, volume: bridge.limits.maxLots, ...plan,
+            rationale: "Practice, daily loss up to " + LOWEST_RISK + "% | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
+        if (!order) return "stopped, or the daily loss limit was reached";
+        risks.set(order.id, LOWEST_RISK);
+        const key = agent.ask(symbol, signal, candles, quote, source);
+        if (key) watched.set(symbol, { key, signal, asked: quote });
+        return signal.side === "buy" ? "practice buy order queued" : "practice sell order queued";
+    }
+    // What the AI said about a practice trade. It changes nothing on this account; bot passes still follow only its yes.
+    function hearOpinion(symbol) {
+        const { key, signal, asked } = watched.get(symbol), { waiting, problem, decision } = agent.answer(key);
+        if (waiting) return;
+        watched.delete(symbol);
+        answers.set(symbol, { at: new Date(clock()).toISOString(), side: signal.side, decision: problem ??
+            (decision.action === "wait" ? "the AI agent would have waited: " : "the AI agent agreed with the practice trade: ") + decision.why });
+        if (decision?.action !== "enter" || !switchedOn(symbol)) return;
+        onEnter({ key, symbol, signal, asked });
+        const { quote } = feed.view(symbol), plan = quote && momentumPlan(signal, quote);
+        if (plan) compare(book => book.agentEntered(symbol, plan, quote));
     }
 
     // Keeps how the question ended for the owner's page, where the next minute's note would replace it.
@@ -147,7 +175,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         day = mode === "live" ? { ...reported, ceiling: Math.min(reported.ceiling, READY.live.dailyLossPercent) } : reported;
         bridge.noteBalance(day.start);
         bridge.setDailyLoss(Math.min(day.start * day.ceiling / 100, cap));
+        if (watched.has(symbol)) hearOpinion(symbol);
         if (candles) {
+            agent.observe(source, symbol, candles);
             const { quote } = feed.view(symbol);
             compare(book => book.step(symbol, candles, quote && !late(candles) && quote.ask - quote.bid <= limits.get(symbol).maxSpread ? quote : null));
         }
@@ -198,7 +228,15 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     function announce(entry) {
         for (const follow of followers) try { follow(entry); } catch (error) { console.error("MT5 follower failed:", error.message); }
     }
-    const desks = [], agent = createDemoAgent({ runtime, db, clock, others,
+    let council = [];
+    try { council = councilMembers(env.NEXUS_MT5_COUNCIL); } catch (error) { console.error("MT5 council is off, one model decides:", error.message); }
+    const practising = () => isSet("practice");
+    function setPractice(on) {
+        if (typeof on !== "boolean") throw new RangeError("practice must be true or false");
+        put("practice", on);
+        return { practice: on };
+    }
+    const desks = [], agent = createDemoAgent({ runtime, db, clock, others, council,
         accounts: () => desks.map((desk, i) => ({ account: "ABCDEFGH"[i], type: desk.account.mode, ...desk.state() })) });
     const close = () => desks.forEach(desk => desk.bridge.close());
 
@@ -245,7 +283,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     }
     try {
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, onEnter: mode === "demo" ? announce : undefined });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, practising, onEnter: mode === "demo" ? announce : undefined });
             desks.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }
@@ -258,7 +296,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     const allowed = symbol => !stopped() && limits.has(symbol) && switchedOn(symbol);
     const deciding = symbol => allowed(symbol) && agent.available() &&
         ofMode("demo").some(desk => desk.feed.view(symbol).status === "connected" && !desk.bridge.status().dailyLossLimitReached);
-    return { desks, setHalted, setMarket, switches, setAccount, accountChoice, close, mind: () => agent.mind(3),
+    return { desks, setHalted, setMarket, switches, setPractice, practising, council: () => agent.council(), setAccount, accountChoice, close, mind: () => agent.mind(3),
         limits, allowed, deciding, onEnter: follow => { followers.add(follow); return () => followers.delete(follow); } };
 }
 
