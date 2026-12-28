@@ -80,6 +80,19 @@ window.tradingBotUI = (() => {
         text.textContent = label;
         return tone;
     }
+    // Why there is or is not a trade: the last decision for each market that is switched on.
+    function renderDecision(enabled) {
+        const names = { gold: { label: "الذهب", owns: MARKETS.gold }, bitcoin: { label: "BTC", owns: MARKETS.bitcoin } };
+        const rows = enabled ? window.tradingBotDecision.rows(inUse(), state.switches, names) : [];
+        $("tb-decision").hidden = !rows.length;
+        $("tb-decision-lines").replaceChildren(...rows.map(row => {
+            const line = el("li"), head = el("p", row.at ? `${row.market}، ${row.at}` : row.market);
+            head.className = "tb-decision-head";
+            line.append(head, el("p", row.text));
+            if (row.answer) line.append(el("small", row.answer));
+            return line;
+        }));
+    }
     function render() {
         const tones = Object.keys(MARKETS).map(renderMarket), power = $("tb-power"), enabled = Boolean(state?.enabled), running = enabled && !state.halted;
         const accounts = state?.accounts ?? [], lost = (state?.accounts ?? (state ? [state] : [])).some(account => account.reconciliationRequired);
@@ -92,6 +105,7 @@ window.tradingBotUI = (() => {
             : !running ? "البوت متوقف ولا يفتح صفقات جديدة."
             : flow === "on" ? "البوت يعمل." : flow === "wait" ? "البوت مشغّل، وينتظر اتصال MT5 على الكمبيوتر." : "البوت مشغّل، والسوقان متوقفان.";
         renderAccount(enabled);
+        renderDecision(enabled);
         renderReport(accounts);
         $("tb-order").hidden = !enabled || state.mode !== "demo" || state.automatic === true;
     }

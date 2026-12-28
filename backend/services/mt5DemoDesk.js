@@ -51,7 +51,7 @@ function symbolLimits(env) {
 
 // gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
 function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true }) {
-    const symbols = [...limits.keys()], notes = new Map();
+    const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     let day = null;
     const feed = createDemoFeed({ symbols, clock, mode });
@@ -107,8 +107,15 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         return settle(symbol);
     }
 
-    // Uses the agent's answer. Everything is checked again, because the price has moved on since the question.
+    // Keeps how the question ended for the owner's page, where the next minute's note would replace it.
     function settle(symbol) {
+        const { side } = pending.get(symbol).signal, decision = useAnswer(symbol);
+        if (!pending.has(symbol)) answers.set(symbol, { at: new Date(clock()).toISOString(), side, decision });
+        return decision;
+    }
+
+    // Uses the agent's answer. Everything is checked again, because the price has moved on since the question.
+    function useAnswer(symbol) {
         const { key, signal, asked } = pending.get(symbol), { waiting, problem, decision } = agent.answer(key);
         if (waiting) return "waiting for the AI agent";
         pending.delete(symbol);
@@ -153,7 +160,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
             open: orders.filter(order => order.status === "filled" && order.closed_at === null).map(short),
             lastResults: orders.filter(order => order.closed_at !== null).slice(0, 4).map(order => short(order) + " " + order.profit) };
     }
-    const markets = () => symbols.map(symbol => ({ symbol, status: feed.view(symbol).status, ...notes.get(symbol) }));
+    // After a restart a demo account shows the saved reply. It may come from another account, so a real one never does.
+    const lastAnswer = symbol => answers.get(symbol) ?? (mode === "demo" ? agent.last(symbol) : null);
+    const markets = () => symbols.map(symbol => ({ symbol, status: feed.view(symbol).status, ...notes.get(symbol), answer: lastAnswer(symbol) }));
     return { account: { mode, ...account }, readiness: () => readiness(bridge.record(), clock()), strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state };
 }
 
