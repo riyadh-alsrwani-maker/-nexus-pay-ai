@@ -1,6 +1,6 @@
 ﻿#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.09"
+#property version   "1.10"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -19,6 +19,8 @@ enum DAILY_PROFIT {
    PROFIT_50000 = 50000  // 50,000%
   };
 input string SharedSecret      = "";                     // >>> الصق المفتاح السري هنا (64 خانة) <<<
+input bool   GoldOnVps         = true;                   // تشغيل الذهب على استضافة MetaTrader (على الكمبيوتر يُستخدم الزر)
+input bool   BitcoinOnVps      = false;                  // تشغيل البيتكوين على استضافة MetaTrader (على الكمبيوتر يُستخدم الزر)
 input string ServerUrl         = "https://nexus-pay-ai-production.up.railway.app";  // Origin only: no path, no trailing slash
 input int    PollSeconds       = 10;                     // How often to send prices and ask for orders
 input int    MaxSlippagePoints = 20;                     // Maximum deviation allowed when filling
@@ -283,7 +285,24 @@ void ReportFailure(const string id, const string reason)
 // One button for gold and one for bitcoin. Each choice is saved per account and
 // magic number, so ON survives restarts until the user switches that market off
 // or removes the EA. The first start of each is OFF.
+// MetaTrader VPS has no screen and is not promised to copy saved choices, so there the
+// GoldOnVps and BitcoinOnVps inputs decide. The owner page can still stop each market.
 bool setupReady = false;
+
+bool OnVps()
+  {
+   return TerminalInfoInteger(TERMINAL_VPS) != 0;
+  }
+
+// Shows the state on the chart. On the VPS nobody sees the chart, so each change goes to the log.
+void Tell(const string status)
+  {
+   static string last = "";
+   Comment(status);
+   if(OnVps() && status != last)
+      Print(status);
+   last = status;
+  }
 
 string BotButton(const bool gold)
   {
@@ -302,17 +321,23 @@ string BotKey(const bool gold)
 
 bool BotSaved(const bool gold)
   {
+   if(OnVps())
+      return gold ? GoldOnVps : BitcoinOnVps;
    return GlobalVariableCheck(BotKey(gold)) && GlobalVariableGet(BotKey(gold)) == 1.0;
   }
 
 void SaveBot(const bool gold, const bool on)
   {
+   if(OnVps())
+      return;
    GlobalVariableSet(BotKey(gold), on ? 1.0 : 0.0);
    GlobalVariablesFlush();
   }
 
 bool BotPressed(const bool gold)
   {
+   if(OnVps())
+      return BotSaved(gold);
    return ObjectFind(0, BotButton(gold)) >= 0 && ObjectGetInteger(0, BotButton(gold), OBJPROP_STATE) != 0;
   }
 
@@ -336,7 +361,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.09 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.10 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -504,6 +529,8 @@ void PaintBotButton(const bool gold)
 
 void PaintBotButtons()
   {
+   if(OnVps())
+      return;
    PaintBotButton(true);
    PaintBotButton(false);
    ChartRedraw();
@@ -530,6 +557,8 @@ bool CreateBotButton(const bool gold)
 
 bool CreateBotButtons()
   {
+   if(OnVps())
+      return true;
    const bool created = CreateBotButton(true) && CreateBotButton(false);
    PaintBotButtons();
    return created;
@@ -544,7 +573,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    SaveBot(gold, on);
    ObjectSetInteger(0, BotButton(gold), OBJPROP_STATE, on);
    if(setupReady)
-      Comment(BotStatus() + (on ? "Waiting for the next check" : "No new orders for the market that is off"));
+      Tell(BotStatus() + (on ? "Waiting for the next check" : "No new orders for the market that is off"));
    PrintFormat("MIRACLE: %s bot is %s", gold ? "gold" : "bitcoin", on ? "switched ON by the user" : "OFF");
    PaintBotButtons();
   }
@@ -821,13 +850,13 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Comment(status == 503 ? "MIRACLE 1.09 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.09 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.09 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.10 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.10 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.10 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
-   Comment(BotStatus() + "Execution server responded");
+   Tell(BotStatus() + "Execution server responded");
    if(StringFind(response, "RECONCILE ") == 0)
      {
       ReconcileFill(StringSubstr(response, 10, 12));
@@ -1069,7 +1098,7 @@ bool CheckSetup()
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.09 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.10 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1079,7 +1108,7 @@ bool CheckSetup()
    lastIssues = "";
    setupReady = true;
    PaintBotButtons();
-   Comment(BotStatus() + "Local settings valid");
+   Tell(BotStatus() + "Local settings valid");
    PrintFormat("NexusBridge started on a %s account. Allow %s under Tools > Options > Expert Advisors > Allow WebRequest.",
                AccountMode(), ServerUrl);
    return true;
@@ -1118,19 +1147,19 @@ void OnDeinit(const int reason)
 
 void OnTimer()
   {
-   if(ObjectFind(0, BotButton(true)) < 0 || ObjectFind(0, BotButton(false)) < 0)
+   if(!OnVps() && (ObjectFind(0, BotButton(true)) < 0 || ObjectFind(0, BotButton(false)) < 0))
       CreateBotButtons();
    if(!setupReady && !CheckSetup())
       return;
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Comment("MIRACLE 1.09 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.10 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Comment("MIRACLE 1.09 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.10 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1139,7 +1168,7 @@ void OnTimer()
    if(!BotEnabled(true) && !BotEnabled(false))
      {
       PaintBotButtons();
-      Comment(BotStatus() + "No new orders");
+      Tell(BotStatus() + "No new orders");
       return;
      }
    double worst;
@@ -1148,7 +1177,7 @@ void OnTimer()
    if(!allowed)
      {
       const DAY_PAUSE pause = DailyPause();
-      Comment(pause == DAY_LOSS ? BotStatus() + "Daily loss limit reached. Resumes next broker day" :
+      Tell(pause == DAY_LOSS ? BotStatus() + "Daily loss limit reached. Resumes next broker day" :
               pause == DAY_PROFIT ? BotStatus() + "Daily profit target reached. Resumes next broker day" :
               BotStatus() + "Today's result is unavailable. No new orders");
       return;
@@ -1163,5 +1192,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Comment("MIRACLE 1.09 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.10 | Algorithmic trading permission is disabled");
   }
