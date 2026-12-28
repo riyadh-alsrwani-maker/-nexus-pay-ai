@@ -2,17 +2,16 @@
 
 // Trading academy: access codes sold as digital products, server-side lesson access, and questions to the AI professor.
 // Codes and session tokens are stored as SHA-256 digests; a code is shown to the owner once, when it is created.
-const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const { randomBytes, randomUUID } = require("node:crypto");
+const { newCode: createCode, normalizeCode: normalize, digest } = require("./accessCode");
 const { plans, lessons, english } = require("./academyCurriculum");
 const makeQrCode = require("qrcode-generator");
 const { normalizeSaudiIban } = require("./ownerBank");
 const { validateAddress } = require("./ownerWallets");
 
 const DAY = 86_400_000;
-const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no 0/O, 1/I/L or U
 const QUESTIONS_PER_DAY = 10;
 const DEVICES = 3;
-const digest = value => createHash("sha256").update(value).digest("hex");
 const SAR_PER_USD = 3.75; // official peg
 const PAID = [...plans.filter(plan => plan.price > 0).map(plan => plan.id), "weekly"]; // weekly is no longer sold; a request opened before still gets its code
 
@@ -20,12 +19,7 @@ class AcademyError extends Error {
     constructor(status, message) { super(message); this.status = status; }
 }
 
-function newCode() {
-    const chars = [];
-    while (chars.length < 15) for (const byte of randomBytes(24)) if (byte < 240 && chars.length < 15) chars.push(ALPHABET[byte % 30]);
-    return "MRC-" + [0, 5, 10].map(i => chars.slice(i, i + 5).join("")).join("-");
-}
-const normalize = value => (typeof value === "string" && value.length <= 40 ? value.trim().toUpperCase().replace(/[\s‐-―]+/g, "-") : "");
+const newCode = () => createCode("MRC");
 
 // The IBAN lives only in the server's variables (this repository is public) and shows only when the owner switches it on.
 function academyBank(env = process.env) {

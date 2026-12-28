@@ -29,7 +29,7 @@ function question(symbol, signal, candles, quote, mind) {
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
         "The server fixes the volume, stop (2 ATR), target and spread limits.",
         "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
-        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","why":string}. Write why in Arabic, one short sentence.',
+        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
         JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
             burstInAtr: Number(signal.moveAtr.toFixed(2)), volumeAgainstUsual: Number(signal.volumeRatio.toFixed(2)),
             changeInAtr: { minutes15: change(15), minutes30: change(30), minutes60: change(60) }, brokenLevel: signal.level,
@@ -51,8 +51,9 @@ function parseDecision(text, side) {
     try { data = JSON.parse(fence ? fence[1] : raw); } catch { return null; }
     const why = typeof data?.why === "string" ? data.why.replace(/\s+/g, " ").trim().slice(0, 200) : "";
     if (!why) return null;
-    if (data.action === "wait") return { action: "wait", why };
-    return data.action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action: "enter", risk: data.risk, why } : null;
+    const action = String(data.action).toLowerCase(); // the model may change the capitals
+    if (action === "wait") return { action, why };
+    return action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action, risk: data.risk, why } : null;
 }
 
 // runtime: the owner's automation model ({ activeOwnerId, ready, submit, result }).
@@ -73,17 +74,22 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         return row ? { at: new Date(row.at).toISOString(), side: row.direction, decision: CHOSE[row.action] + row.why, saved: true } : null;
     }
     let day = null, used = 0;
+    // Whether a question could be asked now: the model is on and the day's questions are not used up.
+    function available() {
+        const today = Math.floor(clock() / 86_400_000);
+        if (today !== day) { day = today; used = 0; }
+        return Boolean(runtime?.activeOwnerId()) && Boolean(runtime.ready()) && used < DAILY_QUESTIONS;
+    }
 
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
     function ask(symbol, signal, candles, quote) {
         const now = clock(), key = [symbol, signal.side, candles.at(-1).time].join(":");
         if (asked.has(key)) return key;
         for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
-        const today = Math.floor(now / 86_400_000);
-        if (today !== day) { day = today; used = 0; }
-        const owner = runtime?.activeOwnerId();
-        if (!owner || !runtime.ready() || used >= DAILY_QUESTIONS) return null;
-        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }));
+        if (!available()) return null;
+        const owner = runtime.activeOwnerId();
+        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }),
+            { decisionRisks: RISK_LEVELS[signal.side] });
         if (!task) return null;
         used++;
         asked.set(key, { owner, task, at: now, side: signal.side, symbol });
@@ -99,7 +105,7 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
         return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
     }
-    return { ask, answer, mind, last };
+    return { ask, answer, mind, last, available };
 }
 
 module.exports = { createDemoAgent, parseDecision, RISK_LEVELS, LOWEST_RISK };

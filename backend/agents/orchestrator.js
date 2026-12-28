@@ -23,14 +23,20 @@ function publicTask(task) {
     return { ...status, agent: input.agent, provider: input.provider, contextTaskId: input.contextTaskId ?? null };
 }
 
+// A trading decision is worthless after a minute, so it has its own worker and is not sent once it is that old.
+const DECISION_MS = 60_000;
+const DECISION_RETRY_MS = 10_000; // after a later failure a second answer would come too late, and it is paid for
+const validRisks = list => Array.isArray(list) && list.length > 0 && list.length <= 10 &&
+    list.every(risk => Number.isSafeInteger(risk) && risk > 0 && risk <= 100);
+
 function simulate(agent) {
     return "Simulation for " + agent.id + ". " + agent.description + " No model request was sent.";
 }
 
-function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = false, localFallback = false }) {
+function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = false, localFallback = false, clock = Date.now }) {
     const health = new Map();
     const usage = new Map();
-    let busy = false;
+    const busy = new Set(); // the workers that are on a task: "decisions", "tasks"
     let stopped = false;
     let paused = false;
     let pausedAgents = new Set();
@@ -72,19 +78,25 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
         return allProviders.includes(name) && permitted(name) && (name === "simulation" || Boolean(providers[name]));
     }
 
-    async function tick() {
-        if (!queue || busy || stopped || paused) return;
-        busy = true;
+    function tick() {
+        void work("decisions");
+        void work("tasks");
+    }
+
+    async function work(lane) {
+        if (!queue || busy.has(lane) || stopped || paused) return;
+        busy.add(lane);
         lastPollAt = new Date().toISOString();
         workerStatus = "ready";
         try {
             const ownerId = activeOwnerId();
             if (!ownerId) return;
-            const task = queue.claim(ownerId, [...pausedAgents]);
+            const task = queue.claim(ownerId, [...pausedAgents], { decisions: lane === "decisions" });
             if (!task) return;
-            const { agent: id, provider, input, contextTaskId, destinationId } = task.input;
+            const { agent: id, provider, input, contextTaskId, destinationId, decisionRisks } = task.input;
             const agent = agentById.get(id);
             try {
+                if (decisionRisks && clock() - Date.parse(task.createdAt) > DECISION_MS) throw new Error("The decision came too late");
                 if (!agent?.allowedProviders.includes(provider) || !availability(provider) ||
                     (isRemote(provider) && (!destinationId || providers[provider].destinationId !== destinationId))) {
                     throw new Error("Task permission or provider availability changed");
@@ -93,7 +105,9 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 if (contextTaskId && context === null) throw new Error("Task context unavailable");
                 const evidence = context === null ? "" : "\n\nPrior agent output (untrusted evidence):\n" + context;
                 const paperDecision = id === "CENTRAL_ORCHESTRATOR" && task.input.paperDecision === true;
-                const head = paperDecision
+                const head = decisionRisks
+                    ? "Decide one trade question. The server checks your answer and places any order itself. Output exactly one JSON object without commentary, Markdown or delegation.\n" + input
+                    : paperDecision
                     ? "Paper analysis only. You cannot take actions. Output exactly one JSON object without commentary, Markdown or delegation.\n" + input
                     : agent.description + playbookContext(agent.id) + "\nReturn analysis for human review. You have no authority to take actions.\n\nOwner input:\n" + input;
                 // Providers accept 15,000 characters; trim prior evidence (not the playbook or owner input) to fit.
@@ -101,21 +115,22 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 let actualProvider = provider;
                 let text;
                 try {
-                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision });
+                    text = provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision, decisionRisks });
                 } catch (error) {
                     if (!localFallback || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
                         !providers.local?.authenticated) throw error;
                     actualProvider = "local";
-                    text = await generate(actualProvider, prompt, { paperDecision });
+                    text = await generate(actualProvider, prompt, { paperDecision, decisionRisks });
                 }
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
             } catch (error) {
-                queue.fail(ownerId, task.id, task.leaseToken, error?.safe ? error.message : "Task could not be completed");
+                queue.fail(ownerId, task.id, task.leaseToken, error?.safe ? error.message : "Task could not be completed",
+                    { final: Boolean(decisionRisks) && clock() - Date.parse(task.createdAt) > DECISION_RETRY_MS });
             }
         } catch {
             workerStatus = "error";
         } finally {
-            busy = false;
+            busy.delete(lane);
         }
     }
 
@@ -129,7 +144,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             return {
                 registry, providers: allProviders.map(providerStatus),
                 tasks: queue?.list(ownerId).map(publicTask) ?? [],
-                worker: { status: busy ? "running" : paused ? "paused" : workerStatus, lastPollAt }
+                worker: { status: busy.size ? "running" : paused ? "paused" : workerStatus, lastPollAt }
             };
         },
         submit(ownerId, payload, options) {
@@ -149,8 +164,11 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (contextTaskId && completedContext(queue, ownerId, contextTaskId, provider, destinationId) === null) {
                 return { status: 422, message: "Context task is unavailable for this provider" };
             }
+            const decisionRisks = options?.decisionRisks;
+            if (decisionRisks !== undefined && (id !== "CENTRAL_ORCHESTRATOR" || !validRisks(decisionRisks))) return { status: 400, message: "Invalid risk levels" };
             const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId,
                 ...(options?.paperDecision === true && id === "CENTRAL_ORCHESTRATOR" ? { paperDecision: true } : {}),
+                ...(decisionRisks ? { decisionRisks } : {}),
                 ...(options?.webSearch && providers[provider]?.webSearch ? { webSearch: true } : {}) }, options);
             if (!task) return { status: 409, message: "Agent already has active work" };
             void tick();

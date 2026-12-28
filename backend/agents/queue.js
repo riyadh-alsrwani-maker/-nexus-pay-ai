@@ -150,6 +150,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     const pick = db.prepare(`
         SELECT id FROM agent_jobs WHERE owner_id = ? AND status = 'queued' AND attempts < ?
         AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value = json_extract(agent_jobs.input, '$.agent'))
+        AND (? IS NULL OR (json_type(input, '$.decisionRisks') IS NOT NULL) = ?)
         ORDER BY created_at, rowid LIMIT 1
     `);
     const acquire = db.prepare(`
@@ -166,7 +167,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     `);
     const recordFailure = db.prepare(`
         UPDATE agent_jobs SET
-            status = CASE WHEN attempts >= @maxAttempts THEN 'failed' ELSE 'queued' END,
+            status = CASE WHEN @final OR attempts >= @maxAttempts THEN 'failed' ELSE 'queued' END,
             lease_token = NULL, lease_until = NULL, error = @reason, updated_at = @now
         WHERE owner_id = @ownerId AND id = @id AND status = 'running'
             AND lease_token = @leaseToken AND lease_until > @now
@@ -186,10 +187,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         if (restarted) audit(ownerId, "manually_requeued", id, now);
         return jobFromRow(restarted) || null;
     });
-    const claimNext = db.transaction((ownerId, pausedAgents) => {
+    const claimNext = db.transaction((ownerId, pausedAgents, decisions) => {
         const now = clock();
         recoverLeases(ownerId, now);
-        const job = pick.get(ownerId, maxAttempts, JSON.stringify(pausedAgents));
+        const job = pick.get(ownerId, maxAttempts, JSON.stringify(pausedAgents), decisions, decisions);
         if (!job) return null;
         const leaseToken = randomUUID();
         acquire.run(leaseToken, now + leaseMs, now, ownerId, job.id);
@@ -261,20 +262,21 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             return retryJob.immediate(ownerId, id, clock());
         },
-        claim(ownerId, pausedAgents = []) {
+        // decisions: true takes only trading decisions, false only other tasks. Without it, whichever is oldest.
+        claim(ownerId, pausedAgents = [], { decisions } = {}) {
             requireOwner(ownerId);
-            return claimNext.immediate(ownerId, pausedAgents);
+            return claimNext.immediate(ownerId, pausedAgents, decisions === undefined ? null : Number(decisions));
         },
         complete(ownerId, id, leaseToken, result) {
             requireOwner(ownerId);
             return transition.immediate(finish, { ownerId, id, leaseToken, result: encode(result), now: clock() });
         },
-        fail(ownerId, id, leaseToken, reason) {
+        fail(ownerId, id, leaseToken, reason, { final = false } = {}) {
             requireOwner(ownerId);
             if (typeof reason !== "string" || !reason.trim() || reason.length > 500) {
                 throw new TypeError("Queue failure reason must contain 1 to 500 characters");
             }
-            return transition.immediate(recordFailure, { ownerId, id, leaseToken, reason, maxAttempts, now: clock() });
+            return transition.immediate(recordFailure, { ownerId, id, leaseToken, reason, maxAttempts, final: final ? 1 : 0, now: clock() });
         },
         close() {
             db.close();

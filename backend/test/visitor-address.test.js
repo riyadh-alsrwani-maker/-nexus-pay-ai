@@ -24,6 +24,8 @@ test("on Railway one busy visitor does not use up the allowance of the others, a
     for (let n = 0; n < 100; n++) assert.equal(await visit("203.0.113.7"), 404);
     assert.equal(await visit("203.0.113.7"), 429);
     assert.equal(await visit("203.0.113.8"), 404);
+    const pass = await fetch(`http://127.0.0.1:${server.address().port}/api/bot-pass/status`, { method: "POST", headers: { "x-forwarded-for": "203.0.113.7, 192.0.2.1" } });
+    assert.notEqual(pass.status, 429, "the bot pass page has its own limits");
     assert.equal(await visit("198.51.100.1, 203.0.113.7"), 429, "an address the visitor wrote is ignored");
     assert.doesNotMatch(errors.join("\n"), /X-Forwarded-For/i);
 });

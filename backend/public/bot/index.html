@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بوت الذهب من MIRACLE، ليوم أو أسبوع</title>
+<meta name="description" content="بوت ذهب تختبره على حساب MT5 تجريبي ليوم أو أسبوع. مدتك تبدأ عند التفعيل وتنتهي وحدها. التداول قد يؤدي إلى خسارة رأس المال.">
+<meta name="theme-color" content="#e4b548">
+<link rel="icon" type="image/png" href="/site/favicon.png">
+<link rel="stylesheet" href="/bot/bot.css">
+<script src="/bot/bot.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#activate">انتقل إلى التفعيل</a>
+<header class="hero">
+<div class="top"><a class="brand" href="/" dir="ltr">MIRACLE</a><a class="have-code" href="#activate">لدي رمز</a></div>
+<div class="hero-body">
+<div class="hero-copy">
+<h1>بوت الذهب، ليوم أو أسبوع</h1>
+<p>تختبره على حساب تجريبي. مدتك تبدأ عند التفعيل وتنتهي وحدها.</p>
+<a class="action" href="#plans">اختر مدتك</a>
+</div>
+<svg class="dial" id="hero-dial" viewBox="-110 -110 220 220" role="img" aria-label="ساعة من 24 علامة، علامة لكل ساعة من اشتراك اليوم"></svg>
+</div>
+</header>
+
+<main>
+<section class="how" aria-labelledby="how-title">
+<h2 id="how-title">كيف يقرر البوت؟</h2>
+<ol>
+<li><h3>يراقب</h3><p>يقرأ سعر الذهب باستمرار، ويبحث عن حركة قوية مع حجم تداول مرتفع.</p></li>
+<li><h3>يسأل</h3><p>يعرض الفرصة على الذكاء الاصطناعي، فيوافق أو يختار الانتظار.</p></li>
+<li><h3>ينفّذ</h3><p>يرسل الأمر إلى MT5 ومعه وقف خسارة وهدف.</p></li>
+</ol>
+<p class="aside">قد تمر ساعات، أو يوم كامل، دون أي صفقة. هذا طبيعي.</p>
+</section>
+
+<section class="risk" aria-labelledby="risk-title">
+<h2 id="risk-title">البوت قد يخسر</h2>
+<p class="lead">التداول قد يؤدي إلى خسارة رأس المال. لا يوجد لدينا سجل نتائج كافٍ بعد، ولذلك لن تجد هنا رقم ربح.</p>
+<dl>
+<div><dt>ما نضعه من حدود</dt><dd>حجم 0.01 لوت لكل صفقة، ووقف خسارة مع كل أمر، وتوقف عن الصفقات الجديدة عند خسارة 5% في اليوم.</dd></div>
+<div><dt>ما لا تمنعه الحدود</dt><dd>قد يقفز السعر فوق وقف الخسارة، وقد تتأخر الأوامر عند انقطاع الإنترنت، وقد يخطئ الذكاء الاصطناعي.</dd></div>
+</dl>
+</section>
+
+<section class="demo" aria-labelledby="demo-title">
+<h2 id="demo-title">التجريبي أولًا</h2>
+<p class="lead">الاشتراك يعمل على حساب MT5 تجريبي فقط. ترى قراراته بأسعار السوق، والمال وهمي.</p>
+<p>الحساب الحقيقي مقفل هنا. ونتيجة الحساب التجريبي لا تضمن النتيجة نفسها بمال حقيقي.</p>
+</section>
+
+<section class="plans" id="plans" aria-labelledby="plans-title">
+<h2 id="plans-title">اختر مدتك</h2>
+<div class="plan-pair">
+<article><h3>يوم</h3><p class="price"><b>100</b> ريال</p><p>24 ساعة من لحظة التفعيل.</p><a class="action" id="buy-day" hidden>اشترِ اليوم</a><p class="closed" id="closed-day">الشراء غير مفتوح بعد.</p></article>
+<article><h3>أسبوع</h3><p class="price"><b>500</b> ريال</p><p>7 أيام من لحظة التفعيل، أي أقل بـ 200 ريال من شراء سبعة أيام.</p><a class="action" id="buy-week" hidden>اشترِ الأسبوع</a><p class="closed" id="closed-week">الشراء غير مفتوح بعد.</p></article>
+</div>
+<p class="aside">كل رمز لحساب واحد وللذهب فقط. الاشتراك لا يتجدد، ولا يُسحب منك شيء بعد انتهائه.</p>
+</section>
+
+<section class="activate" id="activate" aria-labelledby="activate-title">
+<div class="prepare">
+<h2 id="activate-title">فعّل رمزك</h2>
+<p>جهّز MT5 قبل التفعيل حتى لا يضيع من وقتك شيء.</p>
+<ol>
+<li>افتح MT5 على الكمبيوتر، وادخل بحساب تجريبي من Tickmill أو GTC.</li>
+<li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.10.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
+<li>من Tools ثم Options ثم Expert Advisors، اسمح بالرابط <code dir="ltr">https://nexus-pay-ai-production.up.railway.app</code></li>
+<li>افتح شارت الذهب XAUUSD على M1، وضع البوت عليه.</li>
+</ol>
+</div>
+<div class="panel">
+<form id="form">
+<label for="code">رمز الاشتراك</label>
+<input id="code" name="code" dir="ltr" autocomplete="off" spellcheck="false" maxlength="40" placeholder="BOT-XXXXX-XXXXX-XXXXX" required>
+<label for="login">رقم الحساب التجريبي</label>
+<input id="login" name="login" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off" title="أرقام فقط" required>
+<label for="server">الخادم</label>
+<select id="server" name="server" dir="ltr" required><option>Tickmill-Demo</option><option>GTCGlobalTrade-Demo</option></select>
+<label class="agree"><input type="checkbox" name="accepted" required><span>أفهم أن البوت قد يخسر، وأنه للحساب التجريبي فقط.</span></label>
+<button class="action" type="submit">ابدأ مدتي الآن</button>
+<p class="hint">لا تكتب كلمة مرور MT5 هنا. لن نطلبها.</p>
+</form>
+<div id="pass" hidden>
+<svg class="dial" id="pass-dial" viewBox="-110 -110 220 220" aria-hidden="true"></svg>
+<p class="left-label" id="left-label">الوقت المتبقي</p>
+<p class="left" id="left" role="timer" dir="ltr"></p>
+<p id="ends"></p>
+<p id="terminal" role="status"></p>
+<p id="trades"></p>
+<div id="key-box"><label for="key">مفتاحك، الصقه في SharedSecret</label>
+<input id="key" dir="ltr" readonly><button id="copy" type="button">انسخ المفتاح</button>
+<p class="hint">اكتب رقم حسابك في ExecutionLogin، ثم اضغط زر الذهب وزر Algo Trading. لا تشارك المفتاح مع أحد.</p></div>
+<button id="leave" type="button">اخرج من هذا الجهاز</button>
+</div>
+<p id="message" class="message" role="alert" hidden></p>
+</div>
+</section>
+</main>
+
+<footer>
+<p>محتوى تعليمي، والتداول قد يؤدي إلى خسارة رأس المال. MIRACLE ليست مؤسسة سوق مالية مرخصة، ولا تقدم استشارات استثمارية.</p>
+</footer>
+</body>
+</html>
