@@ -63,6 +63,9 @@
 }
 
 .tb-error { max-inline-size: 40rem; margin-inline: auto !important; padding: .75rem 1rem; border: 1px solid var(--tb-stop); border-radius: .6rem; color: var(--tb-stop) }
+.tb-decision { max-inline-size: 40rem; margin: 0 auto 1.5rem }
+.tb .tb-decision h3 { margin-block-start: 0 }
+.tb .tb-decision-head { font-weight: 600 }
 .workspace-section.tb details { max-inline-size: 40rem; margin: 0 auto; padding: 0; background: none; border: 0 solid var(--tb-line); border-block-start-width: 1px; border-radius: 0 }
 .tb summary { min-block-size: 3rem; padding-block: .7rem; font-weight: 600; color: var(--tb-soft) }
 .tb summary:hover, .tb details[open] summary { color: var(--tb-ink) }

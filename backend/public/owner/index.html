@@ -30,8 +30,9 @@
 <link rel="stylesheet" href="/owner/command-room.css?v=study-1">
 <script src="/owner/command-room.js?v=study-2" defer></script>
 <script src="/owner/command-lab.js" defer></script>
-<link rel="stylesheet" href="/owner/trading-bot.css?v=core-1">
-<script src="/owner/trading-bot.js?v=scalp-1" defer></script>
+<link rel="stylesheet" href="/owner/trading-bot.css?v=decision-1">
+<script src="/owner/trading-bot-decision.js" defer></script>
+<script src="/owner/trading-bot.js?v=decision-1" defer></script>
 <script src="/owner/trading-bot-core.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
@@ -310,6 +311,9 @@
 <button id="tb-bitcoin" class="tb-market" type="button" role="switch" aria-checked="false" disabled><b>BTC</b><span id="tb-bitcoin-state"></span><i aria-hidden="true"></i></button>
 </div></div>
 <p id="tb-error" class="tb-error" role="alert" hidden></p>
+<section id="tb-decision" class="tb-decision" aria-labelledby="tb-decision-title" hidden>
+<h3 id="tb-decision-title">آخر قرار للبوت</h3><ul id="tb-decision-lines"></ul>
+</section>
 <details id="tb-details"><summary>التفاصيل</summary>
 <div id="tb-report"></div>
 <h3>آخر الأوامر</h3><ul id="tb-orders" class="tb-lines"></ul>

@@ -346,6 +346,48 @@ test("gold and bitcoin on every account share one memory that survives a restart
     } finally { third.close(); db.close(); }
 });
 
+test("the agent's last answer stays readable after later minutes and after a restart", () => {
+    const db = new Database(":memory:"), h = openDesk({ db, model: fakeModel(says({ action: "wait", why: "متضارب" })) });
+    const gold = desk => desk.desks[0].markets().find(market => market.symbol === "XAUUSD");
+    const waited = { at: new Date(START).toISOString(), side: "sell", decision: "the AI agent chose to wait: متضارب" };
+    assert.equal(gold(h.desk).answer, null, "nothing was asked yet");
+    h.report(0, "XAUUSD", { direction: -1 });
+    assert.deepEqual(gold(h.desk).answer, waited);
+    h.advance(60_000);
+    h.report(0, "XAUUSD", { burst: false });
+    assert.equal(gold(h.desk).decision, "no momentum");
+    assert.deepEqual(gold(h.desk).answer, waited);
+    assert.equal(h.desk.desks[0].markets().find(market => market.symbol === "BTCUSDT").answer, null, "each market has its own");
+    h.desk.close();
+    const again = createDemoDesk({ db, secret, runtime: fakeModel(), env, clock: () => START + 120_000, ledgerPath: () => ":memory:" });
+    try { assert.deepEqual(gold(again).answer, { ...waited, saved: true }, "read from the saved decisions"); }
+    finally { again.close(); db.close(); }
+});
+
+test("a real account never shows a reply saved from another account", () => {
+    const db = new Database(":memory:"), live = { NEXUS_MT5_LIVE_AGENT_ENABLED: "true", NEXUS_MT5_LIVE_EA_SECRET: "live-desk-test-" + "b".repeat(40),
+        NEXUS_MT5_LIVE_ACCOUNTS: JSON.stringify([{ login: "333", server: "Tickmill-Live" }]) };
+    const h = openDesk({ db, env: live });
+    try {
+        db.prepare("INSERT INTO mt5_demo_decisions VALUES ('k', ?, 'XAUUSD', 'buy', 'enter', 5, 'زخم')").run(START);
+        const answers = mode => h.desk.desks.filter(desk => desk.account.mode === mode).map(desk => desk.markets().find(market => market.symbol === "XAUUSD").answer);
+        assert.equal(answers("demo")[0].decision, "the AI agent chose to enter: زخم");
+        assert.deepEqual(answers("live"), [null]);
+    } finally { h.close(); }
+});
+
+test("a missing answer is kept as the last answer, but a question still open is not", () => {
+    const h = openDesk({ model: fakeModel({ status: "running" }) }), gold = () => h.desk.desks[0].markets().find(market => market.symbol === "XAUUSD");
+    try {
+        h.report(0, "XAUUSD");
+        assert.equal(gold().decision, "waiting for the AI agent");
+        assert.equal(gold().answer, null);
+        h.advance(61_000);
+        h.report(0, "XAUUSD", { burst: false });
+        assert.deepEqual(gold().answer, { at: new Date(START + 61_000).toISOString(), side: "buy", decision: "the AI agent did not answer in time" });
+    } finally { h.close(); }
+});
+
 test("without a model, or after the day's questions are used, nothing is asked and nothing trades", () => {
     const h = openDesk({ model: { ...fakeModel(), ready: () => false } });
     try {

@@ -10,6 +10,7 @@ const RISK_LEVELS = Object.freeze({ buy: [5, 10, 15, 20, 30, 50], sell: [5, 10, 
 const LOWEST_RISK = 5;
 const MAX_QUESTION = 4000;
 const REMEMBERED = 6;
+const CHOSE = Object.freeze({ wait: "the AI agent chose to wait: ", enter: "the AI agent chose to enter: " });
 // What the code noticed, in words. Signals without a rule are momentum bursts.
 const SETUPS = Object.freeze({
     momentum: "A fast one-minute momentum burst was detected.",
@@ -65,6 +66,12 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
     const recall = db.prepare("SELECT at, symbol, direction, action, risk, why FROM mt5_demo_decisions ORDER BY at DESC, rowid DESC LIMIT ?");
     const mind = (limit = REMEMBERED) => ({ accounts: accounts(), decisions: recall.all(limit).map(({ at, why, risk, ...rest }) =>
         ({ minutesAgo: Math.round((clock() - at) / 60_000), ...rest, ...(risk === null ? {} : { risk }), why: why.slice(0, 80) })) });
+    const latest = db.prepare("SELECT at, direction, action, why FROM mt5_demo_decisions WHERE symbol = ? ORDER BY at DESC, rowid DESC LIMIT 1");
+    // The newest saved decision for a market, for the owner's page after a restart. Null when there is none.
+    function last(symbol) {
+        const row = latest.get(symbol);
+        return row ? { at: new Date(row.at).toISOString(), side: row.direction, decision: CHOSE[row.action] + row.why, saved: true } : null;
+    }
     let day = null, used = 0;
 
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
@@ -92,7 +99,7 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
         return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
     }
-    return { ask, answer, mind };
+    return { ask, answer, mind, last };
 }
 
 module.exports = { createDemoAgent, parseDecision, RISK_LEVELS, LOWEST_RISK };
