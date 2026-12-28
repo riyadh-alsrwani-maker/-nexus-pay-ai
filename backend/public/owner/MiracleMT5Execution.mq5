@@ -1,6 +1,6 @@
 ﻿#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.10"
+#property version   "1.11"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -28,7 +28,7 @@ input long   MagicNumber       = 20260101;               // Marks trades opened 
 input double MaxLotsGuard      = 0.01;                   // Local volume cap, independent of the server
 input bool AllowRealAccount = false;
 input long ExecutionLogin = 0; // Your MT5 account number
-input string AllowedServers = "GTCGlobalTrade-Server,GTCGlobalTrade-Demo,Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
+input string AllowedServers = "Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
 input string BitcoinSymbols = "BTCUSDT,BTCUSD"; // The first one this broker has is used
 input string GoldSymbols = "XAUUSD";            // The first one this broker has is used
 input double MaxSpreadPrice = 50.0; // Bitcoin: largest ask minus bid, in price units
@@ -361,7 +361,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.10 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.11 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -850,9 +850,9 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Tell(status == 503 ? "MIRACLE 1.10 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.10 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.10 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.11 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.11 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.11 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
@@ -1098,7 +1098,7 @@ bool CheckSetup()
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.10 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.11 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1154,12 +1154,12 @@ void OnTimer()
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Tell("MIRACLE 1.10 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.11 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Tell("MIRACLE 1.10 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.11 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1192,5 +1192,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Tell("MIRACLE 1.10 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.11 | Algorithmic trading permission is disabled");
   }

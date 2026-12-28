@@ -13,7 +13,7 @@ input long   MagicNumber       = 20260101;               // Marks trades opened 
 input double MaxLotsGuard      = 0.01;                   // Local volume cap, independent of the server
 input bool AllowRealAccount = false;
 input long ExecutionLogin = 0;
-input string ExecutionServer = "GTCGlobalTrade-Server";
+input string ExecutionServer = "";
 input double MaxSpreadPrice = 0.0; // Difference between ask and bid in price units
 input double MaxLossAtStop = 0.0;  // Estimated loss at stop in account currency
 
