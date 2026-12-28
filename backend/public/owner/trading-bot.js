@@ -14,6 +14,21 @@ window.tradingBotUI = (() => {
         net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
         drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
         unknown: c => `أوامر مجهولة النتيجة ${c.value}` };
+    // One arc for each condition: green when it is met. The words beside it carry the same count.
+    function readinessRing(checks) {
+        const SVG = "http://www.w3.org/2000/svg", box = el("div"), ring = document.createElementNS(SVG, "svg"), share = 100 / checks.length;
+        box.className = "tb-ring";
+        ring.setAttribute("viewBox", "0 0 100 100");
+        ring.setAttribute("aria-hidden", "true");
+        checks.forEach((check, index) => {
+            const arc = document.createElementNS(SVG, "circle");
+            for (const [name, value] of Object.entries({ cx: 50, cy: 50, r: 42, pathLength: 100, "stroke-dasharray": `${share - 3} ${103 - share}`, "stroke-dashoffset": -index * share })) arc.setAttribute(name, value);
+            if (check.pass) arc.setAttribute("class", "pass");
+            ring.append(arc);
+        });
+        box.append(ring, el("p", `تحقق ${checks.filter(check => check.pass).length} من ${checks.length} شروط لفتح الحساب الحقيقي.`));
+        return box;
+    }
     function renderReport(accounts) {
         const box = $("tb-report");
         box.replaceChildren();
@@ -30,7 +45,7 @@ window.tradingBotUI = (() => {
             }
             const hours = Math.floor(24 * (account.readiness.checks.find(check => check.id === "days")?.value ?? 0));
             box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
-            box.append(el("p", account.readiness.ready ? "اجتاز شروط فتح الحساب الحقيقي." : "لم يجتز شروط فتح الحساب الحقيقي بعد."), checks, el("h4", "مقارنة الاستراتيجيات"),
+            box.append(readinessRing(account.readiness.checks), checks, el("h4", "مقارنة الاستراتيجيات"),
                 el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
         }
     }
