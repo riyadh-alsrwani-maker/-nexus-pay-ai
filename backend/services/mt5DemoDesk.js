@@ -4,6 +4,7 @@ const { openExecutionBridge, loadLimits, ExecutionError } = require("./execution
 const { marketForExecution, safePlan } = require("./mt5Agent");
 const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
+const { scalpSignals } = require("./mt5Scalp");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
 const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
@@ -89,7 +90,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
-        const signal = momentumSignal(candles);
+        const signal = momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null);
         if (!signal) return "no momentum";
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
         if (resting(symbol)) return "resting after the last trade";
@@ -124,7 +125,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (!plan) return "spread too high for this move, or the move has failed";
         if (!sendable(symbol, plan)) return "outside the spread or drift limit";
         const order = bridge.enqueueAgentOrder({ symbol, volume: bridge.limits.maxLots, ...plan,
-            rationale: "AI agent, daily loss up to " + risk + "%: " + decision.why + " | M1 momentum: move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
+            rationale: "AI agent, daily loss up to " + risk + "%: " + decision.why + " | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, risk);
         compare(book => book.agentEntered(symbol, plan, quote));

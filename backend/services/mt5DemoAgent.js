@@ -10,14 +10,20 @@ const RISK_LEVELS = Object.freeze({ buy: [5, 10, 15, 20, 30, 50], sell: [5, 10, 
 const LOWEST_RISK = 5;
 const MAX_QUESTION = 4000;
 const REMEMBERED = 6;
+// What the code noticed, in words. Signals without a rule are momentum bursts.
+const SETUPS = Object.freeze({
+    momentum: "A fast one-minute momentum burst was detected.",
+    powerCandle: "Scalping setup on closed one-minute candles: one large candle on at least double volume that closed near its end.",
+    levelReject: "Scalping setup on closed one-minute candles: the low or high of the last hour was pierced and refused with a long wick."
+});
 
 function question(symbol, signal, candles, quote, mind) {
     const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
     const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
-        "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. A fast one-minute momentum burst was detected. Decide: enter in its direction, or wait.",
-        "Past tests: such bursts were close to break-even after the spread, so wait when the evidence is mixed.",
+        "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
+        "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed.",
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
         "The server fixes the volume, stop (2 ATR), target and spread limits.",
