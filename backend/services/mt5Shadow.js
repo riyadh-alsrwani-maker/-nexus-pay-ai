@@ -7,6 +7,7 @@
 const { analyzeMt5 } = require("./mt5Analysis");
 const { momentumSignal, momentumPlan, pricedPlan } = require("./mt5Momentum");
 const { patternSides } = require("./mt5Patterns");
+const { scalpSignals } = require("./mt5Scalp");
 
 const MINUTE = 60, HISTORY = 300, ANALYSIS_BARS = 100;
 const VIDEO = Object.freeze({ look: 48, atrBars: 192, sweepAtr: 0.3 });
@@ -108,13 +109,14 @@ function createShadow({ db, account, clock = Date.now, restSeconds }) {
         if (!quote) return;
         const burst = momentumSignal(candles);
         if (burst) enter("momentum", symbol, momentumPlan(burst, quote), quote, bar);
+        for (const signal of marketOf(symbol) === "gold" ? scalpSignals(candles) : []) enter(signal.rule, symbol, momentumPlan(signal, quote), quote, bar);
         for (const { atr, sides } of [ruleSides(bars), patternSides(marketOf(symbol), bars)]) {
             for (const [strategy, side] of Object.entries(sides)) {
                 if (side) enter(strategy, symbol, pricedPlan({ side, atr }, quote), quote, bar);
             }
         }
     });
-    // The same burst, but only when the AI agent chose to enter, at the price it had by then.
+    // The same burst or scalp, but only when the AI agent chose to enter, at the price it had by then.
     const agentEntered = (symbol, plan, quote) => {
         const bar = history.get(symbol)?.at(-1).time;
         if (bar) enter(AGENT, symbol, plan, quote, bar);
