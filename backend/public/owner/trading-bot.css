@@ -54,10 +54,10 @@
 .tb-market[aria-checked="true"] i::after { background: var(--tb-ground); transform: translateX(-1.4rem) }
 
 /* Beside the sphere when there is room, as one row: gold, the switch, bitcoin. */
-@container (min-width: 46rem) {
-    .tb-board { --tb-size: 12rem; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; max-inline-size: 64rem }
+@container (min-width: 50rem) {
+    .tb-board { --tb-size: 11.5rem; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; max-inline-size: 64rem }
     .tb-markets { display: contents }
-    .tb .tb-power { grid-area: 1 / 2; margin: calc(var(--tb-size) * .4) calc(var(--tb-size) * .85) }
+    .tb .tb-power { grid-area: 1 / 2; margin: calc(var(--tb-size) * .4) calc(var(--tb-size) * .31 + clamp(2rem, 9cqi - 2.5rem, 5rem)) }
     .tb .tb-market { grid-row: 1; inline-size: 100% } #tb-gold { grid-column: 1 } #tb-bitcoin { grid-column: 3 }
     .tb-state { grid-area: 2 / 1 / auto / -1 }
 }
