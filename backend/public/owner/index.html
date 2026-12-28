@@ -30,8 +30,9 @@
 <link rel="stylesheet" href="/owner/command-room.css?v=study-1">
 <script src="/owner/command-room.js?v=study-2" defer></script>
 <script src="/owner/command-lab.js" defer></script>
-<link rel="stylesheet" href="/owner/trading-bot.css">
-<script src="/owner/trading-bot.js" defer></script>
+<link rel="stylesheet" href="/owner/trading-bot.css?v=core-1">
+<script src="/owner/trading-bot.js?v=core-1" defer></script>
+<script src="/owner/trading-bot-core.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
@@ -299,6 +300,7 @@
 </div></header>
 <p id="tb-account" class="tb-account" role="status"></p>
 <div id="tb-board" class="tb-board" data-state="loading">
+<canvas id="tb-core" class="tb-core" aria-hidden="true"></canvas>
 <button id="tb-power" class="tb-power" type="button" disabled>
 <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v17M34.5 12.5a15 15 0 1 1-21 0"/></svg>
 <span id="tb-power-label">جارٍ القراءة</span></button>
@@ -319,7 +321,7 @@
 <label>الهدف <input name="takeProfit" type="number" min="0" step="any"></label>
 <button type="submit">سجّل أمرًا للمراجعة</button>
 </form>
-<p><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.08.mq5">تنزيل البوت لبرنامج MT5، الإصدار 1.08</a></p>
+<p><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.09.mq5">تنزيل البوت لبرنامج MT5، الإصدار 1.09</a></p>
 </details>
 </section>
 <section id="command-room" class="workspace-section cr" aria-labelledby="cr-title">

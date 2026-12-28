@@ -1,11 +1,11 @@
-/* Trading bot page: an app screen built to the Hallmark floor. Signature: a breaker board, one main switch feeding two markets.
+/* Trading bot page: an app screen built to the Hallmark floor. Signature: the main switch is the core of a dotted sphere that feeds two markets.
    Colour carries state only, and every state is also written in words. */
 .tb {
-    --tb-ground: #080d13; --tb-plate: #101820; --tb-line: #2a3744; --tb-edge: #6b7f92; --tb-ink: #f1f5f8; --tb-soft: #aebac6;
-    --tb-on: #43d98c; --tb-on-ink: #04150c; --tb-wait: #f3bd5a; --tb-stop: #ff8f80; --tb-focus: #ffffff;
+    --tb-ground: #04080d; --tb-plate: #0a1219; --tb-line: #1f2c38; --tb-edge: #647a8e; --tb-idle: #7fa6c9; --tb-ink: #eef4f8; --tb-soft: #a7b7c5;
+    --tb-on: #86e8a4; --tb-on-ink: #04150c; --tb-wait: #f2b85c; --tb-stop: #ff8f80; --tb-focus: #ffffff;
     --tb-radius: 1rem; --tb-fast: 140ms;
 }
-.workspace-section.tb { padding: clamp(1rem, 3vw, 2rem); background: var(--tb-ground); border-color: var(--tb-line); color: var(--tb-ink) }
+.workspace-section.tb { container-type: inline-size; padding: clamp(1rem, 3vw, 2rem); background: var(--tb-ground); border-color: var(--tb-line); color: var(--tb-ink) }
 .tb :is(h2, h3, h4) { margin: 0; color: var(--tb-ink); line-height: 1.35 }
 .tb h2 { font-size: 1.5rem } .tb h3 { font-size: 1.1rem; margin-block-start: 1.5rem } .tb h4 { font-size: 1rem; margin-block-start: 1rem }
 .tb p { margin: 0; line-height: 1.7 }
@@ -21,35 +21,30 @@
 .tb-accounts span { font-size: .85rem; font-weight: 400 }
 .tb .tb-account { min-block-size: 1.7em; margin-block-start: .6rem; color: var(--tb-soft) }
 
-.tb-board { --tb-flow: var(--tb-line); max-inline-size: 40rem; margin: 1.25rem auto 2rem; display: grid; justify-items: center }
-.tb-board[data-state="on"] { --tb-flow: var(--tb-on) }
-.tb-board[data-state="wait"] { --tb-flow: var(--tb-wait) }
+.tb-board { --tb-size: clamp(8.5rem, 40cqi, 11rem); position: relative; margin: .5rem auto 2rem; display: grid; justify-items: center }
+.tb-core { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none }
 .tb .tb-power {
-    inline-size: min(15rem, 70vw); aspect-ratio: 1; padding: 1rem; display: grid; place-content: center; justify-items: center; gap: .75rem;
-    border: 3px solid var(--tb-edge); border-radius: 50%; background: var(--tb-plate); font-size: 1.4rem; font-weight: 700; line-height: 1.3;
+    position: relative; inline-size: var(--tb-size); aspect-ratio: 1; margin-block: calc(var(--tb-size) * .36); padding: .75rem; display: grid; place-content: center; justify-items: center; gap: .75rem;
+    border: 3px solid var(--tb-edge); border-radius: 50%; background: var(--tb-plate); font-size: 1.2rem; font-weight: 700; line-height: 1.3;
     transition: background-color var(--tb-fast), border-color var(--tb-fast), color var(--tb-fast), transform var(--tb-fast)
 }
-.tb-power svg { inline-size: 4rem; block-size: 4rem; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round }
+.tb-power svg { inline-size: 3.25rem; block-size: 3.25rem; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round }
 .tb .tb-power:not(:disabled):hover { border-color: var(--tb-ink) }
 .tb .tb-power:not(:disabled):active { transform: scale(.98) }
 /* Filled green only while a market is really connected; a bot that waits for MT5 keeps an open amber ring. */
 .tb .tb-board[data-state="on"] .tb-power { background: var(--tb-on); border-color: var(--tb-on); color: var(--tb-on-ink) }
 .tb .tb-board[data-state="wait"] .tb-power { border-color: var(--tb-wait); color: var(--tb-wait) }
 .tb .tb-power:disabled { color: var(--tb-soft); border-style: dashed }
-.tb-state { min-block-size: 1.7em; margin-block-start: 1rem !important; text-align: center; font-size: 1.1rem; font-weight: 600 }
+.tb-state { position: relative; order: 1; min-block-size: 1.7em; margin-block-start: 1.5rem !important; text-align: center; font-size: 1.1rem; font-weight: 600 }
 
-/* The feed from the main switch: a trunk, then one branch into each market in that market's own state. */
-.tb-markets { position: relative; inline-size: 100%; margin-block-start: 1rem; padding-block-start: 3rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
-.tb-markets::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: calc(50% - 1.5px); block-size: 1.5rem; border-inline-start: 3px solid var(--tb-flow) }
+.tb-markets { position: relative; inline-size: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
 .tb .tb-market {
-    --tb-tone: var(--tb-line); position: relative; min-block-size: 7rem; padding: 1.1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: space-between; gap: .5rem 1rem;
-    text-align: start; background: var(--tb-plate); border: 2px solid var(--tb-tone); border-radius: var(--tb-radius); transition: border-color var(--tb-fast)
+    --tb-tone: var(--tb-idle); position: relative; min-block-size: 7rem; padding: 1.1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: space-between; gap: .5rem 1rem;
+    text-align: start; background: var(--tb-plate); border: 1px solid var(--tb-line); border-inline-start: 4px solid var(--tb-tone); border-radius: .35rem; transition: border-color var(--tb-fast)
 }
-.tb-market::before { content: ""; position: absolute; inset-block-start: calc(-1.5rem - 2px); inset-inline-start: 50%; inset-inline-end: calc(-.5rem - 3.5px); block-size: 1.5rem; border: 0 solid var(--tb-tone); border-block-start-width: 3px; border-inline-start-width: 3px; pointer-events: none }
-.tb-market:last-child::before { inset-inline-start: calc(-.5rem - 3.5px); inset-inline-end: 50%; border-inline-width: 0 3px }
 .tb-market[data-state="on"] { --tb-tone: var(--tb-on) }
 .tb-market[data-state="wait"] { --tb-tone: var(--tb-wait) }
-.tb .tb-market:not(:disabled):hover { background: #16212b }
+.tb .tb-market:not(:disabled):hover { background: #111c26 }
 .tb-market b { font-size: 1.75rem; line-height: 1.2 }
 .tb-market span { grid-area: 2 / 1 / auto / -1; color: var(--tb-soft) }
 .tb-market[data-state="on"] span { color: var(--tb-on) } .tb-market[data-state="wait"] span { color: var(--tb-wait) }
@@ -58,10 +53,23 @@
 .tb-market[aria-checked="true"] i { border-color: var(--tb-ink); background: var(--tb-ink) }
 .tb-market[aria-checked="true"] i::after { background: var(--tb-ground); transform: translateX(-1.4rem) }
 
+/* Beside the sphere when there is room, as one row: gold, the switch, bitcoin. */
+@container (min-width: 50rem) {
+    .tb-board { --tb-size: 11.5rem; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; max-inline-size: 64rem }
+    .tb-markets { display: contents }
+    .tb .tb-power { grid-area: 1 / 2; margin: calc(var(--tb-size) * .4) calc(var(--tb-size) * .31 + clamp(2rem, 9cqi - 2.5rem, 5rem)) }
+    .tb .tb-market { grid-row: 1; inline-size: 100% } #tb-gold { grid-column: 1 } #tb-bitcoin { grid-column: 3 }
+    .tb-state { grid-area: 2 / 1 / auto / -1 }
+}
+
 .tb-error { max-inline-size: 40rem; margin-inline: auto !important; padding: .75rem 1rem; border: 1px solid var(--tb-stop); border-radius: .6rem; color: var(--tb-stop) }
 .workspace-section.tb details { max-inline-size: 40rem; margin: 0 auto; padding: 0; background: none; border: 0 solid var(--tb-line); border-block-start-width: 1px; border-radius: 0 }
 .tb summary { min-block-size: 3rem; padding-block: .7rem; font-weight: 600; color: var(--tb-soft) }
 .tb summary:hover, .tb details[open] summary { color: var(--tb-ink) }
+.tb-ring { display: flex; align-items: center; gap: 1rem; margin-block: 1rem }
+.tb-ring svg { flex: none; inline-size: 5.5rem; block-size: 5.5rem; fill: none; stroke: var(--tb-wait); stroke-width: 8; transform: rotate(-90deg) }
+.tb-ring .pass { stroke: var(--tb-on) }
+.tb-report, .tb li { font-variant-numeric: tabular-nums }
 .tb ul { margin: .5rem 0 0; padding: 0; list-style: none }
 .tb li { padding-block: .55rem; border-block-start: 1px solid var(--tb-line); overflow-wrap: anywhere }
 .tb li small { display: block; color: var(--tb-soft); font-size: .9rem }
