@@ -22,6 +22,8 @@ If the same mistake returns, the row was not enough: turn it into a test or a co
 | The store policies were called complete because each one existed, while three were empty | Existing is not complete: read the content before saying so | Open the public page and read it as a customer |
 | 2026-12-26: the MT5 panel read EMA 20/50 crosses from only 100 candles, and about 60% of them were false in simulation | An average that starts from its first bar needs a warm-up. Below it, answer "unknown", not yes or no | Compare the short window with the full history on the same candle (`mt5-analysis.test.js`) |
 | English options and errors confused the owner | Everything the owner reads is in Arabic, with the English name in brackets only when it must be typed or found | Read the screen as the owner |
+| 2026-12-28: the MT5 bot was connected for hours and reported "working", but it had never placed one order, because every setup also needed the AI's yes | "Connected" is not "trading". Count the orders the terminal received before saying a bot works | Look for `/api/execution/ea/report` in the Railway HTTP log |
+| Scalping rules looked good on a gold token and in other bots' own reports, and lost on real XAUUSD prices with the real spread | Test a copied strategy on the market it will trade, with that market's spread, and judge it on a period it was not tuned on | Never quote another project's backtest as a result |
 
 ## Always
 - Ask before merging, publishing or spending, unless the owner has just approved that exact step.

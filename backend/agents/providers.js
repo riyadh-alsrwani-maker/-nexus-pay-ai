@@ -11,6 +11,15 @@ const openaiCompatible = {
     text: result => result?.choices?.[0]?.message?.content
 };
 
+// Reasoning models count their thinking in this limit and refuse the older max_tokens. A ceiling, not a target.
+const reasoningChat = extra => ({
+    request: (model, prompt, key, maxTokens = 8192) => ({
+        headers: { Authorization: `Bearer ${key}` },
+        body: { model, messages: [{ role: "user", content: prompt }], max_completion_tokens: Math.max(maxTokens, 1024), ...extra }
+    }),
+    text: openaiCompatible.text
+});
+
 const ollama = {
     request: (model, prompt, key, maxTokens = 1024) => ({
         headers: key ? { Authorization: `Bearer ${key}` } : {},
@@ -20,7 +29,8 @@ const ollama = {
 };
 
 const adapters = {
-    openai: openaiCompatible,
+    openai: reasoningChat(),
+    kimi: reasoningChat({ reasoning_effort: "low" }), // Kimi always thinks, and its default effort is too slow for a trade
     anthropic: {
         // A ceiling, not a target. Claude may think before it writes, and at 2,048 the thinking alone could use it up and leave no text.
         request: (model, prompt, key, maxTokens = 8192) => ({
@@ -109,7 +119,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             authenticated: Boolean(key),
             destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
             webSearch: name === "anthropic",
-            async generate(prompt, { probe = false, webSearch = false, paperDecision = false, decisionRisks } = {}) {
+            async generate(prompt, { probe = false, webSearch = false, paperDecision = false, decisionRisks, limitMs } = {}) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
@@ -128,13 +138,15 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                                 stop: { type: "number" }, target: { type: "number" }
                             }
                         } } };
+                    } else if (decisionRisks && (name === "openai" || name === "kimi")) {
+                        request.body.response_format = { type: "json_schema", json_schema: { name: "decision", strict: true, schema: decisionSchema(decisionRisks) } };
                     } else if (native) request.body.format = "json";
-                    else if (name === "local" || name === "openai") request.body.response_format = { type: "json_object" };
+                    else if (name === "local" || name === "openai" || name === "kimi") request.body.response_format = { type: "json_object" };
                     else if (name === "google") request.body.generationConfig.responseMimeType = "application/json";
                 }
                 if (webSearch) request.body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5,
                     user_location: { type: "approximate", country: "SA", timezone: "Asia/Riyadh" } }];
-                const signal = AbortSignal.timeout(timeoutMs ?? (name === "local" ? 45_000 : decisionRisks ? DECISION_TIMEOUT_MS : webSearch ? 180_000 : 150_000));
+                const signal = AbortSignal.timeout(timeoutMs ?? limitMs ?? (name === "local" ? 45_000 : decisionRisks ? DECISION_TIMEOUT_MS : webSearch ? 180_000 : 150_000));
                 async function send() {
                     let response;
                     try {

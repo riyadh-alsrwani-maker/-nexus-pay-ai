@@ -29,7 +29,7 @@ function createOwnerExecutionRouter(single, demo = null) {
     const actor = req => req.owner.email;
 
     router.get("/status", (_req, res) => res.json(bridge ? { enabled: true, ...bridge.status(), automatic: bridge.automatic,
-        ...(demo ? { switches: demo.switches(), account: demo.accountChoice() } : {}),
+        ...(demo ? { switches: demo.switches(), account: demo.accountChoice(), practice: demo.practising(), council: demo.council() } : {}),
         ...perAccount(desk => ({ ...desk.bridge.status(), markets: desk.markets(), locked: desk.bridge.locked(),
             ...(desk.account.mode === "demo" ? { readiness: desk.readiness(), strategies: desk.strategies() } : {}) })) } : { enabled: false }));
     router.get("/orders", handle((_req, res) => res.json({ orders: bridge.orders(), ...perAccount(desk => ({ orders: desk.bridge.orders() })) })));
@@ -50,6 +50,10 @@ function createOwnerExecutionRouter(single, demo = null) {
     router.post("/market", handle((req, res) => {
         if (!demo) throw new ExecutionError("Markets have no separate switch here");
         return res.json(demo.setMarket(req.body?.market, req.body?.on, actor(req)));
+    }));
+    router.post("/practice", handle((req, res) => {
+        if (!demo) throw new ExecutionError("Practice needs the demo accounts");
+        return res.json(demo.setPractice(req.body?.on));
     }));
     router.post("/account", handle((req, res) => {
         if (!demo) throw new ExecutionError("There is no account to switch here");
