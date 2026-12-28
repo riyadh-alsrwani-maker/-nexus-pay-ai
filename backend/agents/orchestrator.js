@@ -25,6 +25,7 @@ function publicTask(task) {
 
 // A trading decision is worthless after a minute, so it has its own worker and is not sent once it is that old.
 const DECISION_MS = 60_000;
+const DECISION_RETRY_MS = 10_000; // after a later failure a second answer would come too late, and it is paid for
 const validRisks = list => Array.isArray(list) && list.length > 0 && list.length <= 10 &&
     list.every(risk => Number.isSafeInteger(risk) && risk > 0 && risk <= 100);
 
@@ -123,7 +124,8 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 }
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
             } catch (error) {
-                queue.fail(ownerId, task.id, task.leaseToken, error?.safe ? error.message : "Task could not be completed");
+                queue.fail(ownerId, task.id, task.leaseToken, error?.safe ? error.message : "Task could not be completed",
+                    { final: Boolean(decisionRisks) && clock() - Date.parse(task.createdAt) > DECISION_RETRY_MS });
             }
         } catch {
             workerStatus = "error";

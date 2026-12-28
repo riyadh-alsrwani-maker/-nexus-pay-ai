@@ -82,5 +82,9 @@
 .tb form button { background: var(--tb-ink); color: var(--tb-ground) }
 .tb form :is(input, select) { inline-size: 100%; padding: .55rem .75rem; border: 1px solid var(--tb-edge); border-radius: .4rem; background: var(--tb-ground); color: var(--tb-ink); font: inherit }
 
+.tb textarea { inline-size: 100%; margin-block: .5rem; padding: .75rem; border: 1px solid var(--tb-edge); border-radius: .4rem; background: var(--tb-ground); color: var(--tb-ink); font: 1rem/1.6 ui-monospace, Consolas, monospace }
+.tb #bp-copy { min-block-size: 2.75rem; padding-inline: 1rem; background: var(--tb-plate); border: 1px solid var(--tb-edge) }
+.tb #bp :is(form, #bp-new) { margin-block: 1rem }
+
 @media (max-width: 26rem) { .tb-accounts { inline-size: 100% } .tb .tb-accounts button { flex: 1 1 0; padding-inline: .4rem } .tb .tb-market { padding: .9rem; min-block-size: 6.5rem } .tb-market b { font-size: 1.45rem } .tb-market i { inline-size: 2.9rem } .tb-market[aria-checked="true"] i::after { transform: translateX(-1.05rem) } }
 @media (prefers-reduced-motion: reduce) { .tb *, .tb *::after { transition: none !important } }

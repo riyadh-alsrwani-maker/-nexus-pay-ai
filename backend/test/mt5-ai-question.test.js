@@ -106,3 +106,20 @@ test("a decision is read whatever the capitals, and a wrong risk is still refuse
     assert.deepEqual(parseDecision('{"action":"Wait","risk":0,"why":"x"}', "buy"), { action: "wait", why: "x" });
     for (const risk of [0, 20, 50]) assert.equal(parseDecision(JSON.stringify({ action: "enter", risk, why: "x" }), "sell"), null);
 });
+
+test("a failure that comes late is final, and a quick one is tried again", async () => {
+    let failLate = false;
+    const bot = setup(() => { if (failLate) bot.advance(55_000); return Response.json({}, { status: 500 }); });
+    try {
+        bot.ask("buy");
+        await settle();
+        assert.equal(bot.queue.list(1)[0].status, "queued", "an answer after a second try would still be in time");
+        failLate = true;
+        bot.orchestrator.setControls({ paused: false, pausedAgents: [] });
+        await settle();
+        assert.equal(bot.queue.list(1)[0].status, "failed");
+        bot.orchestrator.setControls({ paused: false, pausedAgents: [] });
+        await settle();
+        assert.equal(bot.sent.length, 2, "no third paid request");
+    } finally { bot.close(); }
+});

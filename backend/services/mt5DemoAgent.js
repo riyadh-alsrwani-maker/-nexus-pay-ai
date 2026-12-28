@@ -74,16 +74,20 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         return row ? { at: new Date(row.at).toISOString(), side: row.direction, decision: CHOSE[row.action] + row.why, saved: true } : null;
     }
     let day = null, used = 0;
+    // Whether a question could be asked now: the model is on and the day's questions are not used up.
+    function available() {
+        const today = Math.floor(clock() / 86_400_000);
+        if (today !== day) { day = today; used = 0; }
+        return Boolean(runtime?.activeOwnerId()) && Boolean(runtime.ready()) && used < DAILY_QUESTIONS;
+    }
 
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
     function ask(symbol, signal, candles, quote) {
         const now = clock(), key = [symbol, signal.side, candles.at(-1).time].join(":");
         if (asked.has(key)) return key;
         for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
-        const today = Math.floor(now / 86_400_000);
-        if (today !== day) { day = today; used = 0; }
-        const owner = runtime?.activeOwnerId();
-        if (!owner || !runtime.ready() || used >= DAILY_QUESTIONS) return null;
+        if (!available()) return null;
+        const owner = runtime.activeOwnerId();
         const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }),
             { decisionRisks: RISK_LEVELS[signal.side] });
         if (!task) return null;
@@ -101,7 +105,7 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
         return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
     }
-    return { ask, answer, mind, last };
+    return { ask, answer, mind, last, available };
 }
 
 module.exports = { createDemoAgent, parseDecision, RISK_LEVELS, LOWEST_RISK };

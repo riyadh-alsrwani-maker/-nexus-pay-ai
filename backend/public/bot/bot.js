@@ -1,0 +1,135 @@
+"use strict";
+
+// The pass page: opens the shop links, starts a code, and counts the remaining time down against the server's clock.
+(() => {
+    const $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
+    const HOUR = 3_600_000, REFRESH_MS = 60_000, KEEP = "miracle-bot-code";
+    const PLANS = { day: { marks: 24, length: 24 * HOUR }, week: { marks: 7, length: 168 * HOUR } };
+    const TERMINAL = { connected: "MT5 متصل.", stale: "انقطع اتصال MT5. تأكد من أنه مفتوح.", waiting: "ننتظر أول اتصال من MT5." };
+    let pass = null, code = null, skew = 0, ticking, polling;
+
+    function drawDial(svg, marks, lit, center) {
+        const parts = Array.from({ length: marks }, (_, i) => {
+            const angle = (i + 0.5) / marks * 2 * Math.PI, line = document.createElementNS(SVG, "line");
+            const [x, y] = [Math.sin(angle), -Math.cos(angle)];
+            for (const [name, value] of Object.entries({ x1: x * 74, y1: y * 74, x2: x * 102, y2: y * 102 })) line.setAttribute(name, value.toFixed(2));
+            line.setAttribute("class", i < lit ? "mark on" : "mark");
+            return line;
+        });
+        for (const [text, y, name] of center ?? []) {
+            const node = document.createElementNS(SVG, "text");
+            node.setAttribute("y", y);
+            if (name) node.setAttribute("class", name);
+            node.textContent = text;
+            parts.push(node);
+        }
+        svg.replaceChildren(...parts);
+    }
+    async function call(path, body) {
+        const options = body ? { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" };
+        const reply = await fetch("/api/bot-pass/" + path, options).catch(() => { throw new Error("تعذّر الاتصال. تأكد من الإنترنت، وسنحاول من جديد."); });
+        const data = await reply.json().catch(() => null);
+        if (!reply.ok) throw Object.assign(new Error(data?.message ?? "تعذّر الاتصال. حاول بعد قليل."), { status: reply.status });
+        return data;
+    }
+    function say(error) {
+        $("message").textContent = error ? error.message : "";
+        $("message").hidden = !error;
+    }
+    const pad = value => String(value).padStart(2, "0");
+    function clockText(ms) {
+        const seconds = Math.max(0, Math.ceil(ms / 1000)), hours = Math.floor(seconds / 3600);
+        return `${pad(hours)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
+    }
+    const over = { expired: "انتهى اشتراكك", revoked: "أُلغي هذا الرمز" };
+
+    function tick() {
+        const { marks, length } = PLANS[pass.plan], left = pass.state === "active" ? Date.parse(pass.expiresAt) - Date.now() - skew : 0;
+        drawDial($("pass-dial"), marks, Math.ceil(left / (length / marks)));
+        $("left").textContent = clockText(left);
+        if (left > 0 || pass.state !== "active") return;
+        clearInterval(ticking); // ask once; a failed request tries again after a minute
+        refresh();
+    }
+    function render() {
+        const active = pass.state === "active";
+        $("form").hidden = true;
+        $("pass").hidden = false;
+        $("left-label").textContent = active ? "الوقت المتبقي" : over[pass.state];
+        $("ends").textContent = active ? "ينتهي وحده في " + new Date(pass.expiresAt).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
+            : "لن يرسل البوت أوامر جديدة. الصفقة المفتوحة، إن وُجدت، يبقى وقف خسارتها وهدفها عند الوسيط.";
+        $("terminal").textContent = !active ? "" : TERMINAL[pass.terminal] + (pass.stuck ? " لم يؤكد MT5 آخر أمر، فلن تصل أوامر جديدة حتى يؤكده. أبقِه مفتوحًا، وإن استمر هذا فتواصل مع المتجر." : "") + (pass.source ? "" : " البوت الرئيسي متوقف مؤقتًا، فلن تصل قرارات جديدة الآن.");
+        $("trades").textContent = pass.openTrades === undefined ? "" : `صفقات مفتوحة ${pass.openTrades}، ومغلقة ${pass.closedTrades}، والنتيجة ${pass.result.toFixed(2)} بعملة حسابك.`;
+        $("key-box").hidden = !active;
+        $("leave").textContent = active ? "اخرج من هذا الجهاز" : "فعّل رمزًا آخر";
+        $("key").value = pass.secret ?? "";
+        tick();
+    }
+    function show(next) {
+        pass = next;
+        skew = Date.parse(next.now) - Date.now();
+        clearInterval(ticking);
+        clearTimeout(polling);
+        if (next.state === "active") {
+            ticking = setInterval(tick, 1000);
+            polling = setTimeout(refresh, REFRESH_MS);
+        }
+        render();
+    }
+    async function refresh() {
+        clearTimeout(polling);
+        const current = code;
+        try {
+            const next = await call("status", { code: current });
+            if (current !== code) return;
+            if (next.state === "unused") return leave();
+            say(null);
+            show(next);
+        } catch (error) {
+            if (current !== code) return;
+            if (error.status === 401) leave(); else polling = setTimeout(refresh, REFRESH_MS);
+            say(error);
+        }
+    }
+    function remember(value) { try { if (value) sessionStorage.setItem(KEEP, value); else sessionStorage.removeItem(KEEP); } catch { /* the page works without it */ } }
+    function leave() {
+        code = pass = null;
+        clearInterval(ticking);
+        clearTimeout(polling);
+        remember(null);
+        $("key").value = "";
+        $("pass").hidden = true;
+        $("form").hidden = false;
+    }
+
+    $("form").onsubmit = async event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget), button = event.currentTarget.querySelector("button"), typed = fields.get("code").trim();
+        button.disabled = true;
+        say(null);
+        try {
+            const next = await call("activate", { code: typed, login: fields.get("login").trim(), server: fields.get("server"), accepted: fields.get("accepted") === "on" });
+            code = typed;
+            remember(code);
+            show(next);
+        } catch (error) { say(error); }
+        button.disabled = false;
+    };
+    $("copy").onclick = async () => {
+        try { await navigator.clipboard.writeText($("key").value); $("copy").textContent = "نُسخ المفتاح"; } catch { $("key").select(); }
+        setTimeout(() => { $("copy").textContent = "انسخ المفتاح"; }, 2000);
+    };
+    $("leave").onclick = () => { leave(); say(null); };
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && pass?.state === "active") refresh(); });
+
+    drawDial($("hero-dial"), 24, 24, [["24", 8], ["ساعة", 36, "unit"]]);
+    call("overview").then(({ plans }) => {
+        for (const { id, storeUrl } of plans) if (storeUrl) {
+            $("buy-" + id).href = storeUrl;
+            $("buy-" + id).hidden = false;
+            $("closed-" + id).hidden = true;
+        }
+    }).catch(() => { /* the page already says that buying is closed */ });
+    try { code = sessionStorage.getItem(KEEP); } catch { code = null; }
+    if (code) refresh();
+})();

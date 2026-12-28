@@ -26,11 +26,13 @@ const number = value => value === undefined || value === "" ? undefined : Number
 
 // desks: one entry per account ({ bridge, account, canSend, accept }). The first line of the body names the
 // account; it only picks whose queue checks the signature, and that signature covers the line itself.
-function createEaRouter(bridge, { account, canDispatch = () => true, canSend, desks } = {}) {
+// find: (first line) => the entry of a bot pass, or null. An entry whose ended() is true gets no more orders,
+// but the results of its earlier ones are still accepted.
+function createEaRouter(bridge, { account, canDispatch = () => true, canSend, desks, find = () => null } = {}) {
     const router = express.Router();
     const entries = desks ?? [{ bridge, account, canDispatch, canSend }];
     const identity = ({ account }) => JSON.stringify([account.mode, account.login, account.server]);
-    const named = body => entries.find(entry => entry.account && body.startsWith(identity(entry) + "\n")) ?? entries[0];
+    const named = body => entries.find(entry => entry.account && body.startsWith(identity(entry) + "\n")) ?? find(body.split("\n", 1)[0]) ?? entries[0];
     router.use(rateLimit({ windowMs: 60000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
     router.use("/market", express.text({ type: () => true, limit: "32kb" })); // one-minute candles
     router.use(express.text({ type: () => true, limit: "2kb" }));
@@ -62,11 +64,12 @@ function createEaRouter(bridge, { account, canDispatch = () => true, canSend, de
         }
     };
 
-    const nextOrder = handle((req, _body, { bridge, account, canDispatch = () => true, canSend, riskOf }) => {
+    const nextOrder = handle((req, _body, { bridge, account, canDispatch = () => true, canSend, riskOf, ended }) => {
         if (account) {
             const pending = bridge.awaitingBroker();
             if (pending) return "RECONCILE " + pending.id + "\n";
         }
+        if (ended?.()) throw new ExecutionError("Subscription ended", 403);
         if (!canDispatch()) return "NONE\n";
         const order = bridge.claimNext(account?.mode ?? req.get("x-nexus-account-mode"), canSend);
         if (!order) return "NONE\n";
@@ -75,8 +78,9 @@ function createEaRouter(bridge, { account, canDispatch = () => true, canSend, de
     });
     if (!entries[0].account) router.get("/next", nextOrder);
     router.post("/next", nextOrder);
-    router.post("/market", handle((_req, body, { accept }) => {
+    router.post("/market", handle((_req, body, { accept, ended }) => {
         if (!accept) throw new ExecutionError("Market reports are not used in this mode", 404);
+        if (ended?.()) throw new ExecutionError("Subscription ended", 403);
         return accept(body);
     }));
     router.post("/report", handle((_req, body, { bridge }) => {

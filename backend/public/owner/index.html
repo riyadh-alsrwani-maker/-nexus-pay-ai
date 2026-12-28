@@ -34,6 +34,7 @@
 <script src="/owner/trading-bot-decision.js" defer></script>
 <script src="/owner/trading-bot.js?v=decision-1" defer></script>
 <script src="/owner/trading-bot-core.js" defer></script>
+<script src="/owner/bot-passes.js" defer></script>
 <script src="/owner/arena.js" defer></script>
 <script src="/owner/vendor/gsap.min.js" defer></script>
 <script src="/owner/ceo-map.js" defer></script>
@@ -326,6 +327,20 @@
 <button type="submit">سجّل أمرًا للمراجعة</button>
 </form>
 <p><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.10.mq5">تنزيل البوت لبرنامج MT5، الإصدار 1.10</a></p>
+</details>
+<details id="bp" hidden><summary>اشتراكات البوت</summary>
+<p id="bp-summary" role="status"></p>
+<form id="bp-issue">
+<label>المدة <select name="plan"><option value="day">يوم، 24 ساعة، 100 ريال</option><option value="week">أسبوع، 7 أيام، 500 ريال</option></select></label>
+<label>عدد الرموز <input name="count" type="number" min="1" max="100" value="1" required></label>
+<label>ملاحظة لك <input name="note" maxlength="120"></label>
+<button type="submit">أصدر الرموز</button>
+</form>
+<div id="bp-new" hidden><label for="bp-codes">رموز جديدة، تظهر مرة واحدة. انسخها الآن.</label>
+<textarea id="bp-codes" dir="ltr" readonly rows="5"></textarea><button id="bp-copy" type="button">انسخ الرموز</button></div>
+<p id="bp-error" class="tb-error" role="alert" hidden></p>
+<ul id="bp-list"></ul>
+<p>إيقاف البوت أو الذهب من هذه الصفحة يوقف المشتركين أيضًا، ووقتهم يستمر.</p>
 </details>
 </section>
 <section id="command-room" class="workspace-section cr" aria-labelledby="cr-title">

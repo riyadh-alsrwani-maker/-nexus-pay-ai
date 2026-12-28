@@ -167,7 +167,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     `);
     const recordFailure = db.prepare(`
         UPDATE agent_jobs SET
-            status = CASE WHEN attempts >= @maxAttempts THEN 'failed' ELSE 'queued' END,
+            status = CASE WHEN @final OR attempts >= @maxAttempts THEN 'failed' ELSE 'queued' END,
             lease_token = NULL, lease_until = NULL, error = @reason, updated_at = @now
         WHERE owner_id = @ownerId AND id = @id AND status = 'running'
             AND lease_token = @leaseToken AND lease_until > @now
@@ -271,12 +271,12 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             return transition.immediate(finish, { ownerId, id, leaseToken, result: encode(result), now: clock() });
         },
-        fail(ownerId, id, leaseToken, reason) {
+        fail(ownerId, id, leaseToken, reason, { final = false } = {}) {
             requireOwner(ownerId);
             if (typeof reason !== "string" || !reason.trim() || reason.length > 500) {
                 throw new TypeError("Queue failure reason must contain 1 to 500 characters");
             }
-            return transition.immediate(recordFailure, { ownerId, id, leaseToken, reason, maxAttempts, now: clock() });
+            return transition.immediate(recordFailure, { ownerId, id, leaseToken, reason, maxAttempts, final: final ? 1 : 0, now: clock() });
         },
         close() {
             db.close();

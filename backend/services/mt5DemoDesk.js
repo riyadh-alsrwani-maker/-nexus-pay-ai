@@ -50,7 +50,8 @@ function symbolLimits(env) {
 }
 
 // gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true }) {
+// onEnter: told about every decision to enter, before this account's own checks.
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, onEnter = () => {} }) {
     const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     let day = null;
@@ -123,6 +124,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (problem) return problem;
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (decision.action === "wait") return "the AI agent chose to wait: " + decision.why;
+        onEnter({ key, symbol, signal, asked });
         const risk = Math.min(decision.risk, day.ceiling);
         if (bridge.status().dailyRealizedPnl <= -day.start * risk / 100) return "today's loss is already past the agent's risk level";
         const { quote } = feed.view(symbol);
@@ -191,6 +193,11 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     const stopped = () => isSet("halted"), isOff = name => isSet("off:" + name);
     const switchedOn = symbol => !isOff(MARKETS.find(market => market.symbols.includes(symbol)).name);
     const switches = () => Object.fromEntries(MARKETS.map(({ name }) => [name, !isOff(name)]));
+    // Bot passes copy the demo's decisions. A fault there must never touch the owner's own queue.
+    const followers = new Set();
+    function announce(entry) {
+        for (const follow of followers) try { follow(entry); } catch (error) { console.error("MT5 follower failed:", error.message); }
+    }
     const desks = [], agent = createDemoAgent({ runtime, db, clock, others,
         accounts: () => desks.map((desk, i) => ({ account: "ABCDEFGH"[i], type: desk.account.mode, ...desk.state() })) });
     const close = () => desks.forEach(desk => desk.bridge.close());
@@ -238,7 +245,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     }
     try {
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, onEnter: mode === "demo" ? announce : undefined });
             desks.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }
@@ -246,7 +253,13 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
         close();
         throw error;
     }
-    return { desks, setHalted, setMarket, switches, setAccount, accountChoice, close, mind: () => agent.mind(3) };
+    // Whether new decisions can come for a market now: not stopped, switched on, the AI model can be asked, and a demo
+    // terminal is reporting its prices and has not reached its daily loss limit. An open trade is only a pause.
+    const allowed = symbol => !stopped() && limits.has(symbol) && switchedOn(symbol);
+    const deciding = symbol => allowed(symbol) && agent.available() &&
+        ofMode("demo").some(desk => desk.feed.view(symbol).status === "connected" && !desk.bridge.status().dailyLossLimitReached);
+    return { desks, setHalted, setMarket, switches, setAccount, accountChoice, close, mind: () => agent.mind(3),
+        limits, allowed, deciding, onEnter: follow => { followers.add(follow); return () => followers.delete(follow); } };
 }
 
 module.exports = { createDemoDesk, parseDemoAccounts };

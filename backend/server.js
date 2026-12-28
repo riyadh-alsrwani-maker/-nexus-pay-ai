@@ -47,8 +47,9 @@ const apiLimiter = rateLimit({
     limit: 100,
     // Behind a proxy that is not trusted every visitor shares one address, so public academy pages get their own, larger allowance.
     // The signed-in portal polls all day, so it has its own allowance below; owner sign-in keeps this limit and its own stricter ones.
+    // The bot pass page has its own limits for each call, set in routes/botPasses.js.
     // Trading terminals sign every request and have their own limit; two of them share one home address.
-    skip: req => (req.method === "GET" && req.path.startsWith("/academy/")) || (Boolean(process.env.NEXUS_MT5_DEMO_ACCOUNTS) && req.path.startsWith("/execution/ea/")) || portalCall(req),
+    skip: req => (req.method === "GET" && req.path.startsWith("/academy/")) || (Boolean(process.env.NEXUS_MT5_DEMO_ACCOUNTS) && req.path.startsWith("/execution/ea/")) || req.path.startsWith("/bot-pass/") || portalCall(req),
     standardHeaders: "draft-7",
     legacyHeaders: false
 });
@@ -192,14 +193,29 @@ const execution = demoMode && !process.env.NEXUS_MT5_DEMO_ACCOUNTS && /^[1-9][0-
         limits: { ...loadLimits({ ...process.env, NEXUS_EXECUTION_MODE: "demo" }), maxPending: 1 },
         eaSecret: executionSecret
     }) : null;
-app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution, { desks: demoDesk?.desks, account }));
+// Timed passes for customers' demo accounts. Off until the owner switches them on; until then the page does not exist either.
+let botPasses = null;
+if (demoDesk && process.env.NEXUS_BOT_PASSES_ENABLED === "true") {
+    try { botPasses = require("./services/botPasses").createBotPasses(db, { secret: executionSecret, desk: demoDesk }); }
+    catch (error) { console.error("Bot passes are off:", error.message); }
+}
+if (botPasses) {
+    const auditPasses = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'bot_passes', ?)");
+    const passRouters = require("./routes/botPasses").createBotPassRouters(botPasses, {
+        storeUrls: { day: process.env.NEXUS_BOT_PASS_DAY_URL, week: process.env.NEXUS_BOT_PASS_WEEK_URL },
+        audit: (ownerId, action, details) => auditPasses.run(ownerId, action, JSON.stringify(details)) });
+    app.use("/api/bot-pass", passRouters.visitor);
+    app.use("/api/owner/bot-passes", passRouters.owner);
+    app.use("/bot", express.static(require("node:path").join(__dirname, "public", "bot")));
+}
+app.use("/api/execution/ea", require("./routes/executionEa").createEaRouter(execution, { desks: demoDesk?.desks, account, find: line => botPasses?.find(line) ?? null }));
 app.use("/api/owner/execution", require("./routes/ownerExecution").createOwnerExecutionRouter(execution, demoDesk));
 const academyRouters = require("./routes/academy").createAcademyRouters(academy, { room: tradingRoom, demos: { okx: okxDemo, binance: binanceDemo }, auditor: honestAuditor, ads: adTeam, arena, command, paper, ownerSolana, mt5Status: mt5Status.view,
     audit: (ownerId, action, details) => auditAcademy.run(ownerId, action, JSON.stringify(details)) });
 app.use("/api/owner/academy", academyRouters.owner);
 app.use("/api/academy", academyRouters.visitor);
 app.use("/academy", express.static(require("node:path").join(__dirname, "public", "academy")));
-app.locals.closeAgentQueue = () => { demoDesk?.close(); execution?.close(); ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); mt5Status.close(); ownerAgents.closeAgentQueue(); };
+app.locals.closeAgentQueue = () => { botPasses?.close(); demoDesk?.close(); execution?.close(); ceo.close(); autoBuyer.close(); autopilot.close(); tradingRoom.close(); adTeam.close(); arena.close(); command.close(); mt5Status.close(); ownerAgents.closeAgentQueue(); };
 app.locals.runOpportunityHunter = ownerAgents.runOpportunityHunter;
 const { createGrowthRouter } = require("./routes/ownerGrowth");
 const ownerGrowth = createGrowthRouter({ path: !queueMaintenance && process.env.NEXUS_GROWTH_ENABLED === "true" ? process.env.NEXUS_AI_QUEUE_PATH : undefined,
