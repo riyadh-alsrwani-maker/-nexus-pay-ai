@@ -150,6 +150,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     const pick = db.prepare(`
         SELECT id FROM agent_jobs WHERE owner_id = ? AND status = 'queued' AND attempts < ?
         AND NOT EXISTS (SELECT 1 FROM json_each(?) WHERE value = json_extract(agent_jobs.input, '$.agent'))
+        AND (? IS NULL OR (json_type(input, '$.decisionRisks') IS NOT NULL) = ?)
         ORDER BY created_at, rowid LIMIT 1
     `);
     const acquire = db.prepare(`
@@ -186,10 +187,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
         if (restarted) audit(ownerId, "manually_requeued", id, now);
         return jobFromRow(restarted) || null;
     });
-    const claimNext = db.transaction((ownerId, pausedAgents) => {
+    const claimNext = db.transaction((ownerId, pausedAgents, decisions) => {
         const now = clock();
         recoverLeases(ownerId, now);
-        const job = pick.get(ownerId, maxAttempts, JSON.stringify(pausedAgents));
+        const job = pick.get(ownerId, maxAttempts, JSON.stringify(pausedAgents), decisions, decisions);
         if (!job) return null;
         const leaseToken = randomUUID();
         acquire.run(leaseToken, now + leaseMs, now, ownerId, job.id);
@@ -261,9 +262,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
             requireOwner(ownerId);
             return retryJob.immediate(ownerId, id, clock());
         },
-        claim(ownerId, pausedAgents = []) {
+        // decisions: true takes only trading decisions, false only other tasks. Without it, whichever is oldest.
+        claim(ownerId, pausedAgents = [], { decisions } = {}) {
             requireOwner(ownerId);
-            return claimNext.immediate(ownerId, pausedAgents);
+            return claimNext.immediate(ownerId, pausedAgents, decisions === undefined ? null : Number(decisions));
         },
         complete(ownerId, id, leaseToken, result) {
             requireOwner(ownerId);

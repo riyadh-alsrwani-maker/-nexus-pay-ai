@@ -29,7 +29,7 @@ function question(symbol, signal, candles, quote, mind) {
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
         "The server fixes the volume, stop (2 ATR), target and spread limits.",
         "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
-        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","why":string}. Write why in Arabic, one short sentence.',
+        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
         JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
             burstInAtr: Number(signal.moveAtr.toFixed(2)), volumeAgainstUsual: Number(signal.volumeRatio.toFixed(2)),
             changeInAtr: { minutes15: change(15), minutes30: change(30), minutes60: change(60) }, brokenLevel: signal.level,
@@ -51,8 +51,9 @@ function parseDecision(text, side) {
     try { data = JSON.parse(fence ? fence[1] : raw); } catch { return null; }
     const why = typeof data?.why === "string" ? data.why.replace(/\s+/g, " ").trim().slice(0, 200) : "";
     if (!why) return null;
-    if (data.action === "wait") return { action: "wait", why };
-    return data.action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action: "enter", risk: data.risk, why } : null;
+    const action = String(data.action).toLowerCase(); // the model may change the capitals
+    if (action === "wait") return { action, why };
+    return action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action, risk: data.risk, why } : null;
 }
 
 // runtime: the owner's automation model ({ activeOwnerId, ready, submit, result }).
@@ -83,7 +84,8 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         if (today !== day) { day = today; used = 0; }
         const owner = runtime?.activeOwnerId();
         if (!owner || !runtime.ready() || used >= DAILY_QUESTIONS) return null;
-        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }));
+        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }),
+            { decisionRisks: RISK_LEVELS[signal.side] });
         if (!task) return null;
         used++;
         asked.set(key, { owner, task, at: now, side: signal.side, symbol });
