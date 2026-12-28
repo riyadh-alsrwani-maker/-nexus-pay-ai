@@ -13,7 +13,7 @@ const PASS_PLANS = Object.freeze([
     Object.freeze({ id: "day", hours: 24, price: 100 }),
     Object.freeze({ id: "week", hours: 7 * 24, price: 500 })
 ]);
-const SERVERS = Object.freeze(["Tickmill-Demo", "GTCGlobalTrade-Demo"]);
+const SERVERS = Object.freeze(["Tickmill-Demo"]);
 const CAPACITY = 20;             // passes running at the same time
 const RESULTS_MS = 7 * 24 * HOUR; // the terminal reports trades closed in the last seven days
 const LISTED = 100;             // ended and revoked passes in the owner's list; the others are always there

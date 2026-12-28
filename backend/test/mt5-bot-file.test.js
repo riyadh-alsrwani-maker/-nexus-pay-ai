@@ -26,3 +26,12 @@ test("the owner page offers the version that the bot file holds", () => {
     assert.ok(read("index.html").includes('download="MiracleMT5Setup-' + version + '.mq5"'));
     assert.deepEqual([...new Set(bot.match(/MIRACLE \d+\.\d+/g))], ["MIRACLE " + version]);
 });
+
+test("the public bot page offers the same version and only servers the bot accepts", () => {
+    const page = fs.readFileSync(path.join(__dirname, "..", "public", "bot", "index.html"), "utf8");
+    const version = bot.match(/^#property version\s+"([\d.]+)"/m)[1];
+    assert.ok(page.includes('download="MiracleMT5Setup-' + version + '.mq5"'));
+    const offered = [...page.matchAll(/<option>(.*?)<\/option>/g)].map(match => match[1]);
+    assert.deepEqual(offered, ["Tickmill-Demo"]);
+    assert.doesNotMatch(page, /GTC/i);
+});
