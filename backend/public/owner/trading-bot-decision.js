@@ -6,6 +6,7 @@ window.tradingBotDecision = (() => {
     const REASONS = {
         "no momentum": "لا توجد فرصة دخول الآن.",
         "waiting for the day's break of the Asia range": "ينتظر كسر نطاق جلسة آسيا، وله صفقة واحدة في اليوم.",
+        "the account fell 15% from its highest, so it waits for the owner": "نزل رصيد الحساب 15% عن أعلى مستوى، فتوقفت الصفقات الجديدة. راجع النتائج، ثم أوقف البوت وشغّله ليبدأ من جديد.",
         "late candle": "وصلت الأسعار متأخرة، فانتظر الشمعة التالية.",
         "a trade is already open": "توجد صفقة أو أمر لم ينته بعد، فلا يفتح غيره.",
         "resting after the last trade": "ظهرت فرصة، لكنه في استراحة قصيرة بعد آخر صفقة أو قرار.",
@@ -13,6 +14,7 @@ window.tradingBotDecision = (() => {
         "no fresh price": "ظهرت فرصة، لكن لم يصل سعر حديث من MT5.",
         "spread too high for this move, or the move has failed": "ظهرت فرصة، لكن فرق السعر مرتفع أو الحركة فشلت.",
         "outside the spread or drift limit": "ظهرت فرصة، لكن السعر خارج الحدود المسموحة.",
+        "the balance is too small for this stop": "ظهرت فرصة، لكن خسارة أصغر لوت عند الوقف أكبر من المسموح لرصيدك.",
         "stopped, or the daily loss limit was reached": "ظهرت فرصة، لكن البوت متوقف أو بلغ حد الخسارة اليومي.",
         "the AI agent is not available": "ظهرت فرصة، لكن الذكاء الاصطناعي غير متاح أو انتهت أسئلة اليوم.",
         "waiting for the AI agent": "ظهرت فرصة، وينتظر رد الذكاء الاصطناعي.",
