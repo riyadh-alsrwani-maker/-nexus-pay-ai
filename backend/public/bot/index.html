@@ -3,82 +3,142 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>بوت الذهب من MIRACLE، ليوم أو أسبوع</title>
-<meta name="description" content="بوت ذهب تختبره على حساب MT5 تجريبي ليوم أو أسبوع. مدتك تبدأ عند التفعيل وتنتهي وحدها. التداول قد يؤدي إلى خسارة رأس المال.">
-<meta name="theme-color" content="#e4b548">
-<link rel="icon" type="image/png" href="/site/favicon.png">
+<title>بوت الذهب من MIRACLE: سكالبينج دقيقة بدقيقة</title>
+<meta name="description" content="بوت سكالبينج للذهب يعمل في MT5 عندك، ليوم أو أسبوع. وقف خسارة مع كل أمر، ومالك يبقى عند وسيطك. التداول قد يؤدي إلى خسارة رأس المال.">
+<meta name="theme-color" content="#101113">
+<link rel="icon" type="image/svg+xml" href="/site/miracle-icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/bot/bot.css">
 <script src="/bot/bot.js" defer></script>
+<script src="/bot/trade.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#activate">انتقل إلى التفعيل</a>
-<header class="hero">
-<div class="top"><a class="brand" href="/" dir="ltr">MIRACLE</a><a class="have-code" href="#activate">لدي رمز</a></div>
-<div class="hero-body">
-<div class="hero-copy">
-<h1>بوت الذهب، ليوم أو أسبوع</h1>
-<p>تختبره على حساب تجريبي. مدتك تبدأ عند التفعيل وتنتهي وحدها.</p>
-<a class="action" href="#plans">اختر مدتك</a>
-</div>
-<svg class="dial" id="hero-dial" viewBox="-110 -110 220 220" role="img" aria-label="ساعة من 24 علامة، علامة لكل ساعة من اشتراك اليوم"></svg>
-</div>
+<header class="top">
+<a class="brand" href="/" dir="ltr"><img src="/site/miracle-logo.svg" alt="MIRACLE" width="168" height="30"></a>
+<nav aria-label="أقسام الصفحة"><a href="#limits">الحدود</a><a href="#risk">المخاطر</a><a href="#plans">الأسعار</a></nav>
+<a class="have-code" href="#activate">لدي رمز</a>
 </header>
 
 <main>
-<section class="how" aria-labelledby="how-title">
-<h2 id="how-title">كيف يقرر البوت؟</h2>
-<ol>
-<li><h3>يراقب</h3><p>يقرأ سعر الذهب باستمرار، ويبحث عن حركة قوية مع حجم تداول مرتفع.</p></li>
-<li><h3>يسأل</h3><p>يعرض الفرصة على الذكاء الاصطناعي، فيوافق أو يختار الانتظار.</p></li>
-<li><h3>ينفّذ</h3><p>يرسل الأمر إلى MT5 ومعه وقف خسارة وهدف.</p></li>
+<section class="hero" aria-labelledby="hero-title">
+<div class="hero-copy">
+<h1 id="hero-title">سكالبينج الذهب، دقيقة بدقيقة</h1>
+<div>
+<p>بوت يراقب الذهب في MT5 عندك، ويراجع كل فرصة بالذكاء الاصطناعي، ولا يرسل أمرًا بلا وقف خسارة.</p>
+<p class="now" data-real="closed">متاح الآن على الحساب التجريبي. الحساب الحقيقي غير مفتوح بعد.</p>
+<p class="now" data-real="open" hidden>على حسابك الحقيقي، والتجريبي اختياري.</p>
+<a class="action" href="#plans">اختر مدتك</a>
+<p class="notice">التداول قد يؤدي إلى خسارة رأس المال.</p>
+</div>
+</div>
+
+<div class="stage" role="group" aria-label="مثال توضيحي لصفقة واحدة">
+<div class="trade-card" id="trade-card">
+<p class="trade-title" id="trade-title">يقرأ كل شمعة دقيقة</p>
+<p id="trade-text">يتابع سعر الذهب، وينتظر اندفاعًا واضحًا قبل أي خطوة.</p>
+<fieldset id="endings" hidden>
+<legend>ماذا لو</legend>
+<label><input type="radio" name="ending" value="up" checked><span>استمر السعر</span></label>
+<label><input type="radio" name="ending" value="down"><span>انعكس السعر</span></label>
+</fieldset>
+</div>
+<svg id="chart" class="chart" role="img" aria-label="رسم توضيحي لشموع الذهب مع خطوط الدخول والهدف ووقف الخسارة"></svg>
+</div>
+<div class="stage-foot">
+<ol id="steps">
+<li><button type="button" aria-current="step">يراقب</button></li>
+<li><button type="button">يراجع</button></li>
+<li><button type="button">يدخل</button></li>
+<li><button type="button">يحمي</button></li>
+<li><button type="button">يخرج</button></li>
 </ol>
-<p class="aside">قد تمر ساعات، أو يوم كامل، دون أي صفقة. هذا طبيعي.</p>
+<p>مثال للشرح، وليس صفقة حقيقية ولا نتيجة متوقعة.</p>
+<button type="button" id="play">شغّل المثال</button>
+</div>
 </section>
 
-<section class="risk" aria-labelledby="risk-title">
-<h2 id="risk-title">البوت قد يخسر</h2>
-<p class="lead">التداول قد يؤدي إلى خسارة رأس المال. لا يوجد لدينا سجل نتائج كافٍ بعد، ولذلك لن تجد هنا رقم ربح.</p>
+<section class="scalp" aria-labelledby="scalp-title">
+<h2 id="scalp-title">صفقات كثيرة وقصيرة</h2>
+<div>
+<p class="lead">هذا هو السكالبينج: يلتقط البوت الحركة القصيرة، ثم يخرج ويبحث عن غيرها. لا ينتظر أيامًا، ولا يبقى في الصفقة طويلًا.</p>
 <dl>
-<div><dt>ما نضعه من حدود</dt><dd>حجم 0.01 لوت لكل صفقة، ووقف خسارة مع كل أمر، وتوقف عن الصفقات الجديدة عند خسارة 5% في اليوم.</dd></div>
-<div><dt>ما لا تمنعه الحدود</dt><dd>قد يقفز السعر فوق وقف الخسارة، وقد تتأخر الأوامر عند انقطاع الإنترنت، وقد يخطئ الذكاء الاصطناعي.</dd></div>
+<div><dt>متى يدخل؟</dt><dd>عندما يندفع السعر بوضوح على شمعة الدقيقة، ويوافق الذكاء الاصطناعي.</dd></div>
+<div><dt>متى يخرج؟</dt><dd>عندما يصل السعر إلى الهدف، أو يرجع إلى وقف الخسارة الذي يلحق به.</dd></div>
+<div><dt>كم صفقة في اليوم؟</dt><dd>يتغير العدد مع حركة السوق. قد تتقارب الصفقات، وقد تمر ساعات هادئة دون صفقة.</dd></div>
+<div><dt>ما ثمن ذلك؟</dt><dd>السبريد، وهو فرق سعر الشراء والبيع. تدفعه في كل صفقة، فتزيد تكلفته كلما زاد عددها.</dd></div>
+</dl>
+</div>
+</section>
+
+<section class="limits" id="limits" aria-labelledby="limits-title">
+<h2 id="limits-title">حدود ثابتة، مهما تحرك السوق</h2>
+<dl>
+<div class="wide"><dt>وقف خسارة</dt><dd>مع كل أمر. الأمر الذي يصل بلا وقف خسارة لا يُنفّذ.</dd></div>
+<div><dt><span dir="ltr">0.01</span> لوت</dt><dd>حجم كل صفقة. لا يكبر بعد خسارة ولا بعد ربح.</dd></div>
+<div><dt><span dir="ltr">5%</span></dt><dd>إذا بلغت خسارة اليوم هذا الحد، توقفت الصفقات الجديدة.</dd></div>
+<div><dt>5 دقائق</dt><dd>راحة بعد كل صفقة قبل البحث عن التالية.</dd></div>
+<div><dt>حسابك</dt><dd>مالك يبقى عند وسيطك. لا يمر علينا، ولا نطلب كلمة مرور MT5.</dd></div>
 </dl>
 </section>
 
-<section class="demo" aria-labelledby="demo-title">
-<h2 id="demo-title">التجريبي أولًا</h2>
-<p class="lead">الاشتراك يعمل على حساب MT5 تجريبي فقط. ترى قراراته بأسعار السوق، والمال وهمي.</p>
-<p>الحساب الحقيقي مقفل هنا. ونتيجة الحساب التجريبي لا تضمن النتيجة نفسها بمال حقيقي.</p>
+<section class="risk" id="risk" aria-labelledby="risk-title">
+<h2 id="risk-title">البوت قد يخسر</h2>
+<div>
+<p class="lead">نقولها قبل أن تدفع. جرّبنا قواعد الدخول على أسعار الذهب في 2026 دون مراجعة الذكاء الاصطناعي، فخسرت بعد السبريد. ولا يوجد لدينا سجل كافٍ للبوت كاملًا، ولذلك لن تجد هنا رقم ربح.</p>
+<p>والحدود لا تمنع كل شيء: قد يقفز السعر فوق وقف الخسارة، وقد تتأخر الأوامر عند انقطاع الإنترنت، وقد يخطئ الذكاء الاصطناعي. لا تضع مالًا تحتاجه، ولا تقترض للتداول.</p>
+</div>
+</section>
+
+<section class="accounts" aria-labelledby="accounts-title">
+<h2 id="accounts-title">حقيقي أو تجريبي، والقرار لك</h2>
+<div class="modes">
+<article><h3>حسابك الحقيقي</h3><p class="mode-state" data-real="closed">غير مفتوح بعد</p><p class="mode-state" data-real="open" hidden>الاختيار الأساسي</p><p>الصفقات بمالك الحقيقي، وقد تخسره. قبل البدء نطلب منك موافقة خاصة بذلك.</p><p data-real="closed">نفتحه بعد أن تنجح نتائج التجريبي ويكتمل الترخيص اللازم.</p></article>
+<article><h3>حساب تجريبي</h3><p class="mode-state">اختياري</p><p>القرارات نفسها بأسعار السوق، والمال وهمي. مناسب إن كان MT5 جديدًا عليك. ونتيجته لا تضمن النتيجة نفسها بمال حقيقي.</p></article>
+</div>
 </section>
 
 <section class="plans" id="plans" aria-labelledby="plans-title">
 <h2 id="plans-title">اختر مدتك</h2>
-<div class="plan-pair">
-<article><h3>يوم</h3><p class="price"><b>100</b> ريال</p><p>24 ساعة من لحظة التفعيل.</p><a class="action" id="buy-day" hidden>اشترِ اليوم</a><p class="closed" id="closed-day">الشراء غير مفتوح بعد.</p></article>
-<article><h3>أسبوع</h3><p class="price"><b>500</b> ريال</p><p>7 أيام من لحظة التفعيل، أي أقل بـ 200 ريال من شراء سبعة أيام.</p><a class="action" id="buy-week" hidden>اشترِ الأسبوع</a><p class="closed" id="closed-week">الشراء غير مفتوح بعد.</p></article>
+<p class="lead">تبدأ عند التفعيل، وتنتهي وحدها. الاشتراك لا يتجدد، ولا يُسحب منك شيء بعده.</p>
+<div class="passes">
+<article class="pass-day"><h3>24 ساعة</h3><p class="price"><b>100</b> ريال</p>
+<svg class="bars" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 8L9 0V40H1ZM11 8L19 0V40H11ZM21 8L29 0V40H21ZM31 8L39 0V40H31ZM41 8L49 0V40H41ZM51 8L59 0V40H51ZM61 8L69 0V40H61ZM71 8L79 0V40H71ZM81 8L89 0V40H81ZM91 8L99 0V40H91ZM101 8L109 0V40H101ZM111 8L119 0V40H111ZM121 8L129 0V40H121ZM131 8L139 0V40H131ZM141 8L149 0V40H141ZM151 8L159 0V40H151ZM161 8L169 0V40H161ZM171 8L179 0V40H171ZM181 8L189 0V40H181ZM191 8L199 0V40H191ZM201 8L209 0V40H201ZM211 8L219 0V40H211ZM221 8L229 0V40H221ZM231 8L239 0V40H231Z"/></svg>
+<p>يوم كامل لتعرف كيف يعمل البوت معك.</p><a class="action" id="buy-day" hidden>اشترِ اليوم</a><p class="closed" id="closed-day">الشراء غير مفتوح بعد.</p></article>
+<article class="pass-week"><h3>7 أيام</h3><p class="price"><b>500</b> ريال</p>
+<svg class="bars" viewBox="0 0 70 40" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 8L9 0V40H1ZM11 8L19 0V40H11ZM21 8L29 0V40H21ZM31 8L39 0V40H31ZM41 8L49 0V40H41ZM51 8L59 0V40H51ZM61 8L69 0V40H61Z"/></svg>
+<p>أسبوع متصل، وأقل بـ 200 ريال من شراء سبعة أيام.</p><a class="action" id="buy-week" hidden>اشترِ الأسبوع</a><p class="closed" id="closed-week">الشراء غير مفتوح بعد.</p></article>
 </div>
-<p class="aside">كل رمز لحساب واحد وللذهب فقط. الاشتراك لا يتجدد، ولا يُسحب منك شيء بعد انتهائه.</p>
+<p class="fine"><span data-real="closed">الرمز يعمل الآن على الحساب التجريبي فقط. </span>كل رمز لحساب واحد لدى Tickmill، وللذهب فقط.</p>
 </section>
 
 <section class="activate" id="activate" aria-labelledby="activate-title">
 <div class="prepare">
 <h2 id="activate-title">فعّل رمزك</h2>
-<p>جهّز MT5 قبل التفعيل حتى لا يضيع من وقتك شيء.</p>
+<p>جهّز MT5 أولًا، حتى لا يضيع من مدتك شيء.</p>
 <ol>
-<li>افتح MT5 على الكمبيوتر، وادخل بحساب تجريبي من Tickmill.</li>
+<li>افتح MT5 على الكمبيوتر، وادخل بحسابك لدى Tickmill.</li>
 <li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.11.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
 <li>من Tools ثم Options ثم Expert Advisors، اسمح بالرابط <code dir="ltr">https://nexus-pay-ai-production.up.railway.app</code></li>
 <li>افتح شارت الذهب XAUUSD على M1، وضع البوت عليه.</li>
+<li data-real="open" hidden>للحساب الحقيقي فقط: غيّر AllowRealAccount إلى true في إعدادات البوت.</li>
 </ol>
 </div>
 <div class="panel">
 <form id="form">
 <label for="code">رمز الاشتراك</label>
 <input id="code" name="code" dir="ltr" autocomplete="off" spellcheck="false" maxlength="40" placeholder="BOT-XXXXX-XXXXX-XXXXX" required>
-<label for="login">رقم الحساب التجريبي</label>
+<fieldset class="account-kind">
+<legend>نوع الحساب</legend>
+<label><input type="radio" name="kind" value="real" disabled><span>حسابي الحقيقي <small data-real="closed">غير مفتوح بعد</small></span></label>
+<label><input type="radio" name="kind" value="demo" checked><span>حساب تجريبي <small>اختياري</small></span></label>
+</fieldset>
+<label for="login">رقم حساب MT5</label>
 <input id="login" name="login" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off" title="أرقام فقط" required>
 <label for="server">الخادم</label>
 <select id="server" name="server" dir="ltr" required><option>Tickmill-Demo</option></select>
-<label class="agree"><input type="checkbox" name="accepted" required><span>أفهم أن البوت قد يخسر، وأنه للحساب التجريبي فقط.</span></label>
+<label class="agree"><input type="checkbox" name="accepted" required><span id="agree-text">أفهم أن البوت قد يخسر.</span></label>
 <button class="action" type="submit">ابدأ مدتي الآن</button>
 <p class="hint">لا تكتب كلمة مرور MT5 هنا. لن نطلبها.</p>
 </form>
@@ -97,9 +157,22 @@
 <p id="message" class="message" role="alert" hidden></p>
 </div>
 </section>
+
+<section class="questions" aria-labelledby="questions-title">
+<h2 id="questions-title">أسئلة قبل الشراء</h2>
+<div>
+<details><summary>هل أحتاج خبرة في MT5؟</summary><p>تحتاج أن تفتح البرنامج وتضيف إليه ملف البوت، والخطوات مكتوبة في قسم التفعيل. إن كان جديدًا عليك، فابدأ بيوم على حساب تجريبي.</p></details>
+<details><summary>هل أترك الكمبيوتر يعمل؟</summary><p>نعم. أبقِ MT5 مفتوحًا والإنترنت متصلًا، وإلا فلن تصل أوامر جديدة.</p></details>
+<details><summary>كيف أتابع ما يفعله البوت؟</summary><p>بعد التفعيل تعرض لك هذه الصفحة الوقت المتبقي، والصفقات المفتوحة والمغلقة، والنتيجة كما هي.</p></details>
+<details><summary>هل أستطيع إيقافه؟</summary><p>نعم، من زر Algo Trading في MT5 متى شئت. تتوقف الأوامر الجديدة، ويبقى وقف الخسارة والهدف للصفقة المفتوحة عند الوسيط. ومدتك تستمر في العد.</p></details>
+<details><summary>هل تُحسب عطلة نهاية الأسبوع من مدتي؟</summary><p>نعم، والذهب لا يُتداول فيها. فعّل رمزك والسوق مفتوح، حتى لا يضيع من مدتك شيء.</p></details>
+<details><summary>ماذا يحدث لصفقة مفتوحة عند انتهاء المدة؟</summary><p>تتوقف الأوامر الجديدة. والصفقة المفتوحة يبقى وقف خسارتها وهدفها عند الوسيط.</p></details>
+</div>
+</section>
 </main>
 
 <footer>
+<img src="/site/miracle-logo.svg" alt="" width="134" height="24">
 <p>محتوى تعليمي، والتداول قد يؤدي إلى خسارة رأس المال. MIRACLE ليست مؤسسة سوق مالية مرخصة، ولا تقدم استشارات استثمارية.</p>
 </footer>
 </body>

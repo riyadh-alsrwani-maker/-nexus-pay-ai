@@ -1,94 +1,195 @@
-/* Built to the Hallmark floor. Shape: one instrument. Signature: a 24-mark dial that sells the day, then counts it down.
-   Gold is the ground of the first screen only; everywhere else it marks time that is left. */
+/* Miracle bot page. One idea: a single trade, told minute by minute. Square edges and slanted candle tops come from the logo.
+   Orange marks the live trade in the dark chart, then becomes the ground of the prices only. */
 :root {
-    --gold: #e4b548; --gold-deep: #c8952a; --ink: #2b1a0e; --brown: #3a2618; --paper: #f6f5f3; --line: #cfc8c1; --soft: #66574b;
-    --alarm: #a32a17; --white: #ffffff; --wide: 72rem; --gap: clamp(1.25rem, 5vw, 4rem); --quick: 160ms;
-    --face: "Segoe UI", "SF Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
+    --ink: #101113; --graphite: #26292e; --steel: #8f9195; --soft: #b7babd; --slate: #565a61; --mist: #e6e8ec; --white: #ffffff; --molten: #ff5b14;
+    --line-dark: #3c3e41; --line: #c9cdd4; --gap: clamp(1.25rem, 5vw, 5rem); --rise: clamp(4rem, 9vw, 8rem); --quick: 160ms;
+    --face: "Readex Pro", "Segoe UI", "SF Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
 }
 * { box-sizing: border-box }
 html, body { overflow-x: clip }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 1.125rem/1.75 var(--face) }
+body { margin: 0; background: var(--white); color: var(--ink); font: 1.0625rem/1.8 var(--face) }
 h1, h2, h3, p, ol, dl, dd { margin: 0 }
 h1, h2, h3 { font-weight: 700; line-height: 1.25; text-wrap: balance }
-h2 { font-size: clamp(2rem, 5vw, 3.25rem) }
+p, dd { text-wrap: pretty }
+h2 { font-size: clamp(2rem, 4.6vw, 3.75rem) }
 h3 { font-size: 1.5rem }
 a { color: inherit; text-underline-offset: .25em }
 button, input, select { font: inherit; color: inherit }
 button { cursor: pointer }
 [hidden] { display: none !important }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
+.top :focus-visible, .hero :focus-visible, .risk :focus-visible { outline-color: var(--white) }
+section { padding: var(--rise) var(--gap); scroll-margin-block-start: 0 }
 .skip { position: absolute; inset-block-start: .5rem; inset-inline-start: .5rem; z-index: 2; padding: .5rem 1rem; background: var(--white); transform: translateY(-200%) }
 .skip:focus { transform: none }
-.action { display: inline-grid; place-items: center; min-block-size: 3.25rem; padding: .5rem 1.75rem; border: 0; border-radius: .4rem; background: var(--ink); color: var(--white); font-weight: 700; text-decoration: none; transition: transform var(--quick) }
-.action:active { transform: translateY(2px) }
+.lead { font-size: clamp(1.2rem, 2vw, 1.5rem); line-height: 1.7; max-inline-size: 46rem }
+.action { display: inline-grid; place-items: center; min-block-size: 3.25rem; padding: .5rem 1.9rem; border: 0; background: var(--ink); color: var(--white); font-weight: 600; text-decoration: none; transition: background-color var(--quick), color var(--quick) }
+.action:hover { background: var(--graphite) }
 .action:disabled { opacity: .55; cursor: default }
 
-.hero { background: var(--gold); padding: 1.25rem var(--gap) clamp(2rem, 5vw, 4rem) }
-.top, .hero-body, main > section, footer p { max-inline-size: var(--wide); margin-inline: auto }
-.top { display: flex; justify-content: space-between; align-items: center }
-.top a { min-block-size: 2.75rem; display: inline-flex; align-items: center; font-weight: 700 }
-.brand { text-decoration: none; font-size: 1.25rem }
-.hero-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); align-items: center; gap: var(--gap); min-block-size: min(34rem, 70svh) }
-.hero h1 { font-size: clamp(2.75rem, 7.5vw, 5.75rem); line-height: 1.12 }
-.hero p { margin-block: 1.25rem 2rem; max-inline-size: 28rem; font-size: 1.3rem }
+.top { display: flex; align-items: center; gap: 1rem 2rem; padding: 1.25rem var(--gap) .5rem; background: var(--ink); color: var(--white) }
+.top a { display: inline-flex; align-items: center; min-block-size: 2.75rem; text-decoration: none }
+.brand img { inline-size: 10.5rem; block-size: auto }
+.top nav { display: flex; gap: 1.75rem; margin-inline-start: auto; color: var(--soft) }
+.top a:hover { color: var(--white) }
+.have-code { padding-inline: 1.1rem; border: 1px solid var(--line-dark) }
+.have-code:hover { border-color: var(--steel) }
 
-.dial { display: block; inline-size: 100%; block-size: auto }
-.dial .mark { stroke: var(--ink); stroke-width: 7; opacity: .22 }
-.dial .mark.on { opacity: 1 }
-.dial text { fill: var(--ink); font: 700 46px var(--face); text-anchor: middle }
-.dial .unit { font-size: 17px }
+.hero { background: var(--ink); color: var(--white); margin-block-start: -1px; padding-block: clamp(2rem, 4.5vw, 4rem) 0 }
+.hero-copy { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: end; gap: 1.5rem var(--gap) }
+.hero h1 { font-size: clamp(2.5rem, 5.5vw, 6rem); line-height: 1.2 }
+.hero-copy p { color: var(--soft); max-inline-size: 30rem }
+.hero-copy .now { margin-block: .6rem 1.25rem; color: var(--white); font-weight: 600 }
+.hero-copy .notice { margin-block-start: .75rem; font-size: .9375rem }
+.hero .action { background: var(--molten); color: var(--ink) }
+.hero .action:hover { background: var(--white) }
 
-main > section { padding: clamp(3.5rem, 9vw, 7rem) var(--gap) }
-.film { display: grid; gap: 1.75rem }
-.film video { inline-size: 100%; aspect-ratio: 16 / 9; background: var(--brown); border-radius: .4rem }
-.how ol { list-style: none; margin-block: 2.5rem; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem }
-.how li { border-block-start: 6px solid var(--brown); padding-block-start: 1rem }
-.how li p { margin-block-start: .5rem }
-.aside { color: var(--soft); max-inline-size: 44rem }
-.lead { font-size: clamp(1.25rem, 2.4vw, 1.6rem); line-height: 1.6; max-inline-size: 44rem; margin-block: 1.25rem 2rem }
+/* The chart runs left to right like every price chart; its words stay Arabic. */
+.stage { position: relative; margin-block-start: clamp(2rem, 4vw, 3rem); margin-inline: calc(var(--gap) * -1); direction: ltr }
+.chart { display: block; inline-size: 100%; block-size: clamp(20rem, 46svh, 30rem) }
+.trade-card { position: absolute; top: 1rem; left: var(--gap); z-index: 1; inline-size: 21rem; min-block-size: 8.5rem; padding: 1.1rem 1.25rem; background: var(--graphite); direction: rtl }
+.trade-title { font-size: 1.1875rem; font-weight: 600; line-height: 1.5 }
+#trade-text { margin-block-start: .35rem; color: var(--soft); font-size: 1rem; line-height: 1.7 }
+#endings { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .8rem 0 0; padding: 0; border: 0 }
+#endings legend { float: inline-start; padding: 0; margin-inline-end: .25rem; color: var(--soft); font-size: .9375rem }
+#endings label { position: relative; font-size: .9375rem; font-weight: 400 }
+#endings input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer }
+#endings span { display: grid; place-items: center; min-block-size: 2.5rem; padding-inline: .8rem; border: 1px solid var(--line-dark) }
+#endings :checked + span { background: var(--white); border-color: var(--white); color: var(--ink) }
+#endings :focus-visible + span { outline: 3px solid var(--white); outline-offset: 3px }
 
-main > .risk { max-inline-size: none; background: var(--brown); color: var(--paper); padding-inline: max(var(--gap), calc((100vw - var(--wide)) / 2 + var(--gap))) }
-.risk h2 { font-size: clamp(2.75rem, 8vw, 5.5rem) }
-.risk dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem var(--gap) }
-.risk dt { font-weight: 700; font-size: 1.25rem; margin-block-end: .5rem }
-.risk :focus-visible { outline-color: var(--gold) }
-.demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: var(--gap); align-items: start }
-.demo h2 { grid-row: 1 / 3 } .demo .lead { margin-block-start: 0 }
+.chart .grid { stroke: #1f2125 }
+.chart .candle line { stroke-width: 2 }
+.chart .rise line { stroke: var(--soft) } .chart .rise rect { fill: var(--mist) }
+.chart .fall line, .chart .fall rect { stroke: #5b5f66; fill: #44484f }
+.chart .lit line { stroke: var(--molten) } .chart .lit rect { fill: var(--molten) }
+.chart .level { stroke: var(--steel); stroke-dasharray: 2 6 }
+.chart .stop { fill: none; stroke: var(--molten); stroke-width: 3 }
+.chart .stop-ahead { stroke: var(--molten) }
+.chart .tag { fill: var(--soft); font: 400 14px var(--face); direction: rtl; text-anchor: end }
+.chart .stop-tag { fill: var(--molten); font-weight: 600 }
+.chart .wire { fill: none; stroke: var(--steel) }
+.chart .node { fill: var(--ink); stroke: var(--white); stroke-width: 3 }
 
-.plan-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); margin-block: 2.5rem; border-block: 2px solid var(--ink) }
-.plan-pair article { padding: 2rem 0; display: grid; justify-items: start; align-content: start; gap: .75rem }
-.plan-pair article + article { border-inline-start: 2px solid var(--ink); padding-inline-start: var(--gap) }
-.price { font-size: 1.5rem } .price b { font-size: clamp(3.5rem, 9vw, 6.5rem); line-height: 1; font-variant-numeric: tabular-nums }
-.closed { font-weight: 700 }
+.stage-foot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem 1.5rem; padding-block: 0 1.75rem; color: var(--soft); font-size: .9375rem }
+#steps { grid-column: 1 / -1; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0; margin-inline: calc(var(--gap) * -1); border-block: 1px solid var(--line-dark) }
+#steps li + li { border-inline-start: 1px solid var(--line-dark) }
+#steps button { inline-size: 100%; min-block-size: 3.75rem; padding: 0; border: 0; background: none; color: var(--soft); font-size: clamp(1rem, 1.6vw, 1.25rem); font-weight: 600; transition: background-color var(--quick), color var(--quick) }
+#steps button:hover { color: var(--white) }
+#steps [aria-current] { background: var(--molten); color: var(--ink) }
+#steps [aria-current]:hover { color: var(--ink) }
+#steps :focus-visible { outline-offset: -6px }
+#steps [aria-current]:focus-visible { outline-color: var(--ink) }
+#play { min-block-size: 2.75rem; padding: .3rem 1.1rem; border: 1px solid var(--line-dark); background: none; color: var(--white) }
+#play:hover { border-color: var(--steel) }
+
+.scalp, .risk, .accounts, .questions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 2rem var(--gap); align-items: start }
+.scalp dl { margin-block-start: 2.5rem; border-block-start: 2px solid var(--ink) }
+.scalp dl div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .25rem 1.5rem; padding-block: 1.1rem; border-block-end: 1px solid var(--line) }
+dt { font-weight: 700 }
+
+.limits { background: var(--mist) }
+.limits dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin-block-start: clamp(2rem, 4vw, 3.5rem) }
+.limits dl div { padding: 1.5rem; background: var(--white) }
+.limits dt { font-size: clamp(1.75rem, 2.8vw, 2.5rem); line-height: 1.3 }
+.limits dd { margin-block-start: .5rem; color: var(--slate) }
+.limits .wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 1rem var(--gap); padding: clamp(1.5rem, 3vw, 2.5rem); background: var(--ink); color: var(--white) }
+.limits .wide dt { font-size: clamp(2.5rem, 6vw, 5.25rem); line-height: 1.2 }
+.limits .wide dd { color: var(--soft); font-size: 1.25rem }
+
+.risk { background: var(--ink); color: var(--white) }
+.risk p + p { margin-block-start: 1.5rem; color: var(--soft); max-inline-size: 46rem }
+
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem }
+.modes article { border-block-start: 2px solid var(--ink); padding-block-start: 1.1rem }
+.mode-state { margin-block: .15rem .75rem; font-weight: 600; color: var(--slate) }
+.modes p + p:not(.mode-state):not([data-real="open"]) { margin-block-start: .5rem }
+
+.plans { background: var(--molten) }
+.plans .lead { margin-block: 1rem 2.5rem }
+.passes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
+.passes article { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 1rem; padding: clamp(1.5rem, 3vw, 2.5rem) }
+.pass-day { background: var(--white) } .pass-week { background: var(--ink); color: var(--white) }
+.passes h3 { font-size: clamp(2.25rem, 5vw, 4.5rem) }
+.price { font-size: 1.25rem; white-space: nowrap } .price b { font-size: clamp(2rem, 3.6vw, 3.25rem); line-height: 1.25; font-variant-numeric: tabular-nums }
+.bars { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: 4.5rem }
+.pass-week .bars { color: var(--molten) }
+.passes article > p:not(.price), .passes .action { grid-column: 1 / -1; justify-self: start }
+.pass-week .action { background: var(--molten); color: var(--ink) }
+.pass-week .action:hover { background: var(--white) }
+.pass-week :focus-visible { outline-color: var(--white) }
+.closed { font-weight: 600 }
+.fine { margin-block-start: 1.5rem }
 
 .activate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: start }
-.prepare p { margin-block: 1rem }
-.prepare ol { padding-inline-start: 1.5rem; display: grid; gap: .9rem }
-code { overflow-wrap: anywhere; font-size: .95rem; background: var(--white); padding: .1rem .4rem }
-.panel { background: var(--white); border: 2px solid var(--ink); border-radius: .4rem; padding: clamp(1.25rem, 3vw, 2.25rem) }
+.prepare p { margin-block: 1rem 1.5rem }
+.prepare ol { padding-inline-start: 1.5rem; display: grid; gap: 1rem }
+.prepare li::marker { font-weight: 700 }
+code { overflow-wrap: anywhere; font-size: .95rem; background: var(--mist); padding: .1rem .4rem }
+.panel { border: 2px solid var(--ink); padding: clamp(1.25rem, 3vw, 2.25rem) }
 form, #key-box { display: grid; gap: .5rem }
-label { font-weight: 700; margin-block-start: .6rem }
-.panel input:not([type="checkbox"]), select { inline-size: 100%; min-block-size: 3.25rem; padding: .5rem .9rem; border: 1px solid var(--soft); border-radius: .4rem; background: var(--white) }
-.agree { display: flex; gap: .75rem; align-items: flex-start; font-weight: 400; margin-block: 1rem }
-.agree input { flex: none; inline-size: 1.5rem; block-size: 1.5rem; margin-block-start: .25rem; accent-color: var(--ink) }
-.hint { color: var(--soft); font-size: 1rem }
+.panel label { font-weight: 600; margin-block-start: .6rem }
+.panel input:not([type="checkbox"]), select { inline-size: 100%; min-block-size: 3.25rem; padding: .5rem .9rem; border: 1px solid var(--slate); border-radius: 0; background: var(--white) }
+.panel .agree { display: flex; gap: .75rem; align-items: flex-start; font-weight: 400; margin-block: 1rem }
+.agree input { flex: none; inline-size: 1.5rem; block-size: 1.5rem; margin: .2rem 0 0; accent-color: var(--ink) }
+.account-kind { border: 0; margin: .6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem }
+.account-kind legend { font-weight: 600; padding: 0; margin-block-end: .5rem }
+.panel .account-kind label { display: flex; align-items: center; gap: .6rem; margin: 0; min-block-size: 3.25rem; padding: .5rem .9rem; border: 1px solid var(--slate); font-weight: 400 }
+.panel .account-kind label:has(:checked) { border: 2px solid var(--ink); font-weight: 600 }
+.account-kind label:has(:disabled) { background: var(--mist); color: var(--slate) }
+.panel .account-kind input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; padding: 0; margin: 0; accent-color: var(--ink) }
+.account-kind small { display: block; font-size: .9375rem }
+.panel .action { background: var(--molten); color: var(--ink) }
+.panel .action:hover { background: var(--ink); color: var(--white) }
+.hint { color: var(--slate); font-size: 1rem }
 #pass { display: grid; gap: .5rem; text-align: center }
+.dial { display: block; inline-size: 100%; block-size: auto }
 #pass .dial { max-inline-size: 15rem; margin-inline: auto }
-#pass .mark.on { stroke: var(--gold-deep) }
+.dial .mark { stroke: var(--ink); stroke-width: 7; opacity: .22 }
+.dial .mark.on { opacity: 1; stroke: var(--molten) }
 .left { font-size: clamp(2.5rem, 7vw, 3.75rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums }
-.left-label { font-weight: 700 }
+.left-label { font-weight: 600 }
 #key-box { text-align: start; margin-block-start: 1rem }
 #key { font: 1rem ui-monospace, Consolas, monospace }
-#copy, #leave { min-block-size: 2.75rem; padding: .4rem 1.25rem; justify-self: start; background: none; border: 1px solid var(--ink); border-radius: .4rem; font-weight: 700 }
+#copy, #leave { min-block-size: 2.75rem; padding: .4rem 1.25rem; justify-self: start; background: none; border: 1px solid var(--ink); font-weight: 600 }
 #leave { justify-self: center; margin-block-start: 1rem; border-color: transparent; text-decoration: underline; font-weight: 400 }
-.message { margin-block-start: 1rem; color: var(--alarm); font-weight: 700 }
-footer { padding: 2rem var(--gap) 3rem; border-block-start: 1px solid var(--line); color: var(--soft); font-size: 1rem }
+.message { margin-block-start: 1rem; font-weight: 600 }
 
-@media (max-width: 52rem) {
-    .hero-body, .how ol, .risk dl, .demo, .plan-pair, .activate { grid-template-columns: minmax(0, 1fr) }
-    .hero-body { padding-block-start: 1.5rem } .hero .dial { max-inline-size: 17rem; margin-inline: auto }
-    .demo h2 { grid-row: auto; margin-block-end: 1rem }
-    .plan-pair article + article { border-inline-start: 0; border-block-start: 2px solid var(--ink); padding-inline-start: 0 }
+.questions { background: var(--mist) }
+details { border-block-end: 1px solid var(--line) }
+details:first-child { border-block-start: 2px solid var(--ink) }
+summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-block-size: 3.75rem; padding-block: .75rem; font-size: 1.1875rem; font-weight: 600; cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::after { content: "+"; flex: none; font-size: 1.75rem; font-weight: 400; line-height: 1 }
+[open] > summary::after { content: "\2212" }
+details p { padding-block-end: 1.25rem; max-inline-size: 42rem; color: var(--slate) }
+
+footer { display: grid; gap: 1rem; padding: 2.5rem var(--gap); background: var(--ink); color: var(--soft); font-size: .9375rem }
+
+@media (max-width: 60rem) {
+    .hero-copy, .scalp, .risk, .accounts, .questions, .activate { grid-template-columns: minmax(0, 1fr) }
+    .limits dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth } }
-@media (prefers-reduced-motion: reduce) { .action { transition: none } }
+/* 700px is where trade.js stops drawing the line from the card and shows fewer candles. */
+@media (max-width: 43.74rem) {
+    .top nav { display: none }
+    .have-code { margin-inline-start: auto }
+    .trade-card { position: static; inline-size: auto; min-block-size: 9.25rem; margin-inline: var(--gap) }
+    /* The choice sits in the empty corner of the chart, so nothing moves when it appears. */
+    #endings { position: absolute; left: var(--gap); bottom: 10.25rem; flex-direction: column; align-items: stretch; margin: 0 }
+    #endings legend { display: none }
+    #endings span { background: var(--ink) }
+    .chart { block-size: 17rem }
+    .stage-foot { grid-template-columns: minmax(0, 1fr); justify-items: start }
+    #steps { justify-self: stretch }
+    .scalp dl div, .limits .wide, .modes, .passes { grid-template-columns: minmax(0, 1fr) }
+    .limits dl div { padding: 1.1rem }
+    .bars { block-size: 3.25rem }
+}
+@media (max-width: 24rem) { .account-kind { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth }
+    .chart .fresh { transform-box: fill-box; transform-origin: center; animation: candle 320ms cubic-bezier(.2, .8, .3, 1) backwards }
+    @keyframes candle { from { opacity: 0; transform: scaleY(.1) } }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
