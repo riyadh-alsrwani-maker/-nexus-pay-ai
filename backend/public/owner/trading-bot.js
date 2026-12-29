@@ -15,6 +15,9 @@ window.tradingBotUI = (() => {
         net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
         drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
         unknown: c => `أوامر مجهولة النتيجة ${c.value}` };
+    // Whether the breakout still behaves as it did in the test. The server only warns; it does not stop for this.
+    const healthText = ({ trades, alarm }) => trades < 20 ? `إنذار الأداء يبدأ بعد 20 صفقة مغلقة لاستراتيجية آسيا، والمغلق الآن ${trades}.`
+        : alarm ? "إنذار: آخر 20 صفقة أسوأ من 95% مما ظهر في الاختبار. راجع النتائج قبل الاستمرار." : "آخر 20 صفقة ضمن المتوقع من الاختبار.";
     // One arc for each condition: green when it is met. The words beside it carry the same count.
     function readinessRing({ checks, ready }) {
         const SVG = "http://www.w3.org/2000/svg", box = el("div"), ring = document.createElementNS(SVG, "svg"), share = 100 / checks.length;
@@ -47,6 +50,7 @@ window.tradingBotUI = (() => {
             }
             const hours = Math.floor(24 * (account.readiness.checks.find(check => check.id === "days")?.value ?? 0));
             box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
+            if (account.health) box.append(el("p", healthText(account.health)));
             box.append(readinessRing(account.readiness), checks, el("h4", "مقارنة الاستراتيجيات"),
                 el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
         }

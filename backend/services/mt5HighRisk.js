@@ -41,4 +41,4 @@ function highRiskSafe({ side, referencePrice, stopLoss, takeProfit }, { bid, ask
 const highRiskLabel = ({ stop, target }) => TAG + ", stop " + stop + " and target " + target + " dollars | ";
 const isHighRisk = order => typeof order.rationale === "string" && order.rationale.startsWith(TAG);
 
-module.exports = { parseHighRisk, highRiskPlan, highRiskSafe, highRiskLabel, isHighRisk, TAG };
+module.exports = { parseHighRisk, highRiskPlan, highRiskSafe, highRiskLabel, isHighRisk, TAG, MAX_DRIFT_SHARE };

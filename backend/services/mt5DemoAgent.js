@@ -1,10 +1,12 @@
 "use strict";
 
 // The AI trading agent of the MT5 accounts. Code notices a momentum burst; the agent decides whether to
-// enter and how much of the day's balance may be lost. It never sets the volume, the stop or the account.
+// enter and how much of the day's balance may be lost. It never sets the stop or the account. The volume is fixed too,
+// except for high-risk demo trades, where it may choose one of the sizes that the server offers (see mt5TradeSize.js).
 // Without a clear answer in time there is no trade.
 const { momentumPlan } = require("./mt5Momentum");
 const { countVotes, createScorebook } = require("./aiCouncil");
+const { goldBehaviour } = require("./goldBehaviour");
 
 const MAX_WAIT_MS = 60_000;         // momentum is over by then
 const KEEP_MS = 10 * 60_000;
@@ -41,36 +43,43 @@ const BREAKOUT = Object.freeze([
     "lessons in mind.accounts are your own results for each setup and side. Use them, and say in why what decided it."
 ]);
 
-function question(symbol, signal, candles, quote, mind) {
+// sizing: { sizes, loss, wild } when the agent chooses the number of contracts; loss is what one contract loses at the stop.
+function question(symbol, signal, candles, quote, mind, sizing) {
     const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
     const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
-    const write = shared => [
-        ...(signal.fixed ? ["You are the high-risk gold scalper of a demo account. " + SETUPS[signal.rule ?? "momentum"], ...(signal.rule === "asiaBreakout" ? BREAKOUT : SCALPER)]
+    const write = (shared, facts = true) => [
+        ...(signal.fixed ? ["You are the high-risk gold scalper of a demo account. " + SETUPS[signal.rule ?? "momentum"], ...(signal.rule === "asiaBreakout" ? BREAKOUT : SCALPER), ...(facts ? goldBehaviour(signal.rule) : [])]
             : ["You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
                 "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed."]),
-        "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
+        "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. " + (sizing ? "The size is lowered until its loss at the stop fits this." : "It does not change the trade size."),
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
-        signal.fixed ? "The server fixes the volume, stop (" + signal.fixed.stop + " dollars), target (" + signal.fixed.target + " dollars) and spread limits."
+        signal.fixed ? "The server fixes the " + (sizing ? "" : "volume, ") + "stop (" + signal.fixed.stop + " dollars), target (" + signal.fixed.target + " dollars) and spread limits."
             : "The server fixes the volume, stop (2 ATR), target and spread limits.",
+        ...(sizing ? [(sizing.wild ? "The market is wild now, so larger sizes are offered. " : "") + "contracts is the size: one is 0.01 lot and loses about " + sizing.loss.toFixed(1) + " dollars at the stop. Allowed now: " + sizing.sizes.join(", ") +
+            ". Larger only when the setup is clean and your lessons for it are positive; the smallest while they are negative or missing."] : []),
         "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
-        'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
+        'Return raw JSON only: {"action":"enter","risk":number,' + (sizing ? '"contracts":number,' : "") + '"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
         JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
             burstInAtr: Number(signal.moveAtr.toFixed(2)), volumeAgainstUsual: Number(signal.volumeRatio.toFixed(2)),
             changeInAtr: { minutes15: change(15), minutes30: change(30), minutes60: change(60) }, brokenLevel: signal.level,
             hourHigh: Math.max(...hour.map(bar => bar.high)), hourLow: Math.min(...hour.map(bar => bar.low)), lastCloses: closes.slice(-20), mind: shared })
     ].join("\n");
-    // The oldest decisions are left out when the question would be too long for the task queue.
+    // When the question would be too long for the task queue, the oldest decisions are left out first, then the other agents'
+    // notes, then each account's oldest lessons, and the facts about gold last.
     let decisions = mind.decisions, text = write(mind);
     while (text.length > MAX_QUESTION && decisions.length) {
         decisions = decisions.slice(0, -1);
         text = write({ ...mind, decisions });
     }
-    return text.length > MAX_QUESTION ? write({ accounts: mind.accounts, decisions: [] }) : text;
+    for (let kept = 6; text.length > MAX_QUESTION && kept >= 0; kept--) {
+        text = write({ accounts: mind.accounts.map(account => (account.lessons ? { ...account, lessons: account.lessons.slice(0, kept) } : account)), decisions: [] });
+    }
+    return text.length > MAX_QUESTION ? write({ accounts: mind.accounts.map(({ lessons, lastResults, ...account }) => account), decisions: [] }, false) : text;
 }
 
-// Null unless the answer is exactly one of the allowed decisions.
-function parseDecision(text, side) {
+// Null unless the answer is exactly one of the allowed decisions. sizes: the allowed contracts, when the agent chooses them.
+function parseDecision(text, side, sizes) {
     const raw = typeof text === "string" ? text.trim() : "", fence = /^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/i.exec(raw);
     let data;
     try { data = JSON.parse(fence ? fence[1] : raw); } catch { return null; }
@@ -78,14 +87,15 @@ function parseDecision(text, side) {
     if (!why) return null;
     const action = String(data.action).toLowerCase(); // the model may change the capitals
     if (action === "wait") return { action, why };
-    return action === "enter" && RISK_LEVELS[side].includes(data.risk) ? { action, risk: data.risk, why } : null;
+    if (action !== "enter" || !RISK_LEVELS[side].includes(data.risk) || (sizes && !sizes.includes(data.contracts))) return null;
+    return { action, risk: data.risk, ...(sizes ? { contracts: data.contracts } : {}), why };
 }
 
 // The reply of a council: one text or error for each member. A member without a usable answer has no decision.
-function parseVotes(text, members, side) {
+function parseVotes(text, members, side, sizes) {
     let answers;
     try { ({ answers } = JSON.parse(text)); } catch { answers = null; }
-    return members.map(member => ({ member, decision: parseDecision((Array.isArray(answers) ? answers : []).find(item => item?.provider === member)?.text, side) }));
+    return members.map(member => ({ member, decision: parseDecision((Array.isArray(answers) ? answers : []).find(item => item?.provider === member)?.text, side, sizes) }));
 }
 
 // council: the models that vote (see aiCouncil.js). Empty: the automation model decides alone.
@@ -116,19 +126,19 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
 
     // source: the account whose candles will show how the question ended. It stays on the server.
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
-    function ask(symbol, signal, candles, quote, source = "") {
+    function ask(symbol, signal, candles, quote, source = "", sizing) {
         const now = clock(), key = [symbol, signal.side, candles.at(-1).time, ...(signal.fixed ? ["high-risk"] : [])].join(":");
         if (asked.has(key)) return key;
         for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
         if (!available()) return null;
         const owner = runtime.activeOwnerId();
-        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }),
-            { decisionRisks: RISK_LEVELS[signal.side], ...(book ? { council: Object.fromEntries(council.map(name => [name, book.lessons(name)])) } : {}) });
+        const task = runtime.submit(owner, "CENTRAL_ORCHESTRATOR", question(symbol, signal, candles, quote, { ...mind(), others: others() }, sizing),
+            { decisionRisks: RISK_LEVELS[signal.side], ...(sizing ? { decisionSizes: sizing.sizes } : {}), ...(book ? { council: Object.fromEntries(council.map(name => [name, book.lessons(name)])) } : {}) });
         if (!task) return null;
         used++;
         const plan = book && !signal.fixed && momentumPlan(signal, quote); // the scorebook trails its stop, a high-risk trade does not
         if (plan) book.open(key, source, symbol, plan, quote, candles.at(-1).time);
-        asked.set(key, { owner, task, at: now, side: signal.side, symbol });
+        asked.set(key, { owner, task, at: now, side: signal.side, symbol, sizes: sizing?.sizes });
         return key;
     }
     function answer(key) {
@@ -139,10 +149,10 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
         if (status !== "completed") return { waiting: true };
         let decision;
         if (book) {
-            const votes = parseVotes(text, council, entry.side);
+            const votes = parseVotes(text, council, entry.side, entry.sizes);
             book.record(key, votes);
             decision = countVotes(votes);
-        } else decision = parseDecision(text, entry.side);
+        } else decision = parseDecision(text, entry.side, entry.sizes);
         if (decision) remember.run(key, entry.at, entry.symbol, entry.side, decision.action, decision.risk ?? null, decision.why);
         return decision ? { decision } : { problem: "the AI agent's answer was not usable" };
     }
