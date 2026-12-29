@@ -1,6 +1,6 @@
 "use strict";
 
-// The queue of one bot pass: a customer's demo account that copies the main bot's gold decisions.
+// The queue of one bot pass: a customer's account, real or demo, that copies the main bot's gold decisions.
 // It never asks the AI model and never sends the customer's prices to it; those prices only decide
 // whether this customer's own order still makes sense.
 const { openExecutionBridge, loadLimits } = require("./executionBridge");
@@ -14,13 +14,14 @@ const ORDER_MINUTES = 1;
 const STUCK_MS = 5 * 60_000;    // MT5 confirms an order within seconds; after this long it has been lost
 const TAKEN = Object.freeze({ order: null, duplicate: true });
 
-// running: () => true while the pass has time left and the owner has not stopped the bot or this market.
+// account.mode: "live" for real money, "demo" otherwise. The queue accepts only a terminal of the same kind.
+// running: () => true while the pass has time left, the owner has not stopped the bot or this market, and real accounts are open if this is one.
 // ended: () => true once the pass is over.
 function openPassDesk({ account, secret, ledger, env, clock, limits, running, ended, onReport = () => {} }) {
     const symbols = [...limits.keys()], { maxSpread, maxDrift } = limits.get(SYMBOL);
-    const feed = createDemoFeed({ symbols, clock });
+    const feed = createDemoFeed({ symbols, clock, mode: account.mode });
     const bridge = openExecutionBridge(ledger, {
-        limits: { ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: "demo" }), maxLots: LIMITS.lots, maxDailyLoss: 0, maxPending: 1, ttlMinutes: ORDER_MINUTES },
+        limits: { ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: account.mode }), maxLots: LIMITS.lots, maxDailyLoss: 0, maxPending: 1, ttlMinutes: ORDER_MINUTES },
         now: clock, eaSecret: secret, automatic: true, symbols, gate: running
     });
     let lastKey = null;
@@ -47,7 +48,7 @@ function openPassDesk({ account, secret, ledger, env, clock, limits, running, en
 
     function sendable(plan) {
         const market = feed.view(SYMBOL);
-        return marketForExecution(market, maxSpread, { symbol: SYMBOL, accountMode: "demo" }) && safePlan(plan, market, maxDrift);
+        return marketForExecution(market, maxSpread, { symbol: SYMBOL, accountMode: account.mode }) && safePlan(plan, market, maxDrift);
     }
     const canSend = order => order.symbol === SYMBOL && sendable({
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
