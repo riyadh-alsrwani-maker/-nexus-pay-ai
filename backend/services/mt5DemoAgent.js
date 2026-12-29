@@ -27,10 +27,12 @@ function question(symbol, signal, candles, quote, mind) {
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
         "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
-        "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed.",
+        signal.fixed ? "Past tests: such trades with a stop this tight lost money after the spread, so enter only on clear evidence."
+            : "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed.",
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
-        "The server fixes the volume, stop (2 ATR), target and spread limits.",
+        signal.fixed ? "The server fixes the volume, stop (" + signal.fixed.stop + " dollars), target (" + signal.fixed.target + " dollars) and spread limits."
+            : "The server fixes the volume, stop (2 ATR), target and spread limits.",
         "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
         'Return raw JSON only: {"action":"enter","risk":number,"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
         JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
@@ -95,7 +97,7 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
     // source: the account whose candles will show how the question ended. It stays on the server.
     // Accounts that see the same burst share one question. Returns its key, or null when the agent cannot be asked.
     function ask(symbol, signal, candles, quote, source = "") {
-        const now = clock(), key = [symbol, signal.side, candles.at(-1).time].join(":");
+        const now = clock(), key = [symbol, signal.side, candles.at(-1).time, ...(signal.fixed ? ["high-risk"] : [])].join(":");
         if (asked.has(key)) return key;
         for (const [old, { at }] of asked) if (now - at > KEEP_MS) asked.delete(old);
         if (!available()) return null;
@@ -104,7 +106,7 @@ function createDemoAgent({ runtime, db, accounts = () => [], others = () => ({})
             { decisionRisks: RISK_LEVELS[signal.side], ...(book ? { council: Object.fromEntries(council.map(name => [name, book.lessons(name)])) } : {}) });
         if (!task) return null;
         used++;
-        const plan = book && momentumPlan(signal, quote);
+        const plan = book && !signal.fixed && momentumPlan(signal, quote); // the scorebook trails its stop, a high-risk trade does not
         if (plan) book.open(key, source, symbol, plan, quote, candles.at(-1).time);
         asked.set(key, { owner, task, at: now, side: signal.side, symbol });
         return key;

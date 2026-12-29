@@ -7,6 +7,8 @@
 // Tested on July to November 2026 one-minute prices: profitable before costs, about break-even or losing after
 // the spread. It is not a proven strategy, which is why a real account stays locked until a demo account passes mt5Readiness.js.
 // It decides nothing by itself: a signal is a question to the AI agent (mt5DemoAgent.js).
+const { highRiskPlan } = require("./mt5HighRisk");
+
 const RULE = Object.freeze({
     moveBars: 5,        // length of the burst
     moveAtr: 2,         // the burst must cover this many average candle ranges
@@ -62,9 +64,11 @@ function pricedPlan({ side, atr }, quote, rule = RULE) {
         takeProfit: entry + direction * (rule.reward * (distance + spread) + spread) };
 }
 // The same for a momentum signal. Null as well when the move has already failed.
+// signal.fixed: a high-risk demo trade, with its stop and target in dollars.
 function momentumPlan(signal, quote, rule = RULE) {
     const direction = signal.side === "buy" ? 1 : -1;
-    return direction * ((quote.bid + quote.ask) / 2 - signal.level) > 0 ? pricedPlan(signal, quote, rule) : null;
+    if (direction * ((quote.bid + quote.ask) / 2 - signal.level) <= 0) return null;
+    return signal.fixed ? highRiskPlan(signal.side, quote, signal.fixed) : pricedPlan(signal, quote, rule);
 }
 
 module.exports = { momentumSignal, momentumPlan, pricedPlan, RULE, MIN_BARS };

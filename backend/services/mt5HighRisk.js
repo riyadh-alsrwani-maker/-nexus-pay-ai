@@ -1,0 +1,42 @@
+"use strict";
+
+// High-risk gold scalping: a stop and a target at fixed dollar distances instead of distances that follow the market.
+// At 0.01 lot (one ounce) one dollar of price is one dollar of result.
+// Demo accounts only, off unless NEXUS_MT5_HIGH_RISK is set, for example "1:3".
+// Tested on 2026 one-minute gold prices with the bot's own entries, after the spread and 5 cents of slippage: a 1 dollar
+// stop lost 1130 dollars with a 3 dollar target and 1635 with 1.5. None of 192 combinations of stop, target, rest and
+// trailing made money on January to August or on September to December. It is an experiment, not a product:
+// customers never copy it, and its trades do not count towards opening a real account.
+const TAG = "High risk";
+const LIMITS = Object.freeze({ minStop: 1, maxStop: 10, minReward: 1.5, maxTarget: 50 }); // maxStop: the terminal's MaxLossAtStop
+const MAX_SPREAD_SHARE = 0.3;   // of the stop
+const MAX_DRIFT_SHARE = 0.25;   // of the stop, between pricing the order and sending it
+
+// Null when the setting is empty.
+function parseHighRisk(text) {
+    if (!text) return null;
+    const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(text.trim()), stop = Number(match?.[1]), target = Number(match?.[2]);
+    if (!match || stop < LIMITS.minStop || stop > LIMITS.maxStop || target < LIMITS.minReward * stop || target > LIMITS.maxTarget) {
+        throw new RangeError("NEXUS_MT5_HIGH_RISK must be stop:target in dollars, for example 1:3");
+    }
+    return Object.freeze({ stop, target });
+}
+
+function highRiskPlan(side, { bid, ask }, { stop, target }) {
+    if (ask - bid > MAX_SPREAD_SHARE * stop) return null;
+    const direction = side === "buy" ? 1 : -1, entry = direction > 0 ? ask : bid;
+    return { side, referencePrice: entry, stopLoss: entry - direction * stop, takeProfit: entry + direction * target };
+}
+
+// The last check against the terminal's current price, in place of safePlan, whose distances suit wide stops.
+function highRiskSafe({ side, referencePrice, stopLoss, takeProfit }, { bid, ask }) {
+    if (!["buy", "sell"].includes(side) || ![referencePrice, stopLoss, takeProfit].every(n => Number.isFinite(n) && n > 0)) return false;
+    const direction = side === "buy" ? 1 : -1, entry = direction > 0 ? ask : bid, spread = ask - bid;
+    return Math.abs(entry - referencePrice) <= MAX_DRIFT_SHARE * Math.abs(referencePrice - stopLoss) &&
+        direction * (entry - stopLoss) > spread && direction * (takeProfit - entry) > spread;
+}
+
+const highRiskLabel = ({ stop, target }) => TAG + ", stop " + stop + " and target " + target + " dollars | ";
+const isHighRisk = order => typeof order.rationale === "string" && order.rationale.startsWith(TAG);
+
+module.exports = { parseHighRisk, highRiskPlan, highRiskSafe, highRiskLabel, isHighRisk, TAG };

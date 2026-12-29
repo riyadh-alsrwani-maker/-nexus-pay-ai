@@ -1,5 +1,7 @@
 "use strict";
 
+const { isHighRisk } = require("./mt5HighRisk");
+
 // Order queue between the AI trading desk and a MetaTrader 5 Expert Advisor.
 //
 // The server never holds broker credentials and never talks to the broker. It
@@ -156,7 +158,8 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     const noteBalance = amount => db.prepare("INSERT OR IGNORE INTO execution_state (key, value) VALUES ('start_balance', ?)").run(String(amount));
     const record = () => ({
         balance: Number(db.prepare("SELECT value FROM execution_state WHERE key = 'start_balance'").get()?.value ?? 0),
-        closed: db.prepare("SELECT closed_at, profit FROM execution_orders WHERE closed_at IS NOT NULL ORDER BY closed_at, rowid").all(),
+        closed: db.prepare("SELECT closed_at, profit, rationale FROM execution_orders WHERE closed_at IS NOT NULL ORDER BY closed_at, rowid").all()
+            .filter(order => !isHighRisk(order)).map(({ closed_at, profit }) => ({ closed_at, profit })), // another strategy than the one customers get
         awaiting: db.prepare("SELECT dispatched_at FROM execution_orders WHERE status = 'dispatched'").all()
     });
 
