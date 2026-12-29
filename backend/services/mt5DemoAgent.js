@@ -21,7 +21,8 @@ const SETUPS = Object.freeze({
     levelReject: "Scalping setup on closed one-minute candles: the low or high of the last hour was pierced and refused with a long wick.",
     engulfing: "High-risk setup on closed one-minute candles: a large candle swallowed the one before it at the edge of the last half hour.",
     vwapBounce: "High-risk setup on closed one-minute candles: the price came back to its volume-weighted average and was pushed away from it again.",
-    quickBreak: "High-risk setup on closed one-minute candles: the price closed beyond the range of the last five minutes, in the direction of the last hour."
+    quickBreak: "High-risk setup on closed one-minute candles: the price closed beyond the range of the last five minutes, in the direction of the last hour.",
+    asiaBreakout: "The day's first quarter-hour candle closed beyond the range of the Asia session."
 });
 // The instructions of the high-risk mode, which trades gold on demo accounts only.
 const SCALPER = Object.freeze([
@@ -32,12 +33,20 @@ const SCALPER = Object.freeze([
     "Earlier tests of these entries lost money after the spread, so this is an experiment to learn from."
 ]);
 
+// The Asia range breakout: one trade a day, with a wide stop.
+const BREAKOUT = Object.freeze([
+    "Your job is to trade this break, not to study the chart. Enter in its direction, unless there is a concrete reason against this very trade.",
+    "Reasons to wait: the price is already back inside the range, beyond brokenLevel, or the spread is unusually wide. A quiet market is not a reason.",
+    "On gold from 2023 to 2026 about three of four such trades reached the target, but one loss costs about three wins. Keep risk at 5 or 10.",
+    "lessons in mind.accounts are your own results for each setup and side. Use them, and say in why what decided it."
+]);
+
 function question(symbol, signal, candles, quote, mind) {
     const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
     const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
-        ...(signal.fixed ? ["You are the high-risk gold scalper of a demo account. " + SETUPS[signal.rule ?? "momentum"], ...SCALPER]
+        ...(signal.fixed ? ["You are the high-risk gold scalper of a demo account. " + SETUPS[signal.rule ?? "momentum"], ...(signal.rule === "asiaBreakout" ? BREAKOUT : SCALPER)]
             : ["You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
                 "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed."]),
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",

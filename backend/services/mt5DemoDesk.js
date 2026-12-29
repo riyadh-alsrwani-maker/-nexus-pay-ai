@@ -7,6 +7,7 @@ const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
 const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk } = require("./mt5HighRisk");
 const { highRiskEntries } = require("./mt5HighRiskSetups");
+const { createSessionBreakout } = require("./mt5SessionBreakout");
 const { lessons, keepsLosing } = require("./mt5HighRiskLessons");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
@@ -62,6 +63,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     const watched = new Map(), source = mode + ":" + accountKey(account); // practice trades whose question is still open, by symbol
+    const breakout = highRisk?.session ? createSessionBreakout() : null;
     let day = null;
     const feed = createDemoFeed({ symbols, clock, mode });
     const bridge = openExecutionBridge(ledgerPath(accountKey(account), mode), {
@@ -98,12 +100,14 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     }
     const late = candles => clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS;
 
-    function decide(symbol, candles) {
+    // broken: today's break of the Asia range, when this very candle made it.
+    function decide(symbol, candles, broken) {
         if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
         const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own
-        const seen = daring ? highRiskEntries(candles) : [momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null)].filter(Boolean);
+        if (daring && breakout && !broken) return "waiting for the day's break of the Asia range";
+        const seen = daring ? (breakout ? [broken] : highRiskEntries(candles)) : [momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null)].filter(Boolean);
         if (!seen.length) return "no momentum";
         const learned = daring ? lessons(bridge.orders(200)) : [], found = seen.find(item => !keepsLosing(learned, item, clock()));
         if (!found) return "this kind of trade lost twice in a row, so it rests";
@@ -193,7 +197,8 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
             const { quote } = feed.view(symbol);
             compare(book => book.step(symbol, candles, quote && !late(candles) && quote.ask - quote.bid <= limits.get(symbol).maxSpread ? quote : null));
         }
-        const note = pending.has(symbol) ? settle(symbol) : candles ? decide(symbol, candles) : null;
+        const broken = candles && breakout && symbol === "XAUUSD" ? breakout.observe(candles) : null; // it has to see every candle
+        const note = pending.has(symbol) ? settle(symbol) : candles ? decide(symbol, candles, broken) : null;
         if (note) notes.set(symbol, { at: new Date(clock()).toISOString(), decision: note });
         return reply;
     }

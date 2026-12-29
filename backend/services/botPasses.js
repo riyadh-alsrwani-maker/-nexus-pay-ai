@@ -32,7 +32,8 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     if (!desk.limits.has(SYMBOL)) throw new RangeError("Bot passes need the gold spread and drift limits");
     db.exec(`CREATE TABLE IF NOT EXISTS bot_passes (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL,
         salt TEXT NOT NULL, plan TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL, started_at INTEGER, expires_at INTEGER,
-        login TEXT, server TEXT, connected_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0) STRICT`);
+        login TEXT, server TEXT, connected_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0, contracts INTEGER NOT NULL DEFAULT 1) STRICT`);
+    if (!db.pragma("table_info(bot_passes)").some(column => column.name === "contracts")) db.exec("ALTER TABLE bot_passes ADD COLUMN contracts INTEGER NOT NULL DEFAULT 1");
     const byId = db.prepare("SELECT * FROM bot_passes WHERE id=?");
     // The pass that runs on an account, or else the last one that did.
     const latestOf = db.prepare("SELECT * FROM bot_passes WHERE login=? AND server=? ORDER BY (revoked=0 AND expires_at>?) DESC, started_at DESC, id DESC LIMIT 1");
@@ -61,7 +62,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
         const known = open.get(row.id);
         if (known) return known;
         const { id } = row, made = openPassDesk({
-            account: { mode: MODES[kindOf(row.server)], login: row.login, server: row.server }, secret: terminalKey(row), ledger: ledgerPath(String(row.id)), env, clock, limits: desk.limits,
+            account: { mode: MODES[kindOf(row.server)], login: row.login, server: row.server }, secret: terminalKey(row), ledger: ledgerPath(String(row.id)), env, clock, limits: desk.limits, contracts: () => byId.get(id).contracts,
             running: () => desk.allowed(SYMBOL) && isActive(byId.get(id)) && kindOpen(row.server), ended: () => !isActive(byId.get(id)),
             onReport: () => markConnected.run(clock(), id)
         });
@@ -80,7 +81,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     function view(row) {
         const state = stateOf(row), base = { state, plan: row.plan, now: new Date(clock()).toISOString() };
         if (state === "unused" || row.expires_at === null) return base;
-        const wasOpen = open.has(row.id), item = deskOf(row), shown = { ...base, expiresAt: new Date(row.expires_at).toISOString(), login: row.login, server: row.server, kind: kindOf(row.server), ...item.trades() };
+        const wasOpen = open.has(row.id), item = deskOf(row), shown = { ...base, expiresAt: new Date(row.expires_at).toISOString(), login: row.login, server: row.server, kind: kindOf(row.server), contracts: row.contracts, ...item.trades() };
         if (state === "active") return { ...shown, secret: terminalKey(row), terminal: item.feed.view(SYMBOL).status, source: desk.deciding(SYMBOL), locked: !kindOpen(row.server), stuck: item.stuck() };
         if (!wasOpen) shut(row.id); // opened only to read its trades
         return shown;
@@ -130,19 +131,35 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
         shut(row.id);
         sweep(account);
     }
+    // The customer decides the size. More than one contract multiplies every loss, so it needs an agreement of its own.
+    function requireSize(contracts, sizeAccepted) {
+        if (!Number.isInteger(contracts) || contracts < 1 || contracts > LIMITS.maxContracts) throw new PassError(400, "اختر عدد العقود من 1 إلى 100.");
+        if (contracts > 1 && sizeAccepted !== true) throw new PassError(400, "وافق أولًا على أن زيادة العقود تزيد الخسارة بالنسبة نفسها.");
+    }
+    const setSize = (id, contracts) => db.prepare("UPDATE bot_passes SET contracts=? WHERE id=?").run(contracts, id);
+    // For the next trade; an open one keeps its size.
+    function resize({ code, contracts, sizeAccepted } = {}) {
+        const row = rowOf(code);
+        if (!isActive(row)) throw new PassError(409, "فعّل الرمز أولًا، ثم غيّر عدد العقود.");
+        requireSize(contracts, sizeAccepted);
+        setSize(row.id, contracts);
+        return view(byId.get(row.id));
+    }
     // realMoney: a separate agreement, so a page that only showed the demo text can never start a real account.
-    function activate({ code, login, server, accepted, realMoney } = {}) {
+    function activate({ code, login, server, accepted, realMoney, contracts, sizeAccepted } = {}) {
         const { id } = rowOf(code);
         if (typeof login !== "string" || !/^[1-9][0-9]{0,18}$/.test(login)) throw new PassError(400, "اكتب رقم حساب MT5 بالأرقام فقط.");
         if (!kindOf(server)) throw new PassError(400, "اختر الخادم من القائمة.");
         if (accepted !== true) throw new PassError(400, "اقرأ تنبيه المخاطرة ووافق عليه أولًا.");
         if (kindOf(server) === "real" && realMoney !== true) throw new PassError(400, "وافق أولًا على أن التداول بمال حقيقي وقد تخسره.");
+        if (contracts !== undefined) requireSize(contracts, sizeAccepted);
         db.transaction(() => {
             const row = byId.get(id), state = stateOf(row), account = { login, server };
             if (state === "revoked") throw new PassError(403, "أُلغي هذا الرمز. تواصل مع المتجر.");
             if (state === "expired") throw new PassError(410, "انتهت مدة هذا الرمز.");
             requireFreeAccount(id, account);
             if (state === "unused") begin(row, account); else move(row, account);
+            if (contracts !== undefined) setSize(id, contracts);
         }).immediate();
         return view(byId.get(id));
     }
@@ -176,7 +193,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     }
 
     return {
-        issue, activate, find, ownerView, settle,
+        issue, activate, resize, find, ownerView, settle,
         status: code => view(rowOf(code)),
         revoke: (ownerId, id) => db.prepare("UPDATE bot_passes SET revoked=1 WHERE id=? AND owner_id=? AND revoked=0").run(Number(id) || 0, ownerId).changes === 1,
         overview: () => ({ plans: PASS_PLANS, servers: SERVERS, real: realOpen(), limits: LIMITS, source: desk.deciding(SYMBOL), full: running.all(clock()).length >= CAPACITY }),

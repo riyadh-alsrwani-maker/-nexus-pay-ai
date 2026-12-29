@@ -1,6 +1,6 @@
 ﻿#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.11"
+#property version   "1.12"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -25,7 +25,7 @@ input string ServerUrl         = "https://nexus-pay-ai-production.up.railway.app
 input int    PollSeconds       = 10;                     // How often to send prices and ask for orders
 input int    MaxSlippagePoints = 20;                     // Maximum deviation allowed when filling
 input long   MagicNumber       = 20260101;               // Marks trades opened by this EA
-input double MaxLotsGuard      = 0.01;                   // Local volume cap, independent of the server
+input int    Contracts         = 1;                      // عدد العقود من 1 إلى 100، وكل عقد 0.01 لوت (أعلى حجم يقبله البوت هنا)
 input bool AllowRealAccount = false;
 input long ExecutionLogin = 0; // Your MT5 account number
 input string AllowedServers = "Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
@@ -33,7 +33,7 @@ input string BitcoinSymbols = "BTCUSDT,BTCUSD"; // The first one this broker has
 input string GoldSymbols = "XAUUSD";            // The first one this broker has is used
 input double MaxSpreadPrice = 50.0; // Bitcoin: largest ask minus bid, in price units
 input double MaxSpreadGold = 1.0;  // Gold: largest ask minus bid, in price units
-input double MaxLossAtStop = 10.0;  // Estimated loss at stop in account currency
+input double MaxLossAtStop = 10.0;  // Estimated loss at stop for each contract, in account currency
 input DAILY_LOSS MaxDailyLossPercent = LOSS_50; // Highest daily loss the AI agent may choose, share of the balance the day started with; reaching it pauses until the next day
 input DAILY_PROFIT DailyProfitPercent = PROFIT_3000; // Closed profit per broker day that pauses new orders, share of the same balance
 input bool TrailWithCandle = true; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
@@ -361,7 +361,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.11 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.12 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -626,7 +626,7 @@ void Execute(const string id, const string side, const string symbol, double vol
      }
    const double step = SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP);
    const double minimum = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN);
-   const double maximum = MathMin(MaxLotsGuard, SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX));
+   const double maximum = MathMin(Contracts * 0.01, SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX)) + 1e-9;
    if(!MathIsValidNumber(volume) || step <= 0.0 || volume < minimum || volume > maximum ||
       MathAbs(volume / step - MathRound(volume / step)) > 1e-7)
      {
@@ -652,7 +652,7 @@ void Execute(const string id, const string side, const string symbol, double vol
    double estimatedProfit;
    if(!OrderCalcProfit(buy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, symbol, volume,
       buy ? ask : bid, sl, estimatedProfit) || estimatedProfit >= 0.0 ||
-      -estimatedProfit > MaxLossAtStop || !trade.SetTypeFillingBySymbol(symbol) ||
+      -estimatedProfit > MaxLossAtStop * MathMax(1.0, volume * 100.0) || !trade.SetTypeFillingBySymbol(symbol) ||
       !ExecutionAccountMatches())
      {
       ReportFailure(id, "estimated stop loss or broker execution check failed");
@@ -850,9 +850,9 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Tell(status == 503 ? "MIRACLE 1.11 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.11 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.11 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.12 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.12 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.12 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
@@ -1094,11 +1094,11 @@ bool CheckSetup()
    if(!ExecutionAccountMatches()) issues += "\nAccount or chart not authorized";
    if(PollSeconds < 10) issues += "\nPollSeconds: minimum 10";
    if(MaxSlippagePoints < 0) issues += "\nMaxSlippagePoints: negative";
-   if(MaxLotsGuard <= 0 || MaxLotsGuard > 0.01) issues += "\nMaxLotsGuard: must be positive and at most 0.01";
+   if(Contracts < 1 || Contracts > 100) issues += "\nContracts: choose from 1 to 100";
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.11 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.12 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1154,12 +1154,12 @@ void OnTimer()
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Tell("MIRACLE 1.11 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.12 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Tell("MIRACLE 1.11 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.12 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1192,5 +1192,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Tell("MIRACLE 1.11 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.12 | Algorithmic trading permission is disabled");
   }

@@ -27,6 +27,7 @@ function createBotPassRouters(passes, { auth = require("../security/ownerAuth"),
     });
     // The page asks for the status every minute, so it has its own, higher limit.
     visitor.post("/activate", atMost(40), handle((req, res) => res.json(passes.activate(req.body ?? {}))));
+    visitor.post("/size", atMost(40), handle((req, res) => res.json(passes.resize(req.body ?? {}))));
     visitor.post("/status", atMost(200), handle((req, res) => res.json(passes.status(req.body?.code))));
 
     const owner = express.Router();
