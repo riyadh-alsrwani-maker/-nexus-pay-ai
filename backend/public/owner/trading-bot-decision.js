@@ -5,6 +5,7 @@
 window.tradingBotDecision = (() => {
     const REASONS = {
         "no momentum": "لا توجد فرصة دخول الآن.",
+        "waiting for the day's break of the Asia range": "ينتظر كسر نطاق جلسة آسيا، وله صفقة واحدة في اليوم.",
         "late candle": "وصلت الأسعار متأخرة، فانتظر الشمعة التالية.",
         "a trade is already open": "توجد صفقة أو أمر لم ينته بعد، فلا يفتح غيره.",
         "resting after the last trade": "ظهرت فرصة، لكنه في استراحة قصيرة بعد آخر صفقة أو قرار.",
