@@ -54,9 +54,11 @@ const adapters = {
 };
 
 // Claude's reply to a trading question can only have this shape. A wait answers with risk 0.
-const decisionSchema = risks => ({
-    type: "object", additionalProperties: false, required: ["action", "why", "risk"],
-    properties: { action: { type: "string", enum: ["wait", "enter"] }, why: { type: "string" }, risk: { type: "integer", enum: [0, ...risks] } }
+// sizes: the numbers of contracts the agent may choose from, for trades whose size it decides.
+const decisionSchema = (risks, sizes) => ({
+    type: "object", additionalProperties: false, required: ["action", "why", "risk", ...(sizes ? ["contracts"] : [])],
+    properties: { action: { type: "string", enum: ["wait", "enter"] }, why: { type: "string" }, risk: { type: "integer", enum: [0, ...risks] },
+        ...(sizes ? { contracts: { type: "integer", enum: [0, ...sizes] } } : {}) }
 });
 const DECISION_TIMEOUT_MS = 55_000; // the bot stops waiting after a minute
 
@@ -119,7 +121,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
             authenticated: Boolean(key),
             destinationId: createHash("sha256").update(JSON.stringify([endpoint, model, key ?? null])).digest("hex"),
             webSearch: name === "anthropic",
-            async generate(prompt, { probe = false, webSearch = false, paperDecision = false, decisionRisks, limitMs } = {}) {
+            async generate(prompt, { probe = false, webSearch = false, paperDecision = false, decisionRisks, decisionSizes, limitMs } = {}) {
                 if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 15000) {
                     throw new Error("Provider requires a nonempty prompt of up to 15000 characters");
                 }
@@ -129,7 +131,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                 const request = adapter.request(model, prompt, key, probe ? 12 : webSearch ? 8192 : undefined);
                 if ((paperDecision || decisionRisks) && !webSearch && !probe) {
                     if (name === "anthropic") {
-                        request.body.output_config = { format: { type: "json_schema", schema: decisionRisks ? decisionSchema(decisionRisks) : {
+                        request.body.output_config = { format: { type: "json_schema", schema: decisionRisks ? decisionSchema(decisionRisks, decisionSizes) : {
                             type: "object", additionalProperties: false, required: ["action", "why"],
                             properties: {
                                 action: { type: "string", enum: ["wait", "buy"] },
@@ -139,7 +141,7 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                             }
                         } } };
                     } else if (decisionRisks && (name === "openai" || name === "kimi")) {
-                        request.body.response_format = { type: "json_schema", json_schema: { name: "decision", strict: true, schema: decisionSchema(decisionRisks) } };
+                        request.body.response_format = { type: "json_schema", json_schema: { name: "decision", strict: true, schema: decisionSchema(decisionRisks, decisionSizes) } };
                     } else if (native) request.body.format = "json";
                     else if (name === "local" || name === "openai" || name === "kimi") request.body.response_format = { type: "json_object" };
                     else if (name === "google") request.body.generationConfig.responseMimeType = "application/json";

@@ -79,10 +79,10 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
     }
 
     // Every member gets the same question at the same time, with its own note. One that fails leaves its error; the others still count.
-    async function askCouncil(members, prompt, decisionRisks) {
+    async function askCouncil(members, prompt, decisionRisks, decisionSizes) {
         const answers = await Promise.all(members.map(async ({ name, note, destinationId }) => {
             if (!availability(name) || providers[name].destinationId !== destinationId) return { provider: name, error: "Provider is unavailable" };
-            try { return { provider: name, text: (await generate(name, prompt + (note ? "\n\n" + note : ""), { decisionRisks, limitMs: COUNCIL_MS })).slice(0, 2000) }; }
+            try { return { provider: name, text: (await generate(name, prompt + (note ? "\n\n" + note : ""), { decisionRisks, decisionSizes, limitMs: COUNCIL_MS })).slice(0, 2000) }; }
             catch (error) { return { provider: name, error: error.message }; }
         }));
         if (answers.every(answer => answer.error)) throw Object.assign(new Error(answers[0].error), { safe: true });
@@ -108,7 +108,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             if (!ownerId) return;
             const task = queue.claim(ownerId, [...pausedAgents], { decisions: lane === "decisions" });
             if (!task) return;
-            const { agent: id, provider, input, contextTaskId, destinationId, decisionRisks } = task.input;
+            const { agent: id, provider, input, contextTaskId, destinationId, decisionRisks, decisionSizes } = task.input;
             const agent = agentById.get(id);
             try {
                 if (decisionRisks && clock() - Date.parse(task.createdAt) > DECISION_MS) throw new Error("The decision came too late");
@@ -130,12 +130,12 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
                 let actualProvider = provider;
                 let text;
                 try {
-                    text = task.input.council ? await askCouncil(task.input.council, prompt, decisionRisks) : provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision, decisionRisks });
+                    text = task.input.council ? await askCouncil(task.input.council, prompt, decisionRisks, decisionSizes) : provider === "simulation" ? simulate(agent) : await generate(provider, prompt, { webSearch: task.input.webSearch === true, paperDecision, decisionRisks, decisionSizes });
                 } catch (error) {
                     if (!localFallback || task.input.council || task.input.webSearch || !isRemote(provider) || !agent.allowedProviders.includes("local") ||
                         !providers.local?.authenticated) throw error;
                     actualProvider = "local";
-                    text = await generate(actualProvider, prompt, { paperDecision, decisionRisks });
+                    text = await generate(actualProvider, prompt, { paperDecision, decisionRisks, decisionSizes });
                 }
                 queue.complete(ownerId, task.id, task.leaseToken, { text, simulated: actualProvider === "simulation", actualProvider });
             } catch (error) {
@@ -181,11 +181,13 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             }
             const decisionRisks = options?.decisionRisks;
             if (decisionRisks !== undefined && (id !== "CENTRAL_ORCHESTRATOR" || !validRisks(decisionRisks))) return { status: 400, message: "Invalid risk levels" };
+            const decisionSizes = options?.decisionSizes;
+            if (decisionSizes !== undefined && (!decisionRisks || !validRisks(decisionSizes))) return { status: 400, message: "Invalid sizes" };
             const council = options?.council;
             if (council !== undefined && (!decisionRisks || !validCouncil(council))) return { status: 400, message: "Invalid council" };
             const task = queue.enqueue(ownerId, { agent: id, provider, input: input.trim(), contextTaskId, destinationId,
                 ...(options?.paperDecision === true && id === "CENTRAL_ORCHESTRATOR" ? { paperDecision: true } : {}),
-                ...(decisionRisks ? { decisionRisks } : {}),
+                ...(decisionRisks ? { decisionRisks } : {}), ...(decisionSizes ? { decisionSizes } : {}),
                 ...(council ? { council: Object.entries(council).map(([name, note]) => ({ name, note, destinationId: providers[name]?.destinationId ?? null })) } : {}),
                 ...(options?.webSearch && providers[provider]?.webSearch ? { webSearch: true } : {}) }, options);
             if (!task) return { status: 409, message: "Agent already has active work" };
