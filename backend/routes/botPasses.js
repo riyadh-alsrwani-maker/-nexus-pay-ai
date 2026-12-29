@@ -20,12 +20,12 @@ function httpsUrl(value) {
 function createBotPassRouters(passes, { auth = require("../security/ownerAuth"), audit = () => {}, storeUrls = {} } = {}) {
     const visitor = express.Router();
     visitor.use(noStore);
-    visitor.get("/overview", (_req, res) => {
+    const atMost = limit => rateLimit({ windowMs: 15 * 60_000, limit, standardHeaders: "draft-7", legacyHeaders: false, message: { message: "محاولات كثيرة. انتظر دقائق ثم حاول." } });
+    visitor.get("/overview", atMost(200), (_req, res) => {
         const { plans, ...rest } = passes.overview();
         res.json({ ...rest, plans: plans.map(plan => ({ ...plan, storeUrl: httpsUrl(storeUrls[plan.id]) })) });
     });
     // The page asks for the status every minute, so it has its own, higher limit.
-    const atMost = limit => rateLimit({ windowMs: 15 * 60_000, limit, standardHeaders: "draft-7", legacyHeaders: false, message: { message: "محاولات كثيرة. انتظر دقائق ثم حاول." } });
     visitor.post("/activate", atMost(40), handle((req, res) => res.json(passes.activate(req.body ?? {}))));
     visitor.post("/status", atMost(200), handle((req, res) => res.json(passes.status(req.body?.code))));
 
