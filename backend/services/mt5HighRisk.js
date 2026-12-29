@@ -7,6 +7,7 @@
 // stop lost 1130 dollars with a 3 dollar target and 1635 with 1.5. None of 192 combinations of stop, target, rest and
 // trailing made money on January to August or on September to December. It is an experiment, not a product:
 // customers never copy it, and its trades do not count towards opening a real account.
+// The value "asia" trades the Asia range breakout of mt5SessionBreakout.js instead, alone.
 const TAG = "High risk";
 const LIMITS = Object.freeze({ minStop: 1, maxStop: 10, minReward: 1.5, maxTarget: 50 }); // maxStop: the terminal's MaxLossAtStop
 const MAX_SPREAD_SHARE = 0.3;   // of the stop
@@ -15,9 +16,10 @@ const MAX_DRIFT_SHARE = 0.25;   // of the stop, between pricing the order and se
 // Null when the setting is empty.
 function parseHighRisk(text) {
     if (!text) return null;
+    if (text.trim() === "asia") return Object.freeze({ session: true });
     const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(text.trim()), stop = Number(match?.[1]), target = Number(match?.[2]);
     if (!match || stop < LIMITS.minStop || stop > LIMITS.maxStop || target < LIMITS.minReward * stop || target > LIMITS.maxTarget) {
-        throw new RangeError("NEXUS_MT5_HIGH_RISK must be stop:target in dollars, for example 1:3");
+        throw new RangeError("NEXUS_MT5_HIGH_RISK must be asia, or stop:target in dollars, for example 1:3");
     }
     return Object.freeze({ stop, target });
 }
