@@ -8,6 +8,7 @@ window.tradingBotDecision = (() => {
         "late candle": "وصلت الأسعار متأخرة، فانتظر الشمعة التالية.",
         "a trade is already open": "توجد صفقة أو أمر لم ينته بعد، فلا يفتح غيره.",
         "resting after the last trade": "ظهرت فرصة، لكنه في استراحة قصيرة بعد آخر صفقة أو قرار.",
+        "this kind of trade lost twice in a row, so it rests": "ظهرت فرصة من نوع خسر مرتين ورا بعض، فيرتاح منه نصف ساعة.",
         "no fresh price": "ظهرت فرصة، لكن لم يصل سعر حديث من MT5.",
         "spread too high for this move, or the move has failed": "ظهرت فرصة، لكن فرق السعر مرتفع أو الحركة فشلت.",
         "outside the spread or drift limit": "ظهرت فرصة، لكن السعر خارج الحدود المسموحة.",
