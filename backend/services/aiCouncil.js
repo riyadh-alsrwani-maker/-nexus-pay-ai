@@ -27,7 +27,8 @@ function countVotes(votes) {
     const silent = votes.filter(vote => !vote.decision);
     if (silent.length === votes.length) return null;
     if (enter.length >= need) {
-        return { action: "enter", risk: Math.min(...enter.map(vote => vote.decision.risk)),
+        const sizes = enter.map(vote => vote.decision.contracts).filter(Number.isInteger);
+        return { action: "enter", risk: Math.min(...enter.map(vote => vote.decision.risk)), ...(sizes.length ? { contracts: Math.min(...sizes) } : {}),
             why: (votes.length > 1 ? "وافق " + enter.length + of + " (" + nameList(enter) + "). " : "") + enter[0].decision.why };
     }
     const why = [votes.length > 1 ? "وافق " + enter.length + of + " والمطلوب " + need + "." : "",

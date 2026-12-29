@@ -5,10 +5,14 @@ const { marketForExecution, safePlan } = require("./mt5Agent");
 const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
-const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk } = require("./mt5HighRisk");
+const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk, MAX_DRIFT_SHARE } = require("./mt5HighRisk");
 const { highRiskEntries } = require("./mt5HighRiskSetups");
 const { createSessionBreakout } = require("./mt5SessionBreakout");
 const { lessons, keepsLosing } = require("./mt5HighRiskLessons");
+const { parseAgentLots, sizesFor, lotsOf, LOSS_PERCENT } = require("./mt5TradeSize");
+const { createMarketState, WILD } = require("./mt5MarketState");
+const { createAccountGuard } = require("./mt5AccountGuard");
+const { healthOf, MARK } = require("./mt5TradeHealth");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
 const { councilMembers } = require("./aiCouncil");
@@ -17,6 +21,7 @@ const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
 const MAX_ACCOUNTS = 4, ORDER_MINUTES = 1;
 const SIGNAL_SECONDS = 45;      // a burst seen later than this after its candle closed is old news
 const REST_MS = 5 * 60_000;     // pause after a symbol's last order, close or answer, so one burst is not traded or asked about twice
+const FALLEN = "the account fell 15% from its highest, so it waits for the owner";
 const HIGH_RISK_REST_MS = 3 * 60_000; // the same for gold in the high-risk demo mode
 // Each market has its own price scale, so each needs its own limits.
 const MARKETS = [
@@ -55,20 +60,37 @@ function symbolLimits(env) {
     return limits;
 }
 
+// Keeps the breakout's day in the main database, so a new version of the server does not cost the day's trade.
+function savedDay(db, account) {
+    const key = "breakout:" + account;
+    return {
+        read() {
+            try { return JSON.parse(db.prepare("SELECT value FROM mt5_demo_state WHERE key = ?").get(key)?.value ?? "null"); } catch { return null; }
+        },
+        write(state) {
+            db.prepare("INSERT INTO mt5_demo_state VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(state));
+        }
+    };
+}
+
 // gate: only for a real account (mode "live"). It trades the same rules, with the smallest size and daily loss.
 // onEnter: told about every decision to enter, before this account's own checks.
 // highRisk: demo accounts only. Gold gets this stop and target in dollars (see mt5HighRisk.js), and nobody copies those trades.
+// agentLots: with highRisk only. The most contracts the AI agent may choose for a gold trade; without it every trade has the usual size.
 // practising: demo accounts only. Every setup is traded at once at the lowest daily loss, and the AI's answer is only recorded.
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, practising = () => false, highRisk = null, onEnter = () => {} }) {
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, practising = () => false, highRisk = null, agentLots = null, marketState = null, onEnter = () => {} }) {
     const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     const watched = new Map(), source = mode + ":" + accountKey(account); // practice trades whose question is still open, by symbol
-    const breakout = highRisk?.session ? createSessionBreakout() : null;
+    const breakout = highRisk?.session ? createSessionBreakout(savedDay(db, source)) : null;
     let day = null;
+    const guard = createAccountGuard(db, source);
     const feed = createDemoFeed({ symbols, clock, mode });
+    const base = { ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: mode }), ...(mode === "live" ? { maxLots: READY.live.lots } : {}) }, usualLots = base.maxLots;
+    const chooses = mode === "demo" && Boolean(highRisk) && agentLots !== null; // whether the agent decides the size of gold trades
     const bridge = openExecutionBridge(ledgerPath(accountKey(account), mode), {
         limits: {
-            ...loadLimits({ ...env, NEXUS_EXECUTION_MODE: mode }), ...(mode === "live" ? { maxLots: READY.live.lots } : {}),
+            ...base, ...(chooses ? { maxLots: Math.max(usualLots, lotsOf(agentLots)) } : {}),
             maxDailyLoss: 0, maxPending: symbols.length, ttlMinutes: ORDER_MINUTES
         },
         now: clock, eaSecret: secret, automatic: true, symbols, gate
@@ -84,7 +106,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         return marketForExecution(market, maxSpread, { symbol, accountMode: mode }) &&
             (fixed ? highRiskSafe(plan, market.quote) : safePlan(plan, market, maxDrift));
     }
-    const canSend = order => switchedOn(order.symbol) && sendable(order.symbol, {
+    const canSend = order => !guard.stopped() && switchedOn(order.symbol) && sendable(order.symbol, {
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
     }, isHighRisk(order));
     const restOf = symbol => (highRisk && symbol === "XAUUSD" ? HIGH_RISK_REST_MS : REST_MS);
@@ -98,12 +120,25 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     function compare(work) {
         try { if (shadow) work(shadow); } catch (error) { console.error("MT5 strategy comparison failed:", error.message); }
     }
+    function watchMarket(candles) {
+        try { marketState?.observe(candles); } catch (error) { console.error("The daily ranges of gold were not saved:", error.message); }
+    }
+    // What one contract of this trade loses at the stop, and the sizes whose loss fits: at most LOSS_PERCENT of the wallet
+    // and what is left of the day's loss limit. The price may drift before the order is filled while the stop stays where it
+    // is, so the sizes are counted with the largest drift that is still sent.
+    function sizing({ referencePrice, stopLoss }, quote, percent) {
+        const today = Math.min(0, bridge.status().dailyRealizedPnl), stop = Math.abs(referencePrice - stopLoss), spread = quote.ask - quote.bid;
+        const wild = (marketState.heat(clock() / 1000) ?? 0) > WILD;
+        const budget = Math.min((day.start + today) * LOSS_PERCENT[wild ? "wild" : "usual"] / 100, Math.min(day.start * percent / 100, cap) + today);
+        return { wild, loss: stop + spread, sizes: sizesFor({ budget, loss: stop * (1 + MAX_DRIFT_SHARE) + spread, most: agentLots }) };
+    }
     const late = candles => clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS;
 
     // broken: today's break of the Asia range, when this very candle made it.
     function decide(symbol, candles, broken) {
         if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
+        if (guard.stopped()) return FALLEN;
         if (late(candles)) return "late candle";
         const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own
         if (daring && breakout && !broken) return "waiting for the day's break of the Asia range";
@@ -122,7 +157,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const { halted, dailyLossLimitReached } = bridge.status();
         if (halted || dailyLossLimitReached) return "stopped, or the daily loss limit was reached";
         if (mode === "demo" && practising()) return practise(symbol, signal, candles, quote, plan);
-        const key = agent.ask(symbol, signal, candles, quote, source);
+        const size = chooses && signal.fixed ? sizing(plan, quote, day.ceiling) : undefined;
+        if (size && !size.sizes.length) return "the balance is too small for this stop";
+        const key = agent.ask(symbol, signal, candles, quote, source, size);
         if (!key) return "the AI agent is not available";
         pending.set(symbol, { key, signal, asked: quote });
         return settle(symbol);
@@ -131,7 +168,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     // The order goes out before the question, so nothing the AI does can hold it back.
     function practise(symbol, signal, candles, quote, plan) {
         if (bridge.status().dailyRealizedPnl <= -day.start * LOWEST_RISK / 100) return "practice reached its daily loss";
-        const order = bridge.enqueueAgentOrder({ symbol, volume: bridge.limits.maxLots, ...plan,
+        const order = bridge.enqueueAgentOrder({ symbol, volume: usualLots, ...plan,
             rationale: label(signal) + "Practice, daily loss up to " + LOWEST_RISK + "% | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, LOWEST_RISK);
@@ -167,6 +204,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         restUntil.set(symbol, clock() + restOf(symbol));
         if (problem) return problem;
         if (!switchedOn(symbol)) return "the owner switched this market off";
+        if (guard.stopped()) return FALLEN;
         if (decision.action === "wait") return "the AI agent chose to wait: " + decision.why;
         if (!signal.fixed) onEnter({ key, symbol, signal, asked });
         const risk = Math.min(decision.risk, day.ceiling);
@@ -177,12 +215,16 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const plan = momentumPlan(signal, quote);
         if (!plan) return "spread too high for this move, or the move has failed";
         if (!sendable(symbol, plan, signal.fixed)) return "outside the spread or drift limit";
-        const order = bridge.enqueueAgentOrder({ symbol, volume: bridge.limits.maxLots, ...plan,
-            rationale: label(signal) + "AI agent, daily loss up to " + risk + "%: " + decision.why + " | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
+        // The price and the day's result may have changed since the question, so the chosen size is checked again and may shrink.
+        const contracts = decision.contracts ? sizing(plan, quote, risk).sizes.findLast(size => size <= decision.contracts) : null;
+        if (contracts === undefined) return "the balance is too small for this stop";
+        const volume = contracts ? lotsOf(contracts) : usualLots, chosen = contracts ? decision.why + " (" + volume + " لوت)" : decision.why;
+        const order = bridge.enqueueAgentOrder({ symbol, volume, ...plan,
+            rationale: label(signal) + "AI agent, daily loss up to " + risk + "%: " + chosen + " | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, risk);
         if (!signal.fixed) compare(book => book.agentEntered(symbol, plan, quote));
-        return signal.side + " order queued by the AI agent, daily loss up to " + risk + "%: " + decision.why;
+        return signal.side + " order queued by the AI agent, daily loss up to " + risk + "%: " + chosen;
     }
 
     // A price report from this account's terminal. A finished answer is used at once, so the terminal's next request gets the order.
@@ -190,9 +232,11 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const { symbol, candles, day: reported, reply } = feed.accept(text);
         day = mode === "live" ? { ...reported, ceiling: Math.min(reported.ceiling, READY.live.dailyLossPercent) } : reported;
         bridge.noteBalance(day.start);
+        guard.note(day.start);
         bridge.setDailyLoss(Math.min(day.start * day.ceiling / 100, cap));
         if (watched.has(symbol)) hearOpinion(symbol);
         if (candles) {
+            if (symbol === "XAUUSD") watchMarket(candles);
             agent.observe(source, symbol, candles);
             const { quote } = feed.view(symbol);
             compare(book => book.step(symbol, candles, quote && !late(candles) && quote.ask - quote.bid <= limits.get(symbol).maxSpread ? quote : null));
@@ -216,7 +260,8 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     return { account: { mode, ...account }, readiness: () => {
         const result = readiness(bridge.record(), clock());
         return highRisk ? { ...result, ready: false } : result; // the account is trading something else than what it would open
-    }, strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state };
+    }, strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state, guard,
+        health: () => ({ ...healthOf(bridge.closedWith(MARK)), stopped: guard.stopped() }) };
 }
 
 // Runs gold and bitcoin on every listed demo account without approvals.
@@ -253,6 +298,9 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     try { council = councilMembers(env.NEXUS_MT5_COUNCIL); } catch (error) { console.error("MT5 council is off, one model decides:", error.message); }
     let highRisk = null;
     try { highRisk = parseHighRisk(env.NEXUS_MT5_HIGH_RISK); } catch (error) { console.error("MT5 high-risk mode is off:", error.message); }
+    let agentLots = null;
+    try { agentLots = parseAgentLots(env.NEXUS_MT5_AGENT_LOTS); } catch (error) { console.error("The AI agent does not choose the size:", error.message); }
+    const marketState = highRisk ? createMarketState(db) : null;
     const practising = () => isSet("practice");
     function setPractice(on) {
         if (typeof on !== "boolean") throw new RangeError("practice must be true or false");
@@ -266,7 +314,10 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     function setHalted(halted, actor = "owner") {
         if (typeof halted !== "boolean") throw new RangeError("halted must be true or false");
         put("halted", halted);
-        for (const { bridge } of desks) bridge.setHalted(halted, actor);
+        for (const { bridge, guard } of desks) {
+            bridge.setHalted(halted, actor);
+            if (!halted) guard.restart();
+        }
         return { halted };
     }
     // Orders the terminal has not taken yet. Open trades stay open, with their stop at the broker.
@@ -306,7 +357,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     }
     try {
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, practising, highRisk: mode === "demo" ? highRisk : null, onEnter: mode === "demo" ? announce : undefined });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, practising, highRisk: mode === "demo" ? highRisk : null, agentLots, marketState, onEnter: mode === "demo" ? announce : undefined });
             desks.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }
@@ -319,7 +370,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     const allowed = symbol => !stopped() && limits.has(symbol) && switchedOn(symbol);
     // High-risk gold decisions are not for customers, so for them there is no source.
     const deciding = symbol => allowed(symbol) && !(highRisk && symbol === "XAUUSD") && agent.available() &&
-        ofMode("demo").some(desk => desk.feed.view(symbol).status === "connected" && !desk.bridge.status().dailyLossLimitReached);
+        ofMode("demo").some(desk => desk.feed.view(symbol).status === "connected" && !desk.guard.stopped() && !desk.bridge.status().dailyLossLimitReached);
     return { desks, setHalted, setMarket, switches, setPractice, practising, council: () => agent.council(), setAccount, accountChoice, close, mind: () => agent.mind(3),
         limits, allowed, deciding, highRisk, onEnter: follow => { followers.add(follow); return () => followers.delete(follow); } };
 }
