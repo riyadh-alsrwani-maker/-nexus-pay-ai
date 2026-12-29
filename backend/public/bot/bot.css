@@ -149,7 +149,7 @@ form, #key-box { display: grid; gap: .5rem }
 .dial .mark.on { opacity: 1; stroke: var(--molten) }
 .left { font-size: clamp(2.5rem, 7vw, 3.75rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums }
 .left-label { font-weight: 600 }
-#key-box { text-align: start; margin-block-start: 1rem }
+#key-box, #size-form { text-align: start; margin-block-start: 1rem }
 #key { font: 1rem ui-monospace, Consolas, monospace }
 #copy, #leave { min-block-size: 2.75rem; padding: .4rem 1.25rem; justify-self: start; background: none; border: 1px solid var(--ink); font-weight: 600 }
 #leave { justify-self: center; margin-block-start: 1rem; border-color: transparent; text-decoration: underline; font-weight: 400 }

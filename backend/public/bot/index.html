@@ -76,7 +76,7 @@
 <h2 id="limits-title">حدود ثابتة، مهما تحرك السوق</h2>
 <dl>
 <div class="wide"><dt>وقف خسارة</dt><dd>مع كل أمر. الأمر الذي يصل بلا وقف خسارة لا يُنفّذ.</dd></div>
-<div><dt><span dir="ltr">0.01</span> لوت</dt><dd>حجم كل صفقة. لا يكبر بعد خسارة ولا بعد ربح.</dd></div>
+<div><dt>1 إلى 100 عقد</dt><dd>أنت تختار العدد، وكل عقد <span dir="ltr">0.01</span> لوت. لا يكبر وحده بعد خسارة ولا بعد ربح، وينزل إن كانت خسارة الصفقة ستتجاوز 5% من رصيدك.</dd></div>
 <div><dt><span dir="ltr">5%</span></dt><dd>إذا بلغت خسارة اليوم هذا الحد، توقفت الصفقات الجديدة.</dd></div>
 <div><dt>5 دقائق</dt><dd>راحة بعد كل صفقة قبل البحث عن التالية.</dd></div>
 <div><dt>حسابك</dt><dd>مالك يبقى عند وسيطك. لا يمر علينا، ولا نطلب كلمة مرور MT5.</dd></div>
@@ -119,9 +119,10 @@
 <p>جهّز MT5 أولًا، حتى لا يضيع من مدتك شيء.</p>
 <ol>
 <li>افتح MT5 على الكمبيوتر، وادخل بحسابك لدى Tickmill.</li>
-<li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.11.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
+<li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.12.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
 <li>من Tools ثم Options ثم Expert Advisors، اسمح بالرابط <code dir="ltr">https://nexus-pay-ai-production.up.railway.app</code></li>
 <li>افتح شارت الذهب XAUUSD على M1، وضع البوت عليه.</li>
+<li>في إعدادات البوت، اكتب في Contracts عدد العقود نفسه الذي تختاره هنا.</li>
 <li data-real="open" hidden>للحساب الحقيقي فقط: غيّر AllowRealAccount إلى true في إعدادات البوت.</li>
 </ol>
 </div>
@@ -138,6 +139,10 @@
 <input id="login" name="login" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off" title="أرقام فقط" required>
 <label for="server">الخادم</label>
 <select id="server" name="server" dir="ltr" required><option>Tickmill-Demo</option></select>
+<label for="contracts">عدد العقود</label>
+<input id="contracts" name="contracts" type="number" dir="ltr" inputmode="numeric" min="1" max="100" step="1" value="1" aria-describedby="contracts-cost" required>
+<p class="hint" id="contracts-cost" data-cost></p>
+<label class="agree" data-size-agree hidden><input type="checkbox" name="sizeAccepted"><span>أفهم أن زيادة العقود تزيد خسارتي بالنسبة نفسها.</span></label>
 <label class="agree"><input type="checkbox" name="accepted" required><span id="agree-text">أفهم أن البوت قد يخسر.</span></label>
 <button class="action" type="submit">ابدأ مدتي الآن</button>
 <p class="hint">لا تكتب كلمة مرور MT5 هنا. لن نطلبها.</p>
@@ -152,6 +157,14 @@
 <div id="key-box"><label for="key">مفتاحك، الصقه في SharedSecret</label>
 <input id="key" dir="ltr" readonly><button id="copy" type="button">انسخ المفتاح</button>
 <p class="hint">اكتب رقم حسابك في ExecutionLogin، ثم اضغط زر الذهب وزر Algo Trading. لا تشارك المفتاح مع أحد.</p></div>
+<form id="size-form" hidden>
+<label for="size">عدد العقود للصفقة القادمة</label>
+<input id="size" name="contracts" type="number" dir="ltr" inputmode="numeric" min="1" max="100" step="1" value="1" aria-describedby="size-cost" required>
+<p class="hint" id="size-cost" data-cost></p>
+<label class="agree" data-size-agree hidden><input type="checkbox" name="sizeAccepted"><span>أفهم أن زيادة العقود تزيد خسارتي بالنسبة نفسها.</span></label>
+<button type="submit">غيّر العدد</button>
+<p class="hint" id="size-saved" role="status"></p>
+</form>
 <button id="leave" type="button">اخرج من هذا الجهاز</button>
 </div>
 <p id="message" class="message" role="alert" hidden></p>
