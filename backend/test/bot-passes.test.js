@@ -18,6 +18,8 @@ const HOUR = 3_600_000, START = 1_800_000_000_000; // exactly on a minute
 const secret = "bot-pass-test-" + "a".repeat(40);
 const ownerAccount = { login: "111", server: "Tickmill-Demo" };
 const mine = { login: "555", server: "Tickmill-Demo" };
+const real = { login: "777", server: "Tickmill-Live" };
+const REAL_ON = { NEXUS_BOT_PASS_REAL_ENABLED: "true", NEXUS_BOT_PASS_LICENCE: "test-licence" };
 const env = { NEXUS_MT5_DEMO_ACCOUNTS: JSON.stringify([ownerAccount]), NEXUS_MT5_MAX_SPREAD: "50", NEXUS_MT5_MAX_DRIFT: "100",
     NEXUS_MT5_MAX_SPREAD_GOLD: "1", NEXUS_MT5_MAX_DRIFT_GOLD: "3" };
 
@@ -34,19 +36,21 @@ function sample(seconds, { burst = true, bid, symbol = "XAUUSD", spread = 0.1, l
     return JSON.stringify({ symbol, sentAt: seconds, account: { dayStart: 1000, lossPercent }, quote: { bid: price, ask: price + spread, time: seconds }, candles });
 }
 
-function open(t, { text = '{"action":"enter","risk":20,"why":"زخم واضح"}' } = {}) {
+function open(t, { text = '{"action":"enter","risk":20,"why":"زخم واضح"}', extra = {} } = {}) {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "bot-pass-")), db = new Database(":memory:");
     let now = START - 20_000; // the main bot reports in the minute before, so its next report brings a new candle
     const clock = () => now, model = { status: "completed", text }, asked = [];
     const runtime = { activeOwnerId: () => 1, ready: () => h.ready, result: () => model, submit: (_owner, _agent, input) => "task-" + asked.push(input) };
     const desk = createDemoDesk({ db, secret, runtime, env, clock, ledgerPath: () => ":memory:" });
-    const make = () => createBotPasses(db, { secret, desk, env, clock, ledgerPath: key => path.join(folder, key + ".sqlite") });
+    const make = () => createBotPasses(db, { secret, desk, env: { ...env, ...extra }, clock, ledgerPath: key => path.join(folder, key + ".sqlite") });
     const h = { db, desk, folder, model, asked, ready: true, passes: make(), advance: ms => { now += ms; }, seconds: () => Math.floor(now / 1000),
         main: options => desk.desks[0].accept(sample(Math.floor(now / 1000), options)),
         restart() { h.passes.close(); h.passes = make(); },
         code: (plan = "day") => h.passes.issue(1, { plan, count: 1 })[0],
         start: (code, account = mine) => h.passes.activate({ code, ...account, accepted: true }),
-        terminal: (account = mine) => h.passes.find(JSON.stringify(["demo", account.login, account.server])) };
+        testPassed: ready => { desk.desks[0].readiness = () => ({ ready, checks: [] }); },
+        startReal: (code, account = real, agreed = { realMoney: true }) => h.passes.activate({ code, ...account, accepted: true, ...agreed }),
+        terminal: (account = mine) => h.passes.find(JSON.stringify([account.server.endsWith("-Live") ? "live" : "demo", account.login, account.server])) };
     t.after(() => { h.passes.close(); desk.close(); db.close(); fs.rmSync(folder, { recursive: true, force: true }); });
     h.main({ burst: false });
     h.advance(20_000);
@@ -89,13 +93,87 @@ test("entering the code again shows the same pass and never adds time", t => {
     assert.match(first.secret, /^[a-f0-9]{64}$/);
 });
 
-test("only a demo account is accepted, with the risk read and agreed", t => {
+test("an unknown server is refused, and the risk must be read and agreed", t => {
     const h = open(t), code = h.code();
-    for (const bad of [{ login: "555", server: "Tickmill-Live" }, { login: "555", server: "GTCGlobalTrade-Server" }, { login: "0", server: "Tickmill-Demo" },
+    for (const bad of [{ login: "555", server: "GTCGlobalTrade-Server" }, { login: "0", server: "Tickmill-Demo" },
         { login: 555, server: "Tickmill-Demo" }, { login: "555" }, {}]) assert.throws(() => h.start(code, bad), refused(400), JSON.stringify(bad));
     for (const accepted of [undefined, false, "true"]) assert.throws(() => h.passes.activate({ code, ...mine, accepted }), refused(400));
     assert.equal(h.passes.status(code).state, "unused", "a refused activation does not start the clock");
     assert.equal(h.passes.find(JSON.stringify(["live", mine.login, mine.server])), null);
+});
+
+test("a real account needs the owner's switch, the licence and a passed demo, all three", t => {
+    for (const [extra, ready, locks] of [[{}, true, ["switch", "licence"]], [{ NEXUS_BOT_PASS_REAL_ENABLED: "true" }, true, ["licence"]],
+        [{ ...REAL_ON, NEXUS_BOT_PASS_LICENCE: "  " }, true, ["licence"]], [REAL_ON, false, ["demo"]]]) {
+        const h = open(t, { extra }), code = h.code();
+        h.testPassed(ready);
+        assert.throws(() => h.startReal(code), refused(503));
+        assert.equal(h.passes.status(code).state, "unused", "the clock does not start");
+        assert.equal(h.passes.overview().real, false);
+        assert.deepEqual(h.passes.ownerView(1).real, { open: false, locks });
+        assert.equal(h.start(code).kind, "demo", "the same code still works on a demo account");
+    }
+});
+
+test("the public overview does not read the demo's trades while real accounts are switched off", t => {
+    const h = open(t);
+    h.desk.desks[0].readiness = () => { throw new Error("read"); };
+    assert.equal(h.passes.overview().real, false);
+});
+
+test("a real pass starts only with its own agreement to use real money", t => {
+    const h = open(t, { extra: REAL_ON }), code = h.code();
+    h.testPassed(true);
+    assert.equal(h.passes.overview().real, true);
+    for (const agreed of [{}, { realMoney: false }, { realMoney: "true" }]) assert.throws(() => h.startReal(code, real, agreed), refused(400));
+    assert.equal(h.passes.status(code).state, "unused");
+    assert.equal(h.startReal(code).kind, "real");
+    assert.equal(h.passes.ownerView(1).passes[0].kind, "real");
+});
+
+test("a real pass follows the decision with 0.01 lots and 5%, and only as a real account", t => {
+    const h = open(t, { extra: REAL_ON });
+    h.testPassed(true);
+    h.startReal(h.code());
+    assert.equal(h.passes.find(JSON.stringify(["demo", real.login, real.server])), null, "a terminal cannot name the other kind");
+    h.terminal(real).accept(sample(h.seconds(), { bid: 4010 }));
+    h.main();
+    const { bridge, canSend, account } = h.terminal(real);
+    assert.equal(account.mode, "live");
+    assert.throws(() => bridge.claimNext("demo", canSend), "a demo terminal gets nothing from a real queue");
+    const order = bridge.claimNext("live", canSend);
+    assert.equal(order.volume, 0.01);
+    assert.ok(order.stop_loss < 4010);
+    bridge.report({ id: order.id, outcome: "filled", fillPrice: 4010.1, ticket: "1" });
+    bridge.reportClosed({ id: order.id, profit: -50 });
+    assert.equal(bridge.status().dailyLossLimitReached, true, "5% of 1000");
+});
+
+test("a running real pass gets no orders once the demo stops passing, and a demo pass goes on", t => {
+    const h = open(t, { extra: REAL_ON }), code = h.code();
+    h.testPassed(true);
+    h.startReal(code);
+    h.start(h.code());
+    for (const account of [real, mine]) h.terminal(account).accept(sample(h.seconds(), { bid: 4010 }));
+    h.main();
+    h.testPassed(false);
+    assert.equal(h.terminal(real).bridge.claimNext("live"), null, "a waiting order is withheld");
+    assert.equal(h.passes.status(code).source, true, "the main bot itself still runs");
+    assert.equal(h.passes.status(code).locked, true, "the customer sees the true reason");
+    assert.ok(h.terminal(mine).bridge.claimNext("demo"));
+    assert.equal(h.startReal(code).state, "active", "entering the code again still shows the pass");
+});
+
+test("a demo pass moves to a real account only through the same checks", t => {
+    const h = open(t, { extra: REAL_ON }), code = h.code(), first = h.start(code);
+    h.testPassed(false);
+    assert.throws(() => h.startReal(code), refused(503));
+    h.testPassed(true);
+    assert.throws(() => h.startReal(code, real, {}), refused(400));
+    const moved = h.startReal(code);
+    assert.equal(moved.kind, "real");
+    assert.equal(moved.expiresAt, first.expiresAt, "without new time");
+    assert.equal(h.terminal(), null);
 });
 
 test("wrong codes are refused", t => {
@@ -433,11 +511,14 @@ test("over HTTP a pass reaches only its own queue and is told when it ends", asy
     assert.equal((await api("/api/owner/bot-passes/abc/revoke", {})).status, 404);
 });
 
-test("the sale page promises nothing, warns of loss, and puts the demo first", () => {
+test("the sale page promises nothing, warns of loss, and offers a real account with an optional demo", () => {
     const html = fs.readFileSync(path.join(__dirname, "../public/bot/index.html"), "utf8");
     const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     assert.deepEqual(checkClaims(text, { shop: true }), { trading: true, verdict: "PASS", problems: [] });
-    for (const needed of ["100", "500", "24 ساعة", "7 أيام", "تجريبي", "لا يتجدد"]) assert.ok(text.includes(needed), needed);
+    const chart = fs.readFileSync(path.join(__dirname, "../public/bot/trade.js"), "utf8");
+    assert.deepEqual(checkClaims(chart, { shop: true, needNotice: false }).problems, []);
+    assert.ok(text.includes("وليس صفقة حقيقية"), "the example trade says that it is an example");
+    for (const needed of ["100", "500", "24 ساعة", "7 أيام", "حسابك الحقيقي", "اختياري", "فخسرت بعد السبريد", "لا يتجدد"]) assert.ok(text.includes(needed), needed);
     assert.ok(!/\son\w+=|<script(?![^>]*src=)/.test(html), "no inline scripts: the security policy blocks them");
 });
 
