@@ -18,7 +18,9 @@ const CHOSE = Object.freeze({ wait: "the AI agent chose to wait: ", enter: "the 
 const SETUPS = Object.freeze({
     momentum: "A fast one-minute momentum burst was detected.",
     powerCandle: "Scalping setup on closed one-minute candles: one large candle on at least double volume that closed near its end.",
-    levelReject: "Scalping setup on closed one-minute candles: the low or high of the last hour was pierced and refused with a long wick."
+    levelReject: "Scalping setup on closed one-minute candles: the low or high of the last hour was pierced and refused with a long wick.",
+    engulfing: "High-risk setup on closed one-minute candles: a large candle swallowed the one before it at the edge of the last half hour.",
+    vwapBounce: "High-risk setup on closed one-minute candles: the price came back to its volume-weighted average and was pushed away from it again."
 });
 
 function question(symbol, signal, candles, quote, mind) {
@@ -27,7 +29,7 @@ function question(symbol, signal, candles, quote, mind) {
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
         "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
-        signal.fixed ? "Past tests: such trades with a stop this tight lost money after the spread, so enter only on clear evidence."
+        signal.fixed ? "Past tests: high-risk trades lost money or stayed close to break-even after the spread, so enter only on clear evidence."
             : "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed.",
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",

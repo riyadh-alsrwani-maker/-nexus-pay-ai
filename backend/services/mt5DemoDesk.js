@@ -6,6 +6,7 @@ const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
 const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk } = require("./mt5HighRisk");
+const { highRiskSignals } = require("./mt5HighRiskSetups");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
 const { councilMembers } = require("./aiCouncil");
@@ -98,9 +99,10 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
-        const found = momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null);
+        const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own, which come first
+        const found = (daring ? highRiskSignals(candles)[0] : null) ?? momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null);
         if (!found) return "no momentum";
-        const signal = highRisk && symbol === "XAUUSD" ? { ...found, fixed: highRisk } : found;
+        const signal = daring ? { fixed: highRisk, ...found } : found;
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
         if (resting(symbol)) return "resting after the last trade";
         const { quote } = feed.view(symbol);
@@ -162,7 +164,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (bridge.status().dailyRealizedPnl <= -day.start * risk / 100) return "today's loss is already past the agent's risk level";
         const { quote } = feed.view(symbol);
         if (!quote) return "no fresh price";
-        if (Math.abs(quote.bid - asked.bid) > (signal.fixed?.stop ?? limits.get(symbol).maxDrift)) return "the price moved away while the AI agent was deciding";
+        if (Math.abs(quote.bid - asked.bid) > Math.min(signal.fixed?.stop ?? Infinity, limits.get(symbol).maxDrift)) return "the price moved away while the AI agent was deciding";
         const plan = momentumPlan(signal, quote);
         if (!plan) return "spread too high for this move, or the move has failed";
         if (!sendable(symbol, plan, signal.fixed)) return "outside the spread or drift limit";
