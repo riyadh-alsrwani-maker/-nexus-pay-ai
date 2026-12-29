@@ -28,7 +28,7 @@ function setup(answer) {
         result(ownerId, id) { const task = queue.get(ownerId, id); return task && { status: task.status, text: task.result?.text }; } };
     const db = new Database(":memory:"), agent = createDemoAgent({ runtime, db, clock: () => now });
     const candles = Array.from({ length: 70 }, (_, i) => ({ time: START / 1000 - (70 - i) * 60, open: 4000, high: 4002, low: 3999, close: 4001, volume: 100 }));
-    const ask = side => agent.ask("XAUUSD", { side, atr: 3, level: 4000, moveAtr: 2.4, volumeRatio: 1.8 }, candles, { bid: 4001, ask: 4001.2 });
+    const ask = (side, sizing) => agent.ask("XAUUSD", { side, atr: 3, level: 4000, moveAtr: 2.4, volumeRatio: 1.8 }, candles, { bid: 4001, ask: 4001.2 }, "", sizing);
     return { sent, queue, orchestrator, runtime, agent, ask, advance: ms => { now += ms; }, close() { orchestrator.close(); db.close(); } };
 }
 
@@ -55,6 +55,21 @@ test("the reply must be a decision, with only the risk levels allowed for that s
         assert.deepEqual(schema.properties.risk.enum, [0, 5, 10, 15]);
         assert.deepEqual([schema.required, schema.additionalProperties], [["action", "why", "risk"], false]);
         assert.deepEqual(bot.agent.answer(key), { decision: { action: "wait", why: "الأدلة متضاربة" } });
+    } finally { bot.close(); }
+});
+
+test("when the agent chooses the size, the reply must name one of the offered contracts", async () => {
+    const bot = setup(() => reply({ action: "enter", why: "كسر واضح", risk: 5, contracts: 2 }));
+    try {
+        const key = bot.ask("buy", { sizes: [1, 2, 5], loss: 20 });
+        await settle();
+        const { schema } = bot.sent[0].output_config.format;
+        assert.deepEqual(schema.properties.contracts, { type: "integer", enum: [0, 1, 2, 5] });
+        assert.deepEqual(schema.required, ["action", "why", "risk", "contracts"]);
+        assert.deepEqual(bot.agent.answer(key), { decision: { action: "enter", risk: 5, contracts: 2, why: "كسر واضح" } });
+        for (const decisionSizes of [[], [0], [101], "5"]) {
+            assert.equal(bot.runtime.submit(1, "CENTRAL_ORCHESTRATOR", "Question", { decisionRisks: [5], decisionSizes }), null, JSON.stringify(decisionSizes));
+        }
     } finally { bot.close(); }
 });
 
