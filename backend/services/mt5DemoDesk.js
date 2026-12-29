@@ -6,7 +6,8 @@ const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
 const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk } = require("./mt5HighRisk");
-const { highRiskSignals } = require("./mt5HighRiskSetups");
+const { highRiskEntries } = require("./mt5HighRiskSetups");
+const { lessons, keepsLosing } = require("./mt5HighRiskLessons");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
 const { councilMembers } = require("./aiCouncil");
@@ -15,6 +16,7 @@ const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
 const MAX_ACCOUNTS = 4, ORDER_MINUTES = 1;
 const SIGNAL_SECONDS = 45;      // a burst seen later than this after its candle closed is old news
 const REST_MS = 5 * 60_000;     // pause after a symbol's last order, close or answer, so one burst is not traded or asked about twice
+const HIGH_RISK_REST_MS = 3 * 60_000; // the same for gold in the high-risk demo mode
 // Each market has its own price scale, so each needs its own limits.
 const MARKETS = [
     { name: "bitcoin", symbols: ["BTCUSDT", "BTCUSD"], spread: "NEXUS_MT5_MAX_SPREAD", drift: "NEXUS_MT5_MAX_DRIFT" },
@@ -83,10 +85,11 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     const canSend = order => switchedOn(order.symbol) && sendable(order.symbol, {
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
     }, isHighRisk(order));
+    const restOf = symbol => (highRisk && symbol === "XAUUSD" ? HIGH_RISK_REST_MS : REST_MS);
     const resting = symbol => {
         if (clock() < (restUntil.get(symbol) ?? 0)) return true;
         const last = bridge.orders(200).find(order => order.symbol === symbol);
-        return last !== undefined && clock() - Date.parse(last.closed_at ?? last.created_at) < REST_MS;
+        return last !== undefined && clock() - Date.parse(last.closed_at ?? last.created_at) < restOf(symbol);
     };
 
     // Comparison only: a fault here must never touch the real queue.
@@ -99,9 +102,11 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (bridge.locked()) return "the real account is locked, or the owner has not switched to it";
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (late(candles)) return "late candle";
-        const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own, which come first
-        const found = (daring ? highRiskSignals(candles)[0] : null) ?? momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null);
-        if (!found) return "no momentum";
+        const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own
+        const seen = daring ? highRiskEntries(candles) : [momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null)].filter(Boolean);
+        if (!seen.length) return "no momentum";
+        const learned = daring ? lessons(bridge.orders(200)) : [], found = seen.find(item => !keepsLosing(learned, item, clock()));
+        if (!found) return "this kind of trade lost twice in a row, so it rests";
         const signal = daring ? { fixed: highRisk, ...found } : found;
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
         if (resting(symbol)) return "resting after the last trade";
@@ -155,7 +160,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const { key, signal, asked } = pending.get(symbol), { waiting, problem, decision } = agent.answer(key);
         if (waiting) return "waiting for the AI agent";
         pending.delete(symbol);
-        restUntil.set(symbol, clock() + REST_MS);
+        restUntil.set(symbol, clock() + restOf(symbol));
         if (problem) return problem;
         if (!switchedOn(symbol)) return "the owner switched this market off";
         if (decision.action === "wait") return "the AI agent chose to wait: " + decision.why;
@@ -197,7 +202,8 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const orders = bridge.orders(200), short = ({ symbol, side }) => symbol + " " + side;
         return { todayPercent: day ? Number((100 * bridge.status().dailyRealizedPnl / day.start).toFixed(2)) : null,
             open: orders.filter(order => order.status === "filled" && order.closed_at === null).map(short),
-            lastResults: orders.filter(order => order.closed_at !== null).slice(0, 4).map(order => short(order) + " " + order.profit) };
+            lastResults: orders.filter(order => order.closed_at !== null).slice(0, 4).map(order => short(order) + " " + order.profit),
+            ...(highRisk ? { lessons: lessons(orders).slice(0, 6).map(({ lastClosed, ...lesson }) => lesson) } : {}) };
     }
     // After a restart a demo account shows the saved reply. It may come from another account, so a real one never does.
     const lastAnswer = symbol => answers.get(symbol) ?? (mode === "demo" ? agent.last(symbol) : null);

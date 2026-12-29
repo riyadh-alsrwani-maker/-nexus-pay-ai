@@ -20,17 +20,26 @@ const SETUPS = Object.freeze({
     powerCandle: "Scalping setup on closed one-minute candles: one large candle on at least double volume that closed near its end.",
     levelReject: "Scalping setup on closed one-minute candles: the low or high of the last hour was pierced and refused with a long wick.",
     engulfing: "High-risk setup on closed one-minute candles: a large candle swallowed the one before it at the edge of the last half hour.",
-    vwapBounce: "High-risk setup on closed one-minute candles: the price came back to its volume-weighted average and was pushed away from it again."
+    vwapBounce: "High-risk setup on closed one-minute candles: the price came back to its volume-weighted average and was pushed away from it again.",
+    quickBreak: "High-risk setup on closed one-minute candles: the price closed beyond the range of the last five minutes, in the direction of the last hour."
 });
+// The instructions of the high-risk mode, which trades gold on demo accounts only.
+const SCALPER = Object.freeze([
+    "Your job is to trade, not to study the chart. Enter in its direction, unless there is a concrete reason against this very trade.",
+    "Reasons to wait: the price is already back through brokenLevel, the spread is above 30% of the stop, or your lessons show that this setup and side keep losing.",
+    "Playbook: momentum, powerCandle and quickBreak follow a break; levelReject, engulfing and vwapBounce join a turn. Hold until the stop or the target.",
+    "lessons in mind.accounts are your own results for each setup and side: trades, won, net dollars and lossesInARow. Do not repeat a trade that just lost for the same reason; say in why what is different now.",
+    "Earlier tests of these entries lost money after the spread, so this is an experiment to learn from."
+]);
 
 function question(symbol, signal, candles, quote, mind) {
     const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
     const change = bars => Number(((last - closes.at(-1 - bars)) / signal.atr).toFixed(2));
     const strong = signal.side === "buy" ? "20, 30 or 50" : "15";
     const write = shared => [
-        "You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
-        signal.fixed ? "Past tests: high-risk trades lost money or stayed close to break-even after the spread, so enter only on clear evidence."
-            : "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed.",
+        ...(signal.fixed ? ["You are the high-risk gold scalper of a demo account. " + SETUPS[signal.rule ?? "momentum"], ...SCALPER]
+            : ["You are the trading agent of MetaTrader 5 accounts. Each entry of mind.accounts says demo or live; live is real money. " + SETUPS[signal.rule ?? "momentum"] + " Decide: enter in its direction, or wait.",
+                "Past tests: such setups were close to break-even after the spread, so wait when the evidence is mixed."]),
         "risk is the highest total loss allowed today, in percent of the day's starting balance, for this trade to be taken. It does not change the trade size.",
         "Allowed risk levels: " + RISK_LEVELS[signal.side].join(", ") + ". Normal momentum: 5 or 10. Only for strong, clean momentum: " + strong + ".",
         signal.fixed ? "The server fixes the volume, stop (" + signal.fixed.stop + " dollars), target (" + signal.fixed.target + " dollars) and spread limits."
