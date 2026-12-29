@@ -1,5 +1,9 @@
 "use strict";
 
+// The entries of the high-risk demo mode for gold. highRiskEntries lists them all, the best tested first, and ends with
+// quickBreak: a close beyond the last five minutes in the direction of the last hour. It is there so that the mode trades
+// often, about every quarter of an hour. On 2026 gold prices it lost 24 cents a trade at 0.01 lot after the spread.
+//
 // Two extra gold entries for the high-risk demo mode (mt5HighRisk.js), on closed one-minute candles, 8:00 to 14:00 in
 // New York. Ideas adapted from the Apache-2.0 "candlestick-patterns" and "vwap-trading" skills of
 // SKE-Labs/agent-trading-skills; the numbers are this project's own.
@@ -8,6 +12,10 @@
 // September to December: 169 and 22 dollars, and 26 and 103, at 0.01 lot with a 5 dollar stop and a 15 dollar target.
 // Two of seven can be luck, so they are unproven. Left out, because they lost in one period or both: sweep, gap return,
 // band squeeze, pullback and stochastic.
+const { momentumSignal, RULE } = require("./mt5Momentum");
+const { scalpSignals } = require("./mt5Scalp");
+
+const QUICK = Object.freeze({ ...RULE, moveBars: 2, moveAtr: 0.5, rangeBars: 5, bufferAtr: 0, volumeRatio: 0 });
 const FIXED = Object.freeze({ stop: 5, target: 15 });
 const FROM_HOUR = 8, TO_HOUR = 14;
 const MIN_BARS = 70, MAX_GAP_SECONDS = 300, ATR_BARS = 14;
@@ -61,4 +69,9 @@ function highRiskSignals(candles) {
     return found.length && inHours(last.time) ? found : [];
 }
 
-module.exports = { highRiskSignals };
+function highRiskEntries(candles) {
+    const quick = momentumSignal(candles, QUICK);
+    return [...highRiskSignals(candles), momentumSignal(candles), ...scalpSignals(candles), quick && { ...quick, rule: "quickBreak" }].filter(Boolean);
+}
+
+module.exports = { highRiskSignals, highRiskEntries };
