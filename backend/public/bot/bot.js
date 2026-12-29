@@ -6,7 +6,24 @@
     const HOUR = 3_600_000, REFRESH_MS = 60_000, KEEP = "miracle-bot-code";
     const PLANS = { day: { marks: 24, length: 24 * HOUR }, week: { marks: 7, length: 168 * HOUR } };
     const TERMINAL = { connected: "MT5 متصل.", stale: "انقطع اتصال MT5. تأكد من أنه مفتوح.", waiting: "ننتظر أول اتصال من MT5." };
+    const AGREE = { real: "أفهم أن الصفقات بمالي الحقيقي، وأنني قد أخسره.", demo: "أفهم أن البوت قد يخسر." };
+    let servers = { demo: ["Tickmill-Demo"] };
     let pass = null, code = null, skew = 0, ticking, polling;
+
+    // The agreement differs for real money, so changing the account type clears it.
+    function chooseKind(kind) {
+        const form = $("form");
+        form.elements.kind.value = kind;
+        form.elements.accepted.checked = false;
+        $("agree-text").textContent = AGREE[kind];
+        $("server").replaceChildren(...servers[kind].map(name => new Option(name)));
+    }
+    // The server decides whether customers' real accounts are open. Until it says so, the page shows them as closed.
+    function showReal(open) {
+        for (const node of document.querySelectorAll("[data-real]")) node.hidden = (node.dataset.real === "open") !== open;
+        $("form").querySelector("[value=real]").disabled = !open;
+        chooseKind(open ? "real" : "demo");
+    }
 
     function drawDial(svg, marks, lit, center) {
         const parts = Array.from({ length: marks }, (_, i) => {
@@ -58,7 +75,7 @@
         $("left-label").textContent = active ? "الوقت المتبقي" : over[pass.state];
         $("ends").textContent = active ? "ينتهي وحده في " + new Date(pass.expiresAt).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
             : "لن يرسل البوت أوامر جديدة. الصفقة المفتوحة، إن وُجدت، يبقى وقف خسارتها وهدفها عند الوسيط.";
-        $("terminal").textContent = !active ? "" : TERMINAL[pass.terminal] + (pass.stuck ? " لم يؤكد MT5 آخر أمر، فلن تصل أوامر جديدة حتى يؤكده. أبقِه مفتوحًا، وإن استمر هذا فتواصل مع المتجر." : "") + (pass.source ? "" : " البوت الرئيسي متوقف مؤقتًا، فلن تصل قرارات جديدة الآن.");
+        $("terminal").textContent = !active ? "" : TERMINAL[pass.terminal] + (pass.stuck ? " لم يؤكد MT5 آخر أمر، فلن تصل أوامر جديدة حتى يؤكده. أبقِه مفتوحًا، وإن استمر هذا فتواصل مع المتجر." : "") + (pass.locked ? " أوقفنا الأوامر الجديدة على الحسابات الحقيقية. تواصل مع المتجر بشأن بقية مدتك." : pass.source ? "" : " البوت الرئيسي متوقف مؤقتًا، فلن تصل قرارات جديدة الآن.");
         $("trades").textContent = pass.openTrades === undefined ? "" : `صفقات مفتوحة ${pass.openTrades}، ومغلقة ${pass.closedTrades}، والنتيجة ${pass.result.toFixed(2)} بعملة حسابك.`;
         $("key-box").hidden = !active;
         $("leave").textContent = active ? "اخرج من هذا الجهاز" : "فعّل رمزًا آخر";
@@ -108,13 +125,14 @@
         button.disabled = true;
         say(null);
         try {
-            const next = await call("activate", { code: typed, login: fields.get("login").trim(), server: fields.get("server"), accepted: fields.get("accepted") === "on" });
+            const next = await call("activate", { code: typed, login: fields.get("login").trim(), server: fields.get("server"), accepted: fields.get("accepted") === "on", realMoney: fields.get("kind") === "real" && fields.get("accepted") === "on" });
             code = typed;
             remember(code);
             show(next);
         } catch (error) { say(error); }
         button.disabled = false;
     };
+    $("form").addEventListener("change", event => { if (event.target.name === "kind") chooseKind(event.target.value); });
     $("copy").onclick = async () => {
         try { await navigator.clipboard.writeText($("key").value); $("copy").textContent = "نُسخ المفتاح"; } catch { $("key").select(); }
         setTimeout(() => { $("copy").textContent = "انسخ المفتاح"; }, 2000);
@@ -122,8 +140,8 @@
     $("leave").onclick = () => { leave(); say(null); };
     document.addEventListener("visibilitychange", () => { if (!document.hidden && pass?.state === "active") refresh(); });
 
-    drawDial($("hero-dial"), 24, 24, [["24", 8], ["ساعة", 36, "unit"]]);
-    call("overview").then(({ plans }) => {
+    call("overview").then(({ plans, real, servers: offered }) => {
+        if (offered?.demo && offered.real) { servers = offered; showReal(real === true); }
         for (const { id, storeUrl } of plans) if (storeUrl) {
             $("buy-" + id).href = storeUrl;
             $("buy-" + id).hidden = false;

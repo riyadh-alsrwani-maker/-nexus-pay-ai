@@ -5,6 +5,7 @@
 window.botPassesUI = (() => {
     const $ = id => document.getElementById(id), el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
     const PLANS = { day: "يوم", week: "أسبوع" }, STATES = { unused: "لم يُفعّل", active: "يعمل", expired: "انتهى وحده", revoked: "ألغيته" };
+    const KINDS = { real: "حقيقي", demo: "تجريبي" }, LOCKS = { switch: "تفعيله من إعدادات الخادم", licence: "رقم الترخيص في إعدادات الخادم", demo: "نجاح الحساب التجريبي في شروط الاختبار" };
     const REFRESH_MS = 60_000, OFF = 404;
     let session = 0, timer, busy = false;
 
@@ -14,7 +15,7 @@ window.botPassesUI = (() => {
     }
     function line(pass, now) {
         const row = el("li", `${PLANS[pass.plan]}، رمز ينتهي بـ ${pass.hint}، ${STATES[pass.state]}`);
-        const facts = [pass.state === "active" ? `باقٍ ${remaining(Date.parse(pass.expiresAt) - now)}` : null, pass.login && `حساب ${pass.login}`,
+        const facts = [pass.state === "active" ? `باقٍ ${remaining(Date.parse(pass.expiresAt) - now)}` : null, pass.login && `حساب ${KINDS[pass.kind] ?? ""} ${pass.login}`,
             pass.state === "active" && !pass.connected ? "لم يتصل MT5 بعد" : null, pass.stuck ? "أمر لم يؤكده MT5، ويمنع الأوامر الجديدة" : null, pass.note || null].filter(Boolean);
         if (facts.length) row.append(el("small", facts.join("، ")));
         const button = (text, label, question, action) => {
@@ -32,7 +33,8 @@ window.botPassesUI = (() => {
         const { counts } = view, now = Date.parse(view.now);
         $("bp").hidden = false;
         $("bp-summary").textContent = `يعمل الآن ${counts.active} من ${view.capacity}، ولم يُفعّل ${counts.unused}. ` +
-            (view.source ? "البوت الرئيسي متصل." : "البوت الرئيسي لا يستطيع اتخاذ قرار الآن، فلا يستطيع أحد بدء مدته الآن.");
+            (view.source ? "البوت الرئيسي متصل." : "البوت الرئيسي لا يستطيع اتخاذ قرار الآن، فلا يستطيع أحد بدء مدته الآن.") +
+            (view.real.open ? " الحساب الحقيقي مفتوح للعملاء." : " الحساب الحقيقي مقفل للعملاء. ينقصه: " + view.real.locks.map(name => LOCKS[name]).join("، ") + ".");
         $("bp-list").replaceChildren(...view.passes.map(pass => line(pass, now)));
     }
     function fail(error) {

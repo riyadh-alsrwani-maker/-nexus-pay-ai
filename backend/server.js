@@ -193,7 +193,7 @@ const execution = demoMode && !process.env.NEXUS_MT5_DEMO_ACCOUNTS && /^[1-9][0-
         limits: { ...loadLimits({ ...process.env, NEXUS_EXECUTION_MODE: "demo" }), maxPending: 1 },
         eaSecret: executionSecret
     }) : null;
-// Timed passes for customers' demo accounts. Off until the owner switches them on; until then the page does not exist either.
+// Timed passes for customers' accounts. Real ones have their own locks in services/botPasses.js. Off until the owner switches them on; until then the page does not exist either.
 let botPasses = null;
 if (demoDesk && process.env.NEXUS_BOT_PASSES_ENABLED === "true") {
     try { botPasses = require("./services/botPasses").createBotPasses(db, { secret: executionSecret, desk: demoDesk }); }
