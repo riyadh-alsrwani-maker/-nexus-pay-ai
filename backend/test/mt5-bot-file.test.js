@@ -46,3 +46,14 @@ test("the public bot page offers the same version, and Tickmill until the server
     assert.deepEqual(offered, ["tickmill"]);
     assert.doesNotMatch(page, /GTC/i);
 });
+
+test("every order passes the margin check before it is sent, and an unknown margin refuses it", () => {
+    const execute = bot.slice(bot.indexOf("void Execute("), bot.indexOf("bool ParseOrder("));
+    const check = execute.indexOf("if(!MarginAllows("), sent = execute.indexOf("trade.Buy(");
+    assert.ok(check > 0 && check < sent);
+    assert.equal(bot.match(/trade\.(Buy|Sell)\(/g).length, 2, "no other place opens a trade");
+    const rule = bot.slice(bot.indexOf("bool MarginAllows("), bot.indexOf("void Execute("));
+    assert.match(rule, /!OrderCalcMargin\([^)]*\) \|\| !MathIsValidNumber\(needed\)[^\n]*\n\s*return false/);
+    assert.doesNotMatch(rule, /ACCOUNT_MARGIN_LEVEL/, "MT5 reports 0 with no open trade");
+    assert.equal(input("MinMarginLevel"), "300.0");
+});
