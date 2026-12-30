@@ -31,7 +31,7 @@ function createOwnerExecutionRouter(single, demo = null) {
     router.get("/status", (_req, res) => res.json(bridge ? { enabled: true, ...bridge.status(), automatic: bridge.automatic,
         ...(demo ? { switches: demo.switches(), account: demo.accountChoice(), practice: demo.practising(), council: demo.council() } : {}),
         ...perAccount(desk => ({ ...desk.bridge.status(), markets: desk.markets(), locked: desk.bridge.locked(),
-            ...(desk.account.mode === "demo" ? { readiness: desk.readiness(), health: desk.health(), review: desk.review(), strategies: desk.strategies() } : {}) })) } : { enabled: false }));
+            ...(desk.account.mode === "demo" ? { readiness: desk.readiness(), health: desk.health(), review: desk.review(), strategies: desk.strategies(), scout: desk.scout() } : {}) })) } : { enabled: false }));
     router.get("/orders", handle((_req, res) => res.json({ orders: bridge.orders(), ...perAccount(desk => ({ orders: desk.bridge.orders() })) })));
     router.get("/audit", handle((_req, res) => res.json({ audit: bridge.auditTrail(), ...perAccount(desk => ({ audit: desk.bridge.auditTrail() })) })));
 
