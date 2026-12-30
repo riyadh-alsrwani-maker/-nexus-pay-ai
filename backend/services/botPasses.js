@@ -12,7 +12,10 @@ const { openPassDesk, LIMITS, SYMBOL } = require("./botPassDesk");
 const { brokerOf } = require("./mt5Readiness");
 
 const HOUR = 3_600_000;
+// The trial is the same full day at a lower price, once for each MT5 account.
+const TRIAL = "trial";
 const PASS_PLANS = Object.freeze([
+    Object.freeze({ id: TRIAL, hours: 24, price: 20 }),
     Object.freeze({ id: "day", hours: 24, price: 100 }),
     Object.freeze({ id: "week", hours: 7 * 24, price: 500 })
 ]);
@@ -38,6 +41,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     // The pass that runs on an account, or else the last one that did.
     const latestOf = db.prepare("SELECT * FROM bot_passes WHERE login=? AND server=? ORDER BY (revoked=0 AND expires_at>?) DESC, started_at DESC, id DESC LIMIT 1");
     const markConnected = db.prepare("UPDATE bot_passes SET connected_at=? WHERE id=? AND connected_at IS NULL");
+    const trialOf = db.prepare("SELECT 1 FROM bot_passes WHERE plan=? AND login=? AND server=? AND started_at IS NOT NULL AND id<>?");
     const running = db.prepare("SELECT * FROM bot_passes WHERE revoked=0 AND expires_at>?");
     const open = new Map(); // pass id -> its desk, opened when its terminal first calls
 
@@ -89,7 +93,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
 
     function issue(ownerId, { plan, count, note = "" } = {}) {
         if (!PASS_PLANS.some(item => item.id === plan) || !Number.isInteger(count) || count < 1 || count > 100 || typeof note !== "string" || note.length > 120) {
-            throw new PassError(400, "اختر يومًا أو أسبوعًا، وعددًا من 1 إلى 100.");
+            throw new PassError(400, "اختر المدة، وعددًا من 1 إلى 100.");
         }
         const insert = db.prepare("INSERT INTO bot_passes(owner_id,hash,hint,salt,plan,note,created_at) VALUES (?,?,?,?,?,?,?)");
         return db.transaction(() => Array.from({ length: count }, () => {
@@ -104,6 +108,9 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
         if (desk.desks.some(item => same(item.account))) throw new PassError(409, "هذا الحساب غير متاح للاشتراك. استخدم حسابًا آخر.");
         if (running.all(clock()).some(row => row.id !== id && same(row))) throw new PassError(409, "على هذا الحساب اشتراك يعمل الآن. فعّل الرمز الجديد بعد انتهائه.");
     }
+    function requireFirstTrial(row, { login, server }) {
+        if (row.plan === TRIAL && trialOf.get(TRIAL, login, server, row.id)) throw new PassError(409, "استُخدمت التجربة على هذا الحساب من قبل، وهي مرة واحدة لكل حساب. لم يتغير رمزك.");
+    }
     // Closes the desks this activation replaces, and those whose last results are no longer awaited.
     function sweep({ login, server }) {
         for (const [id, item] of open) {
@@ -116,6 +123,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     }
     function begin(row, account) {
         requireOpen(account);
+        requireFirstTrial(row, account);
         if (!desk.deciding(SYMBOL)) throw new PassError(503, "البوت الرئيسي متوقف الآن. لم تبدأ مدتك، فجرّب لاحقًا.");
         if (running.all(clock()).length >= CAPACITY) throw new PassError(503, "كل الأماكن مشغولة الآن. لم تبدأ مدتك، فجرّب لاحقًا.");
         const { hours } = PASS_PLANS.find(plan => plan.id === row.plan);
@@ -127,6 +135,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
         if (row.login === account.login && row.server === account.server) return;
         if (row.connected_at !== null) throw new PassError(409, "هذا الرمز مرتبط بحساب آخر. كل رمز لحساب واحد.");
         requireOpen(account);
+        requireFirstTrial(row, account);
         db.prepare("UPDATE bot_passes SET login=?,server=? WHERE id=?").run(account.login, account.server, row.id);
         shut(row.id);
         sweep(account);
