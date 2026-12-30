@@ -7,8 +7,8 @@
 const HOUR_MS = 3_600_000, KEEP_MS = 2 * HOUR_MS, MAX_WAIT_MS = 5 * 60_000, NEEDED = 61;
 
 const question = (facts, most) => ["You set one number for a demo gold account: how many of its trades may be open at the same time in the next hour, from 1 to " + most + ".",
-    "It opens one trade at most every five minutes, always against the last three minutes, at 0.01 lot, with the stop and target below. You cannot change the entries.",
-    "Measured on gold since July 2025, these entries have no edge: each trade costs about 0.19 dollars on average, so more open trades have lost more. Open trades also tend to lose together in a strong one-way move.",
+    "It opens one trade at most every five minutes, always against the last three minutes and never against a trade that is open, at 0.01 lot, with the stop and target below. You cannot change the entries.",
+    "Measured on gold since July 2025, these entries have no edge: each trade costs about 0.12 dollars on average, so more open trades have lost more. Open trades also tend to lose together in a strong one-way move.",
     "Choose a higher number only when the numbers clearly show a market that turns back and forth with a small spread. Choose 1 when unsure. Use only the numbers given and never invent news.",
     'Return raw JSON only: {"open":integer,"why":string}. Write why in Arabic, one short sentence.', JSON.stringify(facts)].join("\n");
 

@@ -165,6 +165,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const signal = daring ? { fixed: highRisk, ...found } : found;
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
         if (resting(symbol)) return "resting after the last trade";
+        if (bridge.opposed(symbol, signal.side)) return "a trade the other way is open";
         const { quote } = feed.view(symbol);
         if (!quote) return "no fresh price";
         const plan = momentumPlan(signal, quote);
