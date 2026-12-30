@@ -9,7 +9,7 @@
 const { createHmac, randomBytes } = require("node:crypto");
 const { newCode, normalizeCode, digest } = require("./accessCode");
 const { openPassDesk, LIMITS, SYMBOL } = require("./botPassDesk");
-const { brokerOf } = require("./mt5Readiness");
+const { findServer, offeredBrokers, partnerLink } = require("./brokers");
 
 const HOUR = 3_600_000;
 // The trial is the same full day at a lower price, once for each MT5 account.
@@ -19,9 +19,8 @@ const PASS_PLANS = Object.freeze([
     Object.freeze({ id: "day", hours: 24, price: 100 }),
     Object.freeze({ id: "week", hours: 7 * 24, price: 500 })
 ]);
-const SERVERS = Object.freeze({ real: Object.freeze(["Tickmill-Live"]), demo: Object.freeze(["Tickmill-Demo"]) });
 const MODES = Object.freeze({ real: "live", demo: "demo" }); // the words the terminal uses
-const kindOf = server => Object.keys(SERVERS).find(kind => SERVERS[kind].includes(server)) ?? null;
+const kindOf = server => findServer(server)?.kind ?? null;
 const CAPACITY = 20;             // passes running at the same time
 const RESULTS_MS = 7 * 24 * HOUR; // the terminal reports trades closed in the last seven days
 const LISTED = 100;             // ended and revoked passes in the owner's list; the others are always there
@@ -33,6 +32,7 @@ class PassError extends Error {
 // desk: the main bot (createDemoDesk). ledgerPath: (key) => the file that holds one pass's orders.
 function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now, ledgerPath = key => db.name + ".mt5-pass-" + key + ".sqlite" }) {
     if (!desk.limits.has(SYMBOL)) throw new RangeError("Bot passes need the gold spread and drift limits");
+    const brokers = offeredBrokers(env);
     db.exec(`CREATE TABLE IF NOT EXISTS bot_passes (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL,
         salt TEXT NOT NULL, plan TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL, started_at INTEGER, expires_at INTEGER,
         login TEXT, server TEXT, connected_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0, contracts INTEGER NOT NULL DEFAULT 1) STRICT`);
@@ -46,12 +46,12 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     const open = new Map(); // pass id -> its desk, opened when its terminal first calls
 
     // What still keeps customers' real accounts closed; an empty list means open. Worked out each time, so it also stops running passes.
-    const demoPassed = () => desk.desks.some(({ account, readiness }) => account.mode === "demo" &&
-        SERVERS.real.some(server => brokerOf(server) === brokerOf(account.server)) && readiness().ready);
+    const demoPassed = broker => desk.desks.some(({ account, readiness }) => account.mode === "demo" &&
+        findServer(account.server)?.broker === broker && readiness().ready);
     const switchedOn = env.NEXUS_BOT_PASS_REAL_ENABLED === "true", licensed = Boolean(env.NEXUS_BOT_PASS_LICENCE?.trim());
-    const realOpen = () => switchedOn && licensed && demoPassed(); // the demo's trades are read last: visitors can ask this
-    const realLocks = () => [["switch", switchedOn], ["licence", licensed], ["demo", demoPassed()]].filter(([, done]) => !done).map(([name]) => name);
-    const kindOpen = server => kindOf(server) === "demo" || (kindOf(server) === "real" && realOpen());
+    const realOpen = broker => switchedOn && licensed && demoPassed(broker); // the demo's trades are read last: visitors can ask this
+    const realLocks = () => [["switch", switchedOn], ["licence", licensed], ["demo", brokers.some(demoPassed)]].filter(([, done]) => !done).map(([name]) => name);
+    const kindOpen = server => { const place = findServer(server); return place?.kind === "demo" || (place?.kind === "real" && realOpen(place.broker)); };
 
     const stateOf = row => row.revoked ? "revoked" : row.expires_at === null ? "unused" : row.expires_at > clock() ? "active" : "expired";
     const isActive = row => row !== undefined && stateOf(row) === "active";
@@ -156,9 +156,9 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
     }
     // realMoney: a separate agreement, so a page that only showed the demo text can never start a real account.
     function activate({ code, login, server, accepted, realMoney, contracts, sizeAccepted } = {}) {
-        const { id } = rowOf(code);
+        const { id, server: current } = rowOf(code), place = findServer(server);
         if (typeof login !== "string" || !/^[1-9][0-9]{0,18}$/.test(login)) throw new PassError(400, "اكتب رقم حساب MT5 بالأرقام فقط.");
-        if (!kindOf(server)) throw new PassError(400, "اختر الخادم من القائمة.");
+        if (!place || (!brokers.includes(place.broker) && server !== current)) throw new PassError(400, "اختر وسيطك، ثم اكتب اسم الخادم كما يظهر في MT5.");
         if (accepted !== true) throw new PassError(400, "اقرأ تنبيه المخاطرة ووافق عليه أولًا.");
         if (kindOf(server) === "real" && realMoney !== true) throw new PassError(400, "وافق أولًا على أن التداول بمال حقيقي وقد تخسره.");
         if (contracts !== undefined) requireSize(contracts, sizeAccepted);
@@ -205,7 +205,7 @@ function createBotPasses(db, { secret, desk, env = process.env, clock = Date.now
         issue, activate, resize, find, ownerView, settle,
         status: code => view(rowOf(code)),
         revoke: (ownerId, id) => db.prepare("UPDATE bot_passes SET revoked=1 WHERE id=? AND owner_id=? AND revoked=0").run(Number(id) || 0, ownerId).changes === 1,
-        overview: () => ({ plans: PASS_PLANS, servers: SERVERS, real: realOpen(), limits: LIMITS, source: desk.deciding(SYMBOL), full: running.all(clock()).length >= CAPACITY }),
+        overview: () => ({ plans: PASS_PLANS, brokers: brokers.map(broker => ({ id: broker.id, name: broker.name, link: partnerLink(env, broker.id), real: realOpen(broker), servers: { demo: broker.demo, real: broker.real } })), real: brokers.some(realOpen), limits: LIMITS, source: desk.deciding(SYMBOL), full: running.all(clock()).length >= CAPACITY }),
         close() { stopFollowing(); for (const id of [...open.keys()]) shut(id); }
     };
 }
