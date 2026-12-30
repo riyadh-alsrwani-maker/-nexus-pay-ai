@@ -1,6 +1,6 @@
-﻿#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
+#property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.12"
+#property version   "1.13"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -18,30 +18,80 @@ enum DAILY_PROFIT {
    PROFIT_10000 = 10000, // 10,000%
    PROFIT_50000 = 50000  // 50,000%
   };
-input string SharedSecret      = "";                     // >>> الصق المفتاح السري هنا (64 خانة) <<<
+input string SharedSecret      = "";                     // >>> الصق المفتاح السري هنا مرة واحدة (64 خانة)، والبوت يحفظه لهذا الحساب <<<
 input bool   GoldOnVps         = true;                   // تشغيل الذهب على استضافة MetaTrader (على الكمبيوتر يُستخدم الزر)
 input bool   BitcoinOnVps      = false;                  // تشغيل البيتكوين على استضافة MetaTrader (على الكمبيوتر يُستخدم الزر)
 input string ServerUrl         = "https://nexus-pay-ai-production.up.railway.app";  // Origin only: no path, no trailing slash
 input int    PollSeconds       = 10;                     // How often to send prices and ask for orders
 input int    MaxSlippagePoints = 20;                     // Maximum deviation allowed when filling
 input long   MagicNumber       = 20260101;               // Marks trades opened by this EA
-input int    Contracts         = 1;                      // عدد العقود من 1 إلى 100، وكل عقد 0.01 لوت (أعلى حجم يقبله البوت هنا)
+input int    Contracts         = 100;                    // عدد العقود من 1 إلى 100، وكل عقد 0.01 لوت (أعلى حجم يقبله البوت هنا)
 input bool AllowRealAccount = false;
-input long ExecutionLogin = 0; // Your MT5 account number
+input long ExecutionLogin = 0; // رقم الحساب: اتركه 0 ليأخذه البوت من الحساب المفتوح في MT5
 input string AllowedServers = "Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
 input string BitcoinSymbols = "BTCUSDT,BTCUSD"; // The first one this broker has is used
 input string GoldSymbols = "XAUUSD";            // The first one this broker has is used
 input double MaxSpreadPrice = 50.0; // Bitcoin: largest ask minus bid, in price units
 input double MaxSpreadGold = 1.0;  // Gold: largest ask minus bid, in price units
-input double MaxLossAtStop = 10.0;  // Estimated loss at stop for each contract, in account currency
-input DAILY_LOSS MaxDailyLossPercent = LOSS_50; // Highest daily loss the AI agent may choose, share of the balance the day started with; reaching it pauses until the next day
+input double MaxLossAtStop = 200.0;  // Estimated loss at stop for each contract, in account currency
+input DAILY_LOSS MaxDailyLossPercent = LOSS_5; // Highest daily loss the AI agent may choose, share of the balance the day started with; reaching it pauses until the next day
 input DAILY_PROFIT DailyProfitPercent = PROFIT_3000; // Closed profit per broker day that pauses new orders, share of the same balance
-input bool TrailWithCandle = true; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
+input bool TrailWithCandle = false; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
 input bool CloseGoldFriday = true; // Before the weekend: no new gold trades in the last 30 minutes, close the bot's gold trades in the last 10
 
 string BitcoinSymbol = ""; // Filled by ResolveSymbols, empty until this broker's symbol is known
 string GoldSymbol = "";
 
+// The account and key in use, filled by LoadIdentity. The key is kept in this terminal's MQL5\Files folder, one file for
+// each account, so putting the EA on a chart again does not ask for it. MT5 keeps the chart's inputs on this disk as well.
+long botLogin = 0;
+string botSecret = "";
+bool keyIsNew = false; // pasted and not saved yet: it is saved when the server has accepted it for this account
+
+string KeyFile()
+  {
+   return "miracle-key-" + IntegerToString(botLogin) + ".txt";
+  }
+
+string SavedKey()
+  {
+   if(!FileIsExist(KeyFile()))
+      return "";
+   const int file = FileOpen(KeyFile(), FILE_READ | FILE_TXT | FILE_ANSI);
+   if(file == INVALID_HANDLE)
+      return "";
+   const string key = FileReadString(file);
+   FileClose(file);
+   return key;
+  }
+
+void SaveKey(const string key)
+  {
+   const int file = FileOpen(KeyFile(), FILE_WRITE | FILE_TXT | FILE_ANSI);
+   if(file == INVALID_HANDLE || FileWriteString(file, key) == 0)
+      Print("MIRACLE: the key was not saved. It will be needed again when the EA is attached again.");
+   if(file != INVALID_HANDLE)
+      FileClose(file);
+  }
+
+bool ValidKey(const string key)
+  {
+   for(int i = 0; i < StringLen(key); i++)
+      if(StringFind("0123456789abcdefABCDEF", StringSubstr(key, i, 1)) < 0)
+         return false;
+   return StringLen(key) == 64;
+  }
+
+// A pasted key is used before the saved one. Without ExecutionLogin the EA uses the account that is open in MT5.
+void LoadIdentity()
+  {
+   botLogin = ExecutionLogin > 0 ? ExecutionLogin : AccountInfoInteger(ACCOUNT_LOGIN);
+   string pasted = SharedSecret;
+   StringTrimLeft(pasted);
+   StringTrimRight(pasted);
+   botSecret = pasted == "" && botLogin > 0 ? SavedKey() : pasted;
+   keyIsNew = botLogin > 0 && ValidKey(pasted) && SavedKey() != pasted;
+  }
 bool Traded(const string symbol)
   {
    return symbol != "" && (symbol == BitcoinSymbol || symbol == GoldSymbol);
@@ -63,7 +113,7 @@ bool InList(const string list, const string value)
 
 bool AllowedAccount()
   {
-   return ExecutionLogin > 0 && AccountInfoInteger(ACCOUNT_LOGIN) == ExecutionLogin &&
+   return botLogin > 0 && AccountInfoInteger(ACCOUNT_LOGIN) == botLogin &&
           InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER));
   }
 
@@ -212,14 +262,14 @@ int Call(const string method, const string route, const string body, string &res
   {
    if(!ExecutionAccountMatches())
       return -1;
-   const string identity = "[\"" + AccountMode() + "\",\"" + IntegerToString(ExecutionLogin) +
+   const string identity = "[\"" + AccountMode() + "\",\"" + IntegerToString(botLogin) +
                            "\",\"" + AccountInfoString(ACCOUNT_SERVER) + "\"]\n";
    const string payload = identity + body;
    const string path = "/api/execution/ea" + route;
    const string timestamp = IntegerToString((long)TimeGMT());
    const string nonce = Nonce();
    const string message = timestamp + "\n" + nonce + "\n" + method + "\n" + path + "\n" + Sha256Hex(payload);
-   const string signature = HmacSha256Hex(SharedSecret, message);
+   const string signature = HmacSha256Hex(botSecret, message);
    if(signature == "")
      {
       response = "signature failed";
@@ -316,7 +366,7 @@ string BotSymbol(const bool gold)
 
 string BotKey(const bool gold)
   {
-   return "nx_on_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString(MagicNumber) + (gold ? "_gold" : "_btc");
+   return "nx_on_" + IntegerToString(botLogin) + "_" + IntegerToString(MagicNumber) + (gold ? "_gold" : "_btc");
   }
 
 bool BotSaved(const bool gold)
@@ -361,7 +411,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.12 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.13 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -383,7 +433,7 @@ datetime BrokerDay()
 
 string DailyKey()
   {
-   return "nx_day_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString(MagicNumber);
+   return "nx_day_" + IntegerToString(botLogin) + "_" + IntegerToString(MagicNumber);
   }
 
 enum DAY_PAUSE { DAY_OPEN, DAY_LOSS, DAY_PROFIT };
@@ -850,11 +900,16 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Tell(status == 503 ? "MIRACLE 1.12 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.12 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.12 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.13 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.13 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.13 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
+     }
+   if(keyIsNew)
+     {
+      SaveKey(botSecret);
+      keyIsNew = false;
      }
    Tell(BotStatus() + "Execution server responded");
    if(StringFind(response, "RECONCILE ") == 0)
@@ -874,7 +929,7 @@ void PollOnce()
 //--- closed-trade results (feeds the server's daily loss limit) -------------------
 string ReportedKey(const ulong positionId)
   {
-   return "nx_rep_" + IntegerToString(ExecutionLogin) + "_" + IntegerToString((long)positionId);
+   return "nx_rep_" + IntegerToString(botLogin) + "_" + IntegerToString((long)positionId);
   }
 
 string OrderIdOfPosition(const ulong positionId)
@@ -1066,26 +1121,19 @@ bool OtherBotRunning()
 
 bool CheckSetup()
   {
+   LoadIdentity();
    ResolveSymbols();
    string issues = "";
    if(!signatureOk) issues += "\nSignature self-test failed";
    if(ServerUrl != "https://nexus-pay-ai-production.up.railway.app") issues += "\nServerUrl: incorrect Railway URL";
-   if(StringLen(SharedSecret) != 64) issues += "\nSharedSecret: 64 hex characters required";
-   else
-     {
-      for(int i=0; i<64; i++)
-         if(StringFind("0123456789abcdefABCDEF", StringSubstr(SharedSecret,i,1)) < 0)
-           {
-            issues += "\nSharedSecret: invalid format";
-            break;
-           }
-     }
+   if(StringLen(botSecret) != 64) issues += "\nSharedSecret: paste the 64-character key. Once per account is enough";
+   else if(!ValidKey(botSecret)) issues += "\nSharedSecret: invalid format";
    if(!Traded(_Symbol)) issues += "\nChart: open it on this broker's bitcoin or gold symbol";
    if(BitcoinSymbol != "" && BitcoinSymbol == GoldSymbol) issues += "\nBitcoinSymbols and GoldSymbols must differ";
    if(BotIssue(true) != "" && BotIssue(false) != "")
       issues += "\nNo market is ready: check the symbol names, MaxSpreadGold and MaxSpreadPrice";
    if(OtherBotRunning()) issues += "\nAnother MIRACLE trading bot is on another chart. Keep one only, it has both buttons";
-   if(ExecutionLogin <= 0 || ExecutionLogin != AccountInfoInteger(ACCOUNT_LOGIN)) issues += "\nExecutionLogin: missing or different account";
+   if(botLogin <= 0 || botLogin != AccountInfoInteger(ACCOUNT_LOGIN)) issues += "\nExecutionLogin: missing or different account";
    if(!InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER)) || StringFind(AllowedServers, "\"") >= 0 ||
       StringFind(AllowedServers, "\\") >= 0 || StringFind(AllowedServers, "\n") >= 0)
       issues += "\nAllowedServers: this broker server is not in the list: " + AccountInfoString(ACCOUNT_SERVER);
@@ -1098,7 +1146,7 @@ bool CheckSetup()
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.12 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.13 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1107,7 +1155,7 @@ bool CheckSetup()
      }
    lastIssues = "";
    setupReady = true;
-   PaintBotButtons();
+   CreateBotButtons(); // the account may have been unknown when they were first drawn
    Tell(BotStatus() + "Local settings valid");
    PrintFormat("NexusBridge started on a %s account. Allow %s under Tools > Options > Expert Advisors > Allow WebRequest.",
                AccountMode(), ServerUrl);
@@ -1125,6 +1173,7 @@ int OnInit()
    EventKillTimer();
    MathSrand((int)(TimeLocal() ^ GetTickCount()));
    signatureOk = SelfTestSignature();
+   LoadIdentity(); // the buttons belong to an account
    if(!CreateBotButtons() || !EventSetTimer(MathMax(PollSeconds, 10)))
       return INIT_FAILED;
    CheckSetup();
@@ -1154,12 +1203,12 @@ void OnTimer()
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Tell("MIRACLE 1.12 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.13 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Tell("MIRACLE 1.12 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.13 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1192,5 +1241,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Tell("MIRACLE 1.12 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.13 | Algorithmic trading permission is disabled");
   }

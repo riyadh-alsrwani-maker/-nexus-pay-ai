@@ -10,7 +10,8 @@ window.tradingBotUI = (() => {
     const RULE_NAMES = { agent: "ما دخله الوكيل", momentum: "الزخم بلا وكيل", channel: "دونشيان 20", reentry: "عودة بولينجر", pullback: "استئناف الاتجاه",
         breakout: "اختراق 48 شمعة", cross: "تقاطع المتوسطين", bounce: "ارتداد RSI", video: "قاعدة الفيديو الأول",
         breakOfStructure: "كسر الهيكل", changeOfCharacter: "تغيّر الاتجاه", insideBar: "الشمعة الداخلية", vwapReturn: "العودة إلى VWAP",
-        powerCandle: "سكالبينج الشمعة القوية", levelReject: "سكالبينج رفض القمة والقاع" };
+        powerCandle: "سكالبينج الشمعة القوية", levelReject: "سكالبينج رفض القمة والقاع",
+        pace: "دخول كل بضع دقائق", quickBreak: "كسر آخر 5 دقائق", engulfing: "شمعة الابتلاع", vwapBounce: "الارتداد من VWAP", asiaBreakout: "كسر نطاق آسيا", other: "صفقات أخرى" };
     const CHECK_TEXT = { days: c => `أيام التداول قبل فتح الحقيقي ${Math.floor(c.value)} من ${c.need}`, trades: c => `الصفقات المغلقة ${c.value} من ${c.need}`,
         net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
         drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
@@ -18,6 +19,20 @@ window.tradingBotUI = (() => {
     // Whether the breakout still behaves as it did in the test. The server only warns; it does not stop for this.
     const healthText = ({ trades, alarm }) => trades < 20 ? `إنذار الأداء يبدأ بعد 20 صفقة مغلقة لاستراتيجية آسيا، والمغلق الآن ${trades}.`
         : alarm ? "إنذار: آخر 20 صفقة أسوأ من 95% مما ظهر في الاختبار. راجع النتائج قبل الاستمرار." : "آخر 20 صفقة ضمن المتوقع من الاختبار.";
+    // The morning review of the account's own trades (services/mt5NightReview.js).
+    const VERDICTS = { few: "أقل من 20 صفقة، لا يكفي للحكم", losing: "تخسر بوضوح", winning: "تربح حتى الآن", unproven: "لم يثبت ربحها ولا خسارتها" };
+    const NEXT = { wait: "لا توجد صفقات مغلقة هذا الأسبوع.", stop: "الخطوة التالية: أوقف الأنواع التي تخسر بوضوح، أو غيّر الوضع.",
+        keep: "الخطوة التالية: استمر على التجريبي حتى تكتمل الشروط.", collect: "الخطوة التالية: انتظر صفقات أكثر قبل أي تغيير." };
+    const counted = ({ trades, won, net }) => `${trades} صفقة، ربح منها ${won}، والصافي ${net.toFixed(2)}`;
+    function renderReview(box, { day, week, before, setups, next }) {
+        const list = el("ul");
+        for (const row of setups) {
+            const line = el("li", `${RULE_NAMES[row.rule] ?? row.rule}، ${row.side === "buy" ? "شراء" : "بيع"}: ${VERDICTS[row.verdict]}${row.again ? "، للأسبوع الثاني" : ""}`);
+            line.append(el("small", counted(row)));
+            list.append(line);
+        }
+        box.append(el("h4", "تقرير الصباح"), el("p", `آخر 24 ساعة: ${counted(day)}.`), el("p", `آخر 7 أيام: ${counted(week)}. والأسبوع الذي قبله: ${before.net.toFixed(2)}.`), list, el("p", NEXT[next]));
+    }
     // One arc for each condition: green when it is met. The words beside it carry the same count.
     function readinessRing({ checks, ready }) {
         const SVG = "http://www.w3.org/2000/svg", box = el("div"), ring = document.createElementNS(SVG, "svg"), share = 100 / checks.length;
@@ -50,6 +65,7 @@ window.tradingBotUI = (() => {
             }
             const hours = Math.floor(24 * (account.readiness.checks.find(check => check.id === "days")?.value ?? 0));
             box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
+            if (account.review) renderReview(box, account.review);
             if (account.health) box.append(el("p", healthText(account.health)));
             box.append(readinessRing(account.readiness), checks, el("h4", "مقارنة الاستراتيجيات"),
                 el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);

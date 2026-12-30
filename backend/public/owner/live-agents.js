@@ -255,6 +255,7 @@ window.liveAgentsUI = (() => {
         const [, provider, reason] = /^(\w+) provider (.+)$/.exec(text ?? "") ?? [];
         if (!provider) return text === "Provider request failed" ? "فشل الاتصال بالنموذج لسبب غير معروف." : text;
         const name = MODEL_NAMES[provider] ?? provider, code = /HTTP (\d+)/.exec(reason)?.[1];
+        if (/credit too low/.test(reason)) return name + ": رصيد الحساب خلص. اشحنه من صفحة Billing عند المزوّد.";
         const why = { 400: "الطلب مرفوض. تحقق من رصيد الحساب واسم النموذج", 401: "المفتاح غير صحيح", 403: "المفتاح لا يملك الصلاحية",
             404: "اسم النموذج أو الرابط غير صحيح", 429: "تجاوزت حد الاستخدام أو نفد الرصيد", 529: "الخدمة مزدحمة، حاول بعد قليل" }[code];
         return name + ": " + (why ?? (code ? "رد الخدمة HTTP " + code : reason === "timed out" ? "انتهت مهلة الانتظار" :
