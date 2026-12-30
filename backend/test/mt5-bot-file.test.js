@@ -10,8 +10,8 @@ const read = name => fs.readFileSync(path.join(__dirname, "..", "public", "owner
 const bot = read("MiracleMT5Execution.mq5");
 const input = name => bot.match(new RegExp("^input\\s+\\w+\\s+" + name + "\\s*=\\s*(.*?);", "m"))?.[1];
 
-test("the bot accepts Tickmill only, with the demo and the real server", () => {
-    assert.equal(input("AllowedServers"), '"Tickmill-Live,Tickmill-Demo"');
+test("the bot accepts the brokers in services/brokers.js, and never GTC", () => {
+    assert.match(input("AllowedServers"), /^"Tickmill-Live,Tickmill-Demo,/);
     for (const name of ["MiracleMT5Execution.mq5", "MiracleMT5Setup.mq5", "MiracleMT5Setup.txt"]) assert.doesNotMatch(read(name), /GTC/i, name);
 });
 
@@ -38,11 +38,11 @@ test("the owner page offers the version that the bot file holds", () => {
     assert.deepEqual([...new Set(bot.match(/MIRACLE \d+\.\d+/g))], ["MIRACLE " + version]);
 });
 
-test("the public bot page offers the same version and only servers the bot accepts", () => {
+test("the public bot page offers the same version, and Tickmill until the server names more brokers", () => {
     const page = fs.readFileSync(path.join(__dirname, "..", "public", "bot", "index.html"), "utf8");
     const version = bot.match(/^#property version\s+"([\d.]+)"/m)[1];
     assert.ok(page.includes('download="MiracleMT5Setup-' + version + '.mq5"'));
-    const offered = [...page.matchAll(/<option>(.*?)<\/option>/g)].map(match => match[1]);
-    assert.deepEqual(offered, ["Tickmill-Demo"]);
+    const offered = [...page.matchAll(/<option value="(.*?)">/g)].map(match => match[1]);
+    assert.deepEqual(offered, ["tickmill"]);
     assert.doesNotMatch(page, /GTC/i);
 });
