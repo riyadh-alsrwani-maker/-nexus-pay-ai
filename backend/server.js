@@ -202,7 +202,7 @@ if (demoDesk && process.env.NEXUS_BOT_PASSES_ENABLED === "true") {
 if (botPasses) {
     const auditPasses = db.prepare("INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, 'bot_passes', ?)");
     const passRouters = require("./routes/botPasses").createBotPassRouters(botPasses, {
-        storeUrls: { day: process.env.NEXUS_BOT_PASS_DAY_URL, week: process.env.NEXUS_BOT_PASS_WEEK_URL },
+        storeUrls: { trial: process.env.NEXUS_BOT_PASS_TRIAL_URL, day: process.env.NEXUS_BOT_PASS_DAY_URL, week: process.env.NEXUS_BOT_PASS_WEEK_URL },
         audit: (ownerId, action, details) => auditPasses.run(ownerId, action, JSON.stringify(details)) });
     app.use("/api/bot-pass", passRouters.visitor);
     app.use("/api/owner/bot-passes", passRouters.owner);
