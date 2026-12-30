@@ -11,7 +11,7 @@ window.tradingBotUI = (() => {
         breakout: "اختراق 48 شمعة", cross: "تقاطع المتوسطين", bounce: "ارتداد RSI", video: "قاعدة الفيديو الأول",
         breakOfStructure: "كسر الهيكل", changeOfCharacter: "تغيّر الاتجاه", insideBar: "الشمعة الداخلية", vwapReturn: "العودة إلى VWAP",
         powerCandle: "سكالبينج الشمعة القوية", levelReject: "سكالبينج رفض القمة والقاع",
-        pace: "دخول كل بضع دقائق", quickBreak: "كسر آخر 5 دقائق", engulfing: "شمعة الابتلاع", vwapBounce: "الارتداد من VWAP", asiaBreakout: "كسر نطاق آسيا", asiaTarget: "آسيا بهدف ثابت", asiaTrail: "آسيا بخروج الفيديو", other: "صفقات أخرى" };
+        pace: "دخول كل بضع دقائق", quickBreak: "كسر آخر 5 دقائق", engulfing: "شمعة الابتلاع", vwapBounce: "الارتداد من VWAP", asiaBreakout: "كسر نطاق آسيا", asiaTarget: "آسيا بهدف ثابت", asiaTrail: "آسيا بخروج الفيديو", basket: "محرك السلة (على الورق)", other: "صفقات أخرى" };
     const CHECK_TEXT = { days: c => `أيام التداول قبل فتح الحقيقي ${Math.floor(c.value)} من ${c.need}`, trades: c => `الصفقات المغلقة ${c.value} من ${c.need}`,
         net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
         drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
@@ -32,6 +32,17 @@ window.tradingBotUI = (() => {
             list.append(line);
         }
         box.append(el("h4", "تقرير الصباح"), el("p", `آخر 24 ساعة: ${counted(day)}.`), el("p", `آخر 7 أيام: ${counted(week)}. والأسبوع الذي قبله: ${before.net.toFixed(2)}.`), list, el("p", NEXT[next]));
+    }
+    // The scout only watches gold (services/mt5Scout.js); its score is shown so that nobody trusts it before it has earned it.
+    const READERS = { code: "قراءة الكود", ai: "قراءة الذكاء الاصطناعي" }, VIEW_TEXT = { up: "صعود", down: "هبوط", unclear: "غير واضح" };
+    function renderScout(box, readers) {
+        const list = el("ul");
+        for (const { reader, readings, percent, proven, last } of readers) {
+            const line = el("li", `${READERS[reader]}: ${readings ? `أصاب ${pct(percent / 100)} من ${readings} قراءة` : "لا توجد قراءة مكتملة بعد"}${proven ? "، وتجاوز حد الثقة" : ""}`);
+            if (last) line.append(el("small", `آخر قراءة للساعة التالية: ${VIEW_TEXT[last.view]}`));
+            list.append(line);
+        }
+        box.append(el("h4", "الوكيل الاستخباري للذهب"), el("p", "يقرأ الاتجاه كل ساعة ولا يغيّر أي صفقة. 50% تعني أنه مثل رمي العملة، والحكم بعد 200 قراءة."), list);
     }
     // One arc for each condition: green when it is met. The words beside it carry the same count.
     function readinessRing({ checks, ready }) {
@@ -67,6 +78,7 @@ window.tradingBotUI = (() => {
             box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
             if (account.review) renderReview(box, account.review);
             if (account.health) box.append(el("p", healthText(account.health)));
+            if (account.scout?.length) renderScout(box, account.scout);
             box.append(readinessRing(account.readiness), checks, el("h4", "مقارنة الاستراتيجيات"),
                 el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
         }

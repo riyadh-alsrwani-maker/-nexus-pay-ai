@@ -16,6 +16,8 @@ const { healthOf, MARK } = require("./mt5TradeHealth");
 const { nightReview, REVIEW_MS } = require("./mt5NightReview");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
+const { createBasketPaper } = require("./mt5BasketPaper");
+const { createScout, parseScout } = require("./mt5Scout");
 const { councilMembers } = require("./aiCouncil");
 const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
 
@@ -80,7 +82,7 @@ function savedDay(db, account) {
 // highRisk: demo accounts only. Gold gets this stop and target in dollars (see mt5HighRisk.js), and nobody copies those trades.
 // agentLots: with highRisk only. The most contracts the AI agent may choose for a gold trade; without it every trade has the usual size.
 // practising: demo accounts only. Every setup is traded at once at the lowest daily loss, and the AI's answer is only recorded.
-function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, practising = () => false, highRisk = null, agentLots = null, marketState = null, onEnter = () => {} }) {
+function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, db, mode = "demo", gate, switchedOn = () => true, practising = () => false, highRisk = null, agentLots = null, marketState = null, scout = null, onEnter = () => {} }) {
     const symbols = [...limits.keys()], notes = new Map(), answers = new Map(); // answers: how each market's last question to the agent ended
     const pending = new Map(), restUntil = new Map(), risks = new Map(); // by symbol, by symbol, by order
     const watched = new Map(), source = mode + ":" + accountKey(account); // practice trades whose question is still open, by symbol
@@ -95,10 +97,10 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
             ...base, ...(chooses ? { maxLots: Math.max(usualLots, lotsOf(agentLots)) } : {}),
             maxDailyLoss: 0, maxPending: symbols.length, ttlMinutes: ORDER_MINUTES
         },
-        now: clock, eaSecret: secret, automatic: true, symbols, gate
+        now: clock, eaSecret: secret, automatic: true, symbols, gate, mostOpen: symbol => (symbol === "XAUUSD" && mode === "demo" && highRisk?.open) || 1
     });
     const shadow = mode === "demo" ? createShadow({ db, account: accountKey(account), clock, restSeconds: REST_MS / 1000,
-        asia: createSessionBreakout(savedDay(db, "paper:" + source)) }) : null;
+        asia: createSessionBreakout(savedDay(db, "paper:" + source)), basket: createBasketPaper(savedDay(db, "basket:" + source)) }) : null;
 
     // NEXUS_EXECUTION_MAX_DAILY_LOSS, when set, is a fixed amount that no percentage can exceed.
     const cap = env.NEXUS_EXECUTION_MAX_DAILY_LOSS ? loadLimits(env).maxDailyLoss : Infinity;
@@ -136,6 +138,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const wild = (marketState.heat(clock() / 1000) ?? 0) > WILD;
         const budget = Math.min((day.start + today) * LOSS_PERCENT[wild ? "wild" : "usual"] / 100, Math.min(day.start * percent / 100, cap) + today);
         return { wild, loss: stop + spread, sizes: sizesFor({ budget, loss: stop * (1 + MAX_DRIFT_SHARE) + spread, most: agentLots }) };
+    }
+    function scoutMarket(candles) { // it only watches, so a fault here must never touch a trade
+        try { scout?.observe(candles); } catch (error) { console.error("The gold scout failed:", error.message); }
     }
     const late = candles => clock() / 1000 - (candles.at(-1).time + 60) > SIGNAL_SECONDS;
 
@@ -243,7 +248,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         bridge.setDailyLoss(Math.min(day.start * day.ceiling / 100, cap));
         if (watched.has(symbol)) hearOpinion(symbol);
         if (candles) {
-            if (symbol === "XAUUSD") watchMarket(candles);
+            if (symbol === "XAUUSD") { watchMarket(candles); scoutMarket(candles); }
             agent.observe(source, symbol, candles);
             const { quote } = feed.view(symbol);
             compare(book => book.step(symbol, candles, quote && !late(candles) && quote.ask - quote.bid <= limits.get(symbol).maxSpread ? quote : null));
@@ -267,7 +272,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     return { account: { mode, ...account }, readiness: () => {
         const result = readiness(bridge.record(), clock());
         return highRisk ? { ...result, ready: false } : result; // the account is trading something else than what it would open
-    }, strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state, guard,
+    }, strategies: () => shadow?.summary() ?? [], scout: () => scout?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state, guard,
         review: () => nightReview(bridge.closedSince(clock() - REVIEW_MS), clock()),
         health: () => ({ ...healthOf(bridge.closedWith(MARK)), stopped: guard.stopped() }) };
 }
@@ -309,6 +314,8 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     let agentLots = null;
     try { agentLots = parseAgentLots(env.NEXUS_MT5_AGENT_LOTS); } catch (error) { console.error("The AI agent does not choose the size:", error.message); }
     const marketState = highRisk ? createMarketState(db) : null;
+    let scout = null;
+    try { const choice = parseScout(env.NEXUS_MT5_SCOUT); scout = choice && createScout({ db, runtime, clock, ai: choice.ai }); } catch (error) { console.error("The gold scout is off:", error.message); }
     const practising = () => isSet("practice");
     function setPractice(on) {
         if (typeof on !== "boolean") throw new RangeError("practice must be true or false");
@@ -365,7 +372,7 @@ function createDemoDesk({ db, secret, runtime, others, env = process.env, clock 
     }
     try {
         for (const [mode, account] of [...accounts.map(item => ["demo", item]), ...real.map(item => ["live", item])]) {
-            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, practising, highRisk: mode === "demo" ? highRisk : null, agentLots, marketState, onEnter: mode === "demo" ? announce : undefined });
+            const desk = openAccount({ secret: mode === "live" ? liveSecret : secret, env, clock, ledgerPath, account, limits, agent, db, mode, gate: mode === "live" ? () => realOpen(account) : undefined, switchedOn, practising, highRisk: mode === "demo" ? highRisk : null, agentLots, marketState, scout: mode === "demo" ? scout : null, onEnter: mode === "demo" ? announce : undefined });
             desks.push(desk);
             if (desk.bridge.status().halted !== stopped()) desk.bridge.setHalted(stopped(), "system");
         }

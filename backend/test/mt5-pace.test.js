@@ -107,3 +107,23 @@ test("customers never copy it and it does not count towards a real account", t =
     assert.equal(desk.deciding("XAUUSD"), false);
     assert.equal(main.readiness().ready, false);
 });
+
+test("up to four trades may be open at once when the setting says so, one new trade every five minutes", t => {
+    assert.deepEqual(parseHighRisk("every5:5:10:4"), { stop: 5, target: 10, every: 5, open: 4 });
+    for (const bad of ["5:10:4", "every5:5:10:1", "every5:5:10:5", "every5:5:10:"]) assert.throws(() => parseHighRisk(bad), RangeError, bad);
+    const { state, main, report, fill, close } = open(t, { setting: "every5:5:10:4" }), orders = [];
+    for (let i = 0; i < 4; i++) {
+        assert.equal(report(), "paced sell order queued");
+        assert.equal(main.bridge.symbolBusy("XAUUSD"), true, "one order at a time is on its way");
+        orders.push(fill());
+        state.now += MINUTE;
+        assert.equal(report(), i < 3 ? "resting after the last trade" : "a trade is already open");
+        state.now += 4 * MINUTE;
+    }
+    assert.equal(main.bridge.status().openPositions, 4);
+    assert.equal(report(), "a trade is already open", "no fifth");
+    close(orders[1], -5);
+    state.now += MINUTE;
+    assert.equal(report(), "paced sell order queued", "a closed one makes room");
+    assert.equal(main.bridge.symbolBusy("BTCUSD"), false);
+});
