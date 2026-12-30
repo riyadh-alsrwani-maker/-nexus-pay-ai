@@ -62,6 +62,17 @@ const decisionSchema = (risks, sizes) => ({
 });
 const DECISION_TIMEOUT_MS = 55_000; // the bot stops waiting after a minute
 
+// Why a provider refused, as one of these fixed names: its own text may repeat the prompt or parts of a key.
+const REFUSALS = Object.freeze(["credit too low", "invalid_request_error", "authentication_error", "billing_error", "permission_error",
+    "not_found_error", "request_too_large", "rate_limit_error", "api_error", "overloaded_error"]);
+async function refusalOf(response) {
+    try {
+        const { error } = await readJson(response, 16 * 1024);
+        const reason = /credit balance is too low/i.test(error?.message) ? REFUSALS[0] : error?.type;
+        return REFUSALS.includes(reason) ? " (" + reason + ")" : "";
+    } catch { return ""; } // not JSON, or too long: the status alone is reported
+}
+
 function endpointFor(value, name, model) {
     try {
         const endpoint = new URL(value);
@@ -91,7 +102,7 @@ function reportedUsage(name, native, result) {
         ? { input, output } : null;
 }
 
-function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs, reserveRequest, recordUsage, onInvalid } = {}) {
+function createProviders({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs, reserveRequest, releaseRequest, recordUsage, onInvalid } = {}) {
     const providers = {};
     for (const [name, defaultAdapter] of Object.entries(adapters)) {
         const prefix = `NEXUS_AI_${name.toUpperCase()}`;
@@ -163,8 +174,8 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                         throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
                     }
                     if (!response.ok) {
-                        await response.body?.cancel().catch(() => {});
-                        throw new Error(`${name} provider returned HTTP ${response.status}`);
+                        if (probe) releaseRequest?.(name, day); // a refused check every few minutes must not use up the day's requests
+                        throw new Error(`${name} provider returned HTTP ${response.status}${await refusalOf(response)}`);
                     }
                     try {
                         const result = await readJson(response, webSearch ? 4 * 1024 * 1024 : undefined);
@@ -201,4 +212,4 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
     return providers;
 }
 
-module.exports = { createProviders };
+module.exports = { createProviders, REFUSALS };

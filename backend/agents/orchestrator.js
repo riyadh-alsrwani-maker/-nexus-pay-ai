@@ -3,6 +3,10 @@
 const { playbookContext } = require("../services/agentPlaybooks");
 
 const { registry, agentById, allProviders } = require("./registry");
+const { REFUSALS } = require("./providers");
+
+const SAFE_ERROR = new RegExp("^(?:(?:local|openai|anthropic|google|kimi|external) provider (?:timed out|request failed|returned (?:HTTP [1-5]\\d\\d(?: \\((?:" +
+    REFUSALS.join("|") + ")\\))?|invalid data|no text))|Provider request limit reached)$");
 
 function isRemote(provider) {
     return provider !== "local" && provider !== "simulation";
@@ -71,7 +75,7 @@ function createOrchestrator({ queue, providers, activeOwnerId, remoteEnabled = f
             return text.slice(0, 16000);
         } catch (error) {
             // Only these fixed messages leave this function; raw provider errors may hold sensitive text.
-            const diagnostic = /^(?:(?:local|openai|anthropic|google|kimi|external) provider (?:timed out|request failed|returned (?:HTTP [1-5]\d\d|invalid data|no text))|Provider request limit reached)$/.exec(error?.message)?.[0];
+            const diagnostic = SAFE_ERROR.exec(error?.message)?.[0];
             if (options?.probe) console.warn(diagnostic ?? "Model probe failed");
             health.set(name, { status: "failed", checkedAt: new Date().toISOString() });
             throw Object.assign(new Error(diagnostic ?? "Provider request failed"), { safe: true });
