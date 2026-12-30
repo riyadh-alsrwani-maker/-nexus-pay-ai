@@ -307,6 +307,8 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     const orders = (limit = 50) => (expireStale(), db.prepare("SELECT * FROM execution_orders ORDER BY created_at DESC, rowid DESC LIMIT ?").all(Math.min(200, Math.max(1, limit | 0))));
     // Closed orders whose reason holds this text, newest first.
     const closedWith = (text, limit = 50) => db.prepare("SELECT * FROM execution_orders WHERE closed_at IS NOT NULL AND instr(rationale, ?) > 0 ORDER BY closed_at DESC, rowid DESC LIMIT ?").all(text, limit);
+    // Every order closed since this time, without a limit on their number.
+    const closedSince = time => db.prepare("SELECT side, profit, rationale, closed_at FROM execution_orders WHERE closed_at >= ?").all(iso(time));
     const auditTrail = (limit = 100) => db.prepare("SELECT * FROM execution_audit ORDER BY id DESC LIMIT ?").all(Math.min(500, Math.max(1, limit | 0)));
 
     // The EA signs: timestamp \n nonce \n METHOD \n path \n sha256(body), using HMAC-SHA256 with the shared secret.
@@ -327,7 +329,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     const awaitingBroker = () => db.prepare("SELECT id, dispatched_at FROM execution_orders WHERE status = 'dispatched' ORDER BY dispatched_at LIMIT 1").get();
-    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, auditTrail,
+    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, closedSince, auditTrail,
         verifyEaRequest, limits, close: () => db.close() };
 }
 

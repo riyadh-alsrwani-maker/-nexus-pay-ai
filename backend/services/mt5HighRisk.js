@@ -8,6 +8,7 @@
 // trailing made money on January to August or on September to December. It is an experiment, not a product:
 // customers never copy it, and its trades do not count towards opening a real account.
 // The value "asia" trades the Asia range breakout of mt5SessionBreakout.js instead, alone.
+// "every5:1:3" trades at a fixed pace instead: at most one trade every five (or two, or three) minutes, see paceSignal.
 const TAG = "High risk";
 const LIMITS = Object.freeze({ minStop: 1, maxStop: 10, minReward: 1.5, maxTarget: 50 }); // maxStop: the terminal's MaxLossAtStop
 const MAX_SPREAD_SHARE = 0.3;   // of the stop
@@ -17,11 +18,11 @@ const MAX_DRIFT_SHARE = 0.25;   // of the stop, between pricing the order and se
 function parseHighRisk(text) {
     if (!text) return null;
     if (text.trim() === "asia") return Object.freeze({ session: true });
-    const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(text.trim()), stop = Number(match?.[1]), target = Number(match?.[2]);
+    const match = /^(?:every([235]):)?(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(text.trim()), stop = Number(match?.[2]), target = Number(match?.[3]);
     if (!match || stop < LIMITS.minStop || stop > LIMITS.maxStop || target < LIMITS.minReward * stop || target > LIMITS.maxTarget) {
-        throw new RangeError("NEXUS_MT5_HIGH_RISK must be asia, or stop:target in dollars, for example 1:3");
+        throw new RangeError("NEXUS_MT5_HIGH_RISK must be asia, stop:target in dollars, for example 1:3, or a pace of 2, 3 or 5 minutes with them, for example every5:1:3");
     }
-    return Object.freeze({ stop, target });
+    return Object.freeze({ stop, target, ...(match[1] ? { every: Number(match[1]) } : {}) });
 }
 
 function highRiskPlan(side, { bid, ask }, { stop, target }) {

@@ -116,6 +116,7 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     const auditHead = db.prepare("SELECT id, seal FROM agent_audit ORDER BY id DESC LIMIT 1");
     const reserveRequest = db.prepare(`INSERT INTO agent_usage (provider, day, requests) VALUES (?, ?, 1)
         ON CONFLICT(provider, day) DO UPDATE SET requests = requests + 1 WHERE requests < ?`);
+    const releaseRequest = db.prepare("UPDATE agent_usage SET requests = requests - 1 WHERE provider = ? AND day = ? AND requests > 0");
     const recordUsage = db.prepare(`UPDATE agent_usage SET measured = measured + 1,
         input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE provider = ? AND day = ?`);
     const dailyUsage = db.prepare(`SELECT provider, requests, measured, input_tokens AS inputTokens,
@@ -225,6 +226,10 @@ function openAgentQueue(dbPath, { clock = Date.now, maxAttempts = 3, leaseMs = 6
     return {
         reserveRequest(provider, day, limit) {
             return Number.isSafeInteger(limit) && limit > 0 && reserveRequest.run(provider, day, limit).changes === 1;
+        },
+        // Gives a reserved request back, for one that the provider refused.
+        releaseRequest(provider, day) {
+            releaseRequest.run(provider, day);
         },
         recordUsage(provider, day, usage) {
             recordUsage.run(usage.input, usage.output, provider, day);

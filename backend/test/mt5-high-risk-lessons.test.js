@@ -90,6 +90,7 @@ test("the desk stops repeating a losing trade and shows the agent why", t => {
     assert.match(report(), /order queued/);
     assert.match(state.questions[0], /high-risk gold scalper of a demo account/);
     assert.match(state.questions[0], /Your job is to trade, not to study the chart/);
+    assert.match(state.questions[0], /which one fact in this data would most likely make this trade lose/);
     assert.match(state.questions.at(-1), /"setup":"quickBreak","side":"buy","trades":2,"won":0,"net":-2,"lossesInARow":2/);
     assert.ok(state.questions.every(text => text.length <= 4000));
 });

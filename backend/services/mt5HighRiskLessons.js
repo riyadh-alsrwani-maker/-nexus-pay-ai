@@ -30,4 +30,4 @@ function keepsLosing(learned, signal, now) {
     return Boolean(lesson) && lesson.lossesInARow > 0 && lesson.lossesInARow % LOSSES === 0 && now - lesson.lastClosed < REST_MS;
 }
 
-module.exports = { lessons, keepsLosing };
+module.exports = { lessons, keepsLosing, ruleOf };
