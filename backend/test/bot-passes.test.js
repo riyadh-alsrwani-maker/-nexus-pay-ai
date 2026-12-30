@@ -58,8 +58,8 @@ function open(t, { text = '{"action":"enter","risk":20,"why":"زخم واضح"}'
 }
 const refused = status => error => error instanceof PassError && error.status === status;
 
-test("a day is 24 hours for 100 SAR and a week is 7 days for 500 SAR", () => {
-    assert.deepEqual(PASS_PLANS.map(({ id, hours, price }) => [id, hours, price]), [["day", 24, 100], ["week", 168, 500]]);
+test("a trial day is 20 SAR, a day 100 SAR and a week 500 SAR", () => {
+    assert.deepEqual(PASS_PLANS.map(({ id, hours, price }) => [id, hours, price]), [["trial", 24, 20], ["day", 24, 100], ["week", 168, 500]]);
 });
 
 test("the clock starts on activation, not on purchase, and ends by itself", t => {
@@ -77,6 +77,25 @@ test("the clock starts on activation, not on purchase, and ends by itself", t =>
     assert.equal(ended.state, "expired");
     assert.equal(ended.secret, undefined, "no key after the end");
     assert.throws(() => h.start(code), refused(410), "the same code cannot start again");
+});
+
+test("the trial is a full day, once for each MT5 account", t => {
+    const h = open(t), first = h.code("trial"), second = h.code("trial"), pass = h.start(first);
+    assert.equal(Date.parse(pass.expiresAt) - Date.parse(pass.now), 24 * HOUR);
+    h.advance(25 * HOUR);
+    h.main({ burst: false });
+    assert.throws(() => h.start(second), refused(409), "the same account again");
+    assert.equal(h.passes.status(second).state, "unused", "the refused code is not used up");
+    assert.equal(h.start(second, { ...mine, login: "556" }).state, "active", "another account");
+    assert.throws(() => h.start(second), refused(409), "nor by correcting the account afterwards");
+    assert.equal(h.start(h.code("day")).state, "active", "a normal day is always possible");
+});
+
+test("a mistyped account does not use up its trial", t => {
+    const h = open(t), code = h.code("trial");
+    h.start(code, { ...mine, login: "999" });
+    h.start(code);
+    assert.equal(h.start(h.code("trial"), { ...mine, login: "999" }).state, "active");
 });
 
 test("a week lasts seven days", t => {
@@ -475,7 +494,7 @@ test("over HTTP a pass reaches only its own queue and is told when it ends", asy
     };
 
     const overview = await api("/api/bot-pass/overview");
-    assert.deepEqual(overview.data.plans.map(plan => [plan.id, plan.storeUrl]), [["day", "https://salla.sa/x"], ["week", null]]);
+    assert.deepEqual(overview.data.plans.map(plan => [plan.id, plan.storeUrl]), [["trial", null], ["day", "https://salla.sa/x"], ["week", null]]);
     const issued = await api("/api/owner/bot-passes", { plan: "day", count: 1 });
     assert.equal(issued.status, 201);
     assert.equal(audits[0][1], "bot_passes_issued");
@@ -518,8 +537,17 @@ test("the sale page promises nothing, warns of loss, and offers a real account w
     const chart = fs.readFileSync(path.join(__dirname, "../public/bot/trade.js"), "utf8");
     assert.deepEqual(checkClaims(chart, { shop: true, needNotice: false }).problems, []);
     assert.ok(text.includes("وليس صفقة حقيقية"), "the example trade says that it is an example");
-    for (const needed of ["100", "500", "24 ساعة", "7 أيام", "حسابك الحقيقي", "اختياري", "فخسرت بعد السبريد", "لا يتجدد"]) assert.ok(text.includes(needed), needed);
+    for (const needed of ["تجربة يوم كامل", "20", "100", "500", "24 ساعة", "7 أيام", "حسابك الحقيقي", "اختياري", "فخسرت بعد السبريد", "لا يتجدد"]) assert.ok(text.includes(needed), needed);
     assert.ok(!/\son\w+=|<script(?![^>]*src=)/.test(html), "no inline scripts: the security policy blocks them");
+});
+
+test("the sale page explains the entry and the stop with the numbers the bot really uses", () => {
+    const { RULE } = require("../services/mt5Momentum"), folder = path.join(__dirname, "../public/bot");
+    const html = fs.readFileSync(path.join(folder, "index.html"), "utf8"), script = fs.readFileSync(path.join(folder, "method.js"), "utf8");
+    const constant = name => Number(new RegExp(name + " = ([0-9.]+)").exec(script)[1]);
+    assert.deepEqual([constant("STOP_ATR"), constant("MAX_COST_SHARE"), constant("OUNCES")], [RULE.stopAtr, RULE.maxCostShare, 100 * require("../services/botPassDesk").LIMITS.lots]);
+    assert.deepEqual([RULE.moveBars, RULE.moveAtr, RULE.rangeBars, RULE.atrBars, RULE.volumeRatio, RULE.trendBars], [5, 2, 20, 14, 1.5, 60], "the page says these in words");
+    for (const words of ["خلال 5 دقائق ضعف", "آخر 20 دقيقة", "آخر 14 شمعة", "أضربه في 2", "عُشر المسافة"]) assert.ok(html.includes(words), words);
 });
 
 test("the sale page shows files that exist and the address the terminal really uses", () => {

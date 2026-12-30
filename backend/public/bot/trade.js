@@ -5,18 +5,18 @@
     const $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
     const STEP_MS = 2600, NARROW = 700, PRICES = { low: 25, high: 82 };
     const QUIET = [40, 38, 41, 39, 36, 37, 34, 35, 32, 33, 31, 34, 33, 36, 34, 35, 33, 32, 34, 33, 35, 34, 33, 35];
-    const PUSH = 44, TARGET = 76, FIRST_STOP = 32;
-    // The stop stays where it was set. One ending closes on the target, the other on the stop.
+    const PUSH = 44, FIRST_STOP = 32;
+    // The stop stays where it was set. One ending closes with the move, the other on the stop.
     const ENDINGS = {
-        up: { closes: [48, 53, 51, 58, 66, 70, 76], stops: [32, 32, 32, 32, 32, 32, 32], exit: "وصل السعر إلى الهدف، فأُغلقت الصفقة. يرتاح البوت 5 دقائق، ثم يبحث عن التالية." },
+        up: { closes: [48, 53, 51, 58, 66, 70, 76], stops: [32, 32, 32, 32, 32, 32, 32], exit: "تحرك السعر مع الصفقة، فأغلقتها. أرتاح 5 دقائق، ثم أبحث عن التالية." },
         down: { closes: [46, 42, 43, 38, 32], stops: [32, 32, 32, 32, 32], exit: "انعكس السعر ولمس وقف الخسارة، فأُغلقت الصفقة بخسارة. الحجم لا يكبر بعدها." }
     };
     const STEPS = [
-        ["يقرأ كل شمعة دقيقة", "يتابع سعر الذهب، وينتظر اندفاعًا واضحًا قبل أي خطوة."],
-        ["يراجع الفرصة بالذكاء الاصطناعي", "يعرضها عليه، فيوافق على الدخول أو يتركها ويبحث عن غيرها."],
-        ["يرسل الأمر ومعه وقف خسارة وهدف", "الحجم بعدد العقود الذي اخترته، والأمر يصل إلى MT5 عندك."],
-        ["يحمي الصفقة", "وقف الخسارة والهدف مسجلان عند الوسيط، ولا يحتاجان إلى اتصالك."],
-        ["يخرج ويبحث عن التالية", ""]
+        ["أقرأ كل شمعة دقيقة", "أتابع سعر الذهب، وأنتظر اندفاعًا واضحًا قبل أي خطوة."],
+        ["أراجع الفرصة بالذكاء الاصطناعي", "أعرضها عليه، فيوافق على الدخول، أو أتركها وأبحث عن غيرها."],
+        ["أرسل الأمر ومعه وقف خسارة", "يصل الأمر إلى MT5 عندك، وحجمه 0.01 لوت."],
+        ["أحمي الصفقة", "وقف الخسارة مسجل عند الوسيط، ولا يحتاج إلى اتصالك."],
+        ["أخرج وأبحث عن التالية", ""]
     ];
     const buttons = [...document.querySelectorAll("#steps button")], svg = $("chart"), card = $("trade-card");
     const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -48,7 +48,6 @@
     function drawLevels(parts, { x, y, entry, last, right, pitch }) {
         const { stops } = ENDINGS[ending], start = x(entry) - pitch / 2;
         const level = (price, name, text) => parts.push(add("line", { class: `level ${name}`, x1: start, x2: right, y1: y(price), y2: y(price) }), add("text", { class: `tag ${name}`, x: right + 8, y: y(price) + 5 }, text));
-        level(TARGET, "target", "الهدف");
         level(PUSH, "entry", "الدخول");
         const until = Math.max(0, last - entry);
         let path = `M${start} ${y(FIRST_STOP)}`;
