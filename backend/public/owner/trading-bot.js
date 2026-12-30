@@ -11,7 +11,7 @@ window.tradingBotUI = (() => {
         breakout: "اختراق 48 شمعة", cross: "تقاطع المتوسطين", bounce: "ارتداد RSI", video: "قاعدة الفيديو الأول",
         breakOfStructure: "كسر الهيكل", changeOfCharacter: "تغيّر الاتجاه", insideBar: "الشمعة الداخلية", vwapReturn: "العودة إلى VWAP",
         powerCandle: "سكالبينج الشمعة القوية", levelReject: "سكالبينج رفض القمة والقاع",
-        pace: "دخول كل بضع دقائق", quickBreak: "كسر آخر 5 دقائق", engulfing: "شمعة الابتلاع", vwapBounce: "الارتداد من VWAP", asiaBreakout: "كسر نطاق آسيا", other: "صفقات أخرى" };
+        pace: "دخول كل بضع دقائق", quickBreak: "كسر آخر 5 دقائق", engulfing: "شمعة الابتلاع", vwapBounce: "الارتداد من VWAP", asiaBreakout: "كسر نطاق آسيا", asiaTarget: "آسيا بهدف ثابت", asiaTrail: "آسيا بخروج الفيديو", other: "صفقات أخرى" };
     const CHECK_TEXT = { days: c => `أيام التداول قبل فتح الحقيقي ${Math.floor(c.value)} من ${c.need}`, trades: c => `الصفقات المغلقة ${c.value} من ${c.need}`,
         net: c => `الربح الصافي بعد التكاليف ${c.value.toFixed(2)}`,
         drawdown: c => c.value === null ? "أكبر تراجع، بانتظار الرصيد" : `أكبر تراجع ${pct(c.value)} والحد ${pct(c.need, 0)}`,
