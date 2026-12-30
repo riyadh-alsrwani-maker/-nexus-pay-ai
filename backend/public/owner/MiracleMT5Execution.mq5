@@ -1,6 +1,6 @@
 #property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.13"
+#property version   "1.16"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -27,10 +27,11 @@ input int    MaxSlippagePoints = 20;                     // Maximum deviation al
 input long   MagicNumber       = 20260101;               // Marks trades opened by this EA
 input int    Contracts         = 100;                    // عدد العقود من 1 إلى 100، وكل عقد 0.01 لوت (أعلى حجم يقبله البوت هنا)
 input bool AllowRealAccount = false;
+input int    MaxGoldTrades     = 10;                     // أعلى عدد لصفقات الذهب المفتوحة معًا على الحساب التجريبي، والحقيقي صفقة واحدة دائمًا
 input long ExecutionLogin = 0; // رقم الحساب: اتركه 0 ليأخذه البوت من الحساب المفتوح في MT5
-input string AllowedServers = "Tickmill-Live,Tickmill-Demo"; // Exact broker server names, comma separated
+input string AllowedServers = "Tickmill-Live,Tickmill-Demo,Exness-MT5Trial*,Exness-MT5Real*"; // Broker server names, comma separated. A * stands for the number some brokers add
 input string BitcoinSymbols = "BTCUSDT,BTCUSD"; // The first one this broker has is used
-input string GoldSymbols = "XAUUSD";            // The first one this broker has is used
+input string GoldSymbols = "XAUUSD";            // Used when the chart itself is not gold. The chart's own XAUUSD symbol comes first, with any ending
 input double MaxSpreadPrice = 50.0; // Bitcoin: largest ask minus bid, in price units
 input double MaxSpreadGold = 1.0;  // Gold: largest ask minus bid, in price units
 input double MaxLossAtStop = 200.0;  // Estimated loss at stop for each contract, in account currency
@@ -39,6 +40,7 @@ input DAILY_PROFIT DailyProfitPercent = PROFIT_3000; // Closed profit per broker
 input bool TrailWithCandle = false; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
 input bool CloseGoldFriday = true; // Before the weekend: no new gold trades in the last 30 minutes, close the bot's gold trades in the last 10
 
+const string GOLD = "XAUUSD";
 string BitcoinSymbol = ""; // Filled by ResolveSymbols, empty until this broker's symbol is known
 string GoldSymbol = "";
 
@@ -97,15 +99,30 @@ bool Traded(const string symbol)
    return symbol != "" && (symbol == BitcoinSymbol || symbol == GoldSymbol);
   }
 
-bool InList(const string list, const string value)
+// "Name*" allows Name, and Name followed by one or two digits. Any other entry must be the whole name.
+bool SameServer(const string allowed, const string server)
+  {
+   const int length = StringLen(allowed) - 1;
+   if(length < 1 || StringGetCharacter(allowed, length) != '*')
+      return allowed != "" && allowed == server;
+   if(StringLen(server) - length > 2 || StringSubstr(server, 0, length) != StringSubstr(allowed, 0, length))
+      return false;
+   for(int i = length; i < StringLen(server); i++)
+      if(StringGetCharacter(server, i) < '0' || StringGetCharacter(server, i) > '9')
+         return false;
+   return true;
+  }
+
+bool ServerAllowed()
   {
    string items[];
-   const int count = StringSplit(list, ',', items);
+   const string server = AccountInfoString(ACCOUNT_SERVER);
+   const int count = StringSplit(AllowedServers, ',', items);
    for(int i = 0; i < count; i++)
      {
       StringTrimLeft(items[i]);
       StringTrimRight(items[i]);
-      if(items[i] != "" && items[i] == value)
+      if(SameServer(items[i], server))
          return true;
      }
    return false;
@@ -114,7 +131,7 @@ bool InList(const string list, const string value)
 bool AllowedAccount()
   {
    return botLogin > 0 && AccountInfoInteger(ACCOUNT_LOGIN) == botLogin &&
-          InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER));
+          ServerAllowed();
   }
 
 string FirstAtBroker(const string list)
@@ -139,7 +156,19 @@ void ResolveSymbols()
    if(BitcoinSymbol == "")
       BitcoinSymbol = FirstAtBroker(BitcoinSymbols);
    if(GoldSymbol == "")
-      GoldSymbol = FirstAtBroker(GoldSymbols);
+      GoldSymbol = StringFind(_Symbol, GOLD) == 0 ? _Symbol : FirstAtBroker(GoldSymbols);
+  }
+
+// The server knows gold by one name, whatever ending this broker adds to it.
+string WireName(const string symbol)
+  {
+   return symbol == GoldSymbol ? GOLD : symbol;
+  }
+
+// The size and loss limits count on 100 ounces in a lot. Some account types use another size.
+bool GoldContractFits()
+  {
+   return SymbolInfoDouble(GoldSymbol, SYMBOL_TRADE_CONTRACT_SIZE) == 100.0;
   }
 
 double SpreadLimit(const string symbol)
@@ -395,7 +424,7 @@ bool BotPressed(const bool gold)
 string BotIssue(const bool gold)
   {
    const string symbol = BotSymbol(gold);
-   return symbol == "" ? "الرمز غير متوفر" : SpreadLimit(symbol) <= 0.0 ? "أدخل حد السبريد" : "";
+   return symbol == "" ? "الرمز غير متوفر" : gold && !GoldContractFits() ? "حجم عقد الذهب في هذا الحساب مختلف" : SpreadLimit(symbol) <= 0.0 ? "أدخل حد السبريد" : "";
   }
 
 bool BotReady(const bool gold)
@@ -411,7 +440,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.13 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.16 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -655,7 +684,33 @@ bool BrokerRefused(const uint code)
    return false;
   }
 
-void Execute(const string id, const string side, const string symbol, double volume, const double sl, const double tp, const int risk)
+// Open trades in this market. One that the bot did not open counts as full, so the bot stays out beside it.
+int OpenTrades(const string symbol)
+  {
+   int found = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      if(PositionGetTicket(i) == 0)
+         return INT_MAX; // could not be read
+      if(PositionGetString(POSITION_SYMBOL) != symbol)
+         continue;
+      if(PositionGetInteger(POSITION_MAGIC) != MagicNumber || PositionGetDouble(POSITION_SL) <= 0.0)
+         return INT_MAX;
+      found++;
+     }
+   return found;
+  }
+
+// More than one only for gold, on a demo account that keeps every trade apart. A netting account would merge them.
+int MostTrades(const string symbol)
+  {
+   if(symbol != GoldSymbol || AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO ||
+      AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+      return 1;
+   return (int)MathMax(1, MathMin(10, MaxGoldTrades));
+  }
+
+void Execute(const string id, const string side, const string symbol, double volume, const double sl, const double tp, const int risk, const int most)
   {
    // Local guards that do not depend on the server being right.
    if(side != "buy" && side != "sell")
@@ -669,7 +724,7 @@ void Execute(const string id, const string side, const string symbol, double vol
       return;
      }
    if(!ExecutionAccountMatches() || !Traded(symbol) || StringLen(id) != 12 ||
-      PositionSelect(symbol) || OrdersTotal() > 0)
+      OpenTrades(symbol) >= MathMax(1, MathMin(most, MostTrades(symbol))) || OrdersTotal() > 0)
      {
       ReportFailure(id, "account, symbol, or open exposure check failed");
       return;
@@ -738,7 +793,7 @@ void Execute(const string id, const string side, const string symbol, double vol
       PrintFormat("Verify broker history before any further order. Order %s, MT5 retcode %u.", id, code);
   }
 
-bool ParseOrder(const string text, string &id, string &side, string &symbol, double &volume, double &sl, double &tp, int &risk)
+bool ParseOrder(const string text, string &id, string &side, string &symbol, double &volume, double &sl, double &tp, int &risk, int &most)
   {
    string lines[];
    const int count = StringSplit(text, '\n', lines);
@@ -750,6 +805,7 @@ bool ParseOrder(const string text, string &id, string &side, string &symbol, dou
    id = side = symbol = "";
    volume = sl = tp = 0.0;
    risk = 5; // the lowest level, also when the server sends none
+   most = 1; // open trades allowed in this market, one when the server sends none
    for(int i = 1; i < count; i++)
      {
       StringTrimRight(lines[i]);
@@ -772,6 +828,8 @@ bool ParseOrder(const string text, string &id, string &side, string &symbol, dou
          tp = StringToDouble(value);
       else if(key == "risk")
          risk = (int)StringToInteger(value);
+      else if(key == "most")
+         most = (int)StringToInteger(value);
      }
    return id != "" && side != "" && symbol != "" && risk > 0 && risk <= 50;
   }
@@ -864,7 +922,7 @@ void SendMarket(const bool gold)
    string candles = "";
    if(newest > 0 && newest != (gold ? sentGoldBar : sentBitcoinBar))
       candles = CandlesJson(symbol, nowUtc, offset);
-   const string body = "{\"symbol\":\"" + symbol + "\",\"sentAt\":" + IntegerToString(nowUtc) +
+   const string body = "{\"symbol\":\"" + WireName(symbol) + "\",\"sentAt\":" + IntegerToString(nowUtc) +
                        ",\"quote\":{\"bid\":" + PriceText(symbol, tick.bid) + ",\"ask\":" + PriceText(symbol, tick.ask) +
                        ",\"time\":" + IntegerToString((long)tick.time - offset) + "}" +
                        ",\"account\":{\"dayStart\":" + DoubleToString(dayStart, 2) +
@@ -900,9 +958,9 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Tell(status == 503 ? "MIRACLE 1.13 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.13 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.13 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.16 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.16 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.16 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
@@ -919,11 +977,13 @@ void PollOnce()
      }
    string id, side, symbol;
    double volume, sl, tp;
-   int risk;
-   if(StringFind(response, "NONE") == 0 || !ParseOrder(response, id, side, symbol, volume, sl, tp, risk))
+   int risk, most;
+   if(StringFind(response, "NONE") == 0 || !ParseOrder(response, id, side, symbol, volume, sl, tp, risk, most))
       return;
+   if(symbol == GOLD)
+      symbol = GoldSymbol;
    PrintFormat("NexusBridge: executing order %s (%s %s %.2f), agent's daily loss level %d%%", id, side, symbol, volume, risk);
-   Execute(id, side, symbol, volume, OnPriceGrid(symbol, sl), OnPriceGrid(symbol, tp), risk);
+   Execute(id, side, symbol, volume, OnPriceGrid(symbol, sl), OnPriceGrid(symbol, tp), risk, most);
   }
 
 //--- closed-trade results (feeds the server's daily loss limit) -------------------
@@ -1134,7 +1194,7 @@ bool CheckSetup()
       issues += "\nNo market is ready: check the symbol names, MaxSpreadGold and MaxSpreadPrice";
    if(OtherBotRunning()) issues += "\nAnother MIRACLE trading bot is on another chart. Keep one only, it has both buttons";
    if(botLogin <= 0 || botLogin != AccountInfoInteger(ACCOUNT_LOGIN)) issues += "\nExecutionLogin: missing or different account";
-   if(!InList(AllowedServers, AccountInfoString(ACCOUNT_SERVER)) || StringFind(AllowedServers, "\"") >= 0 ||
+   if(!ServerAllowed() || StringFind(AllowedServers, "\"") >= 0 ||
       StringFind(AllowedServers, "\\") >= 0 || StringFind(AllowedServers, "\n") >= 0)
       issues += "\nAllowedServers: this broker server is not in the list: " + AccountInfoString(ACCOUNT_SERVER);
    if(AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL && !AllowRealAccount)
@@ -1146,7 +1206,7 @@ bool CheckSetup()
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.13 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.16 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1203,12 +1263,12 @@ void OnTimer()
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Tell("MIRACLE 1.13 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.16 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Tell("MIRACLE 1.13 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.16 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1241,5 +1301,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Tell("MIRACLE 1.13 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.16 | Algorithmic trading permission is disabled");
   }

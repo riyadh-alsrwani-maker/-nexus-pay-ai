@@ -257,3 +257,13 @@ footer { display: grid; gap: 1rem; padding: 2.5rem var(--gap); background: var(-
     @keyframes candle { from { opacity: 0; transform: scaleY(.1) } }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+/* English: the page runs left to right. The chart does so already; only its words change direction. */
+.translating body { visibility: hidden }
+[dir=ltr] .trade-card { direction: ltr }
+[dir=ltr] .chart .tag { direction: ltr; text-anchor: start }
+.other-language { color: inherit; font-size: .95rem; padding-block: .5rem }
+.partner a { font-weight: 600 }
+#server[readonly] { opacity: .75 }
+.have-code, .other-language { white-space: nowrap }
+@media (max-width: 26rem) { .top { column-gap: .75rem } .top img { inline-size: 7rem; block-size: auto } .have-code { padding-inline: .75rem; font-size: .875rem } }
