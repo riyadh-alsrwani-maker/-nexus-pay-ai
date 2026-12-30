@@ -24,7 +24,9 @@ window.tradingBotDecision = (() => {
         "today's loss is already past the agent's risk level": "خسارة اليوم تجاوزت الحد الذي اختاره الذكاء الاصطناعي.",
         "the price moved away while the AI agent was deciding": "ابتعد السعر قبل وصول الرد، فلم تُفتح صفقة.",
         "practice reached its daily loss": "بلغ التدريب حد خسارة اليوم 5%، ويكمل غدًا.",
-        "practice buy order queued": "وضع التدريب: جهّز أمر شراء لإرساله إلى MT5.",
+        "paced buy order queued": "الدخول كل بضع دقائق: جهّز أمر شراء لإرساله إلى MT5.",
+    "paced sell order queued": "الدخول كل بضع دقائق: جهّز أمر بيع لإرساله إلى MT5.",
+    "practice buy order queued": "وضع التدريب: جهّز أمر شراء لإرساله إلى MT5.",
         "practice sell order queued": "وضع التدريب: جهّز أمر بيع لإرساله إلى MT5.",
         "the owner switched this market off": "هذا السوق متوقف من الصفحة.",
         "the real account is locked, or the owner has not switched to it": "الحساب الحقيقي مقفل، أو لم تبدّل إليه."
