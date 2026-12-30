@@ -1,4 +1,4 @@
-/* Miracle bot page. One idea: a single trade, told minute by minute. Square edges and slanted candle tops come from the logo.
+/* Miracle bot page. One idea: the minute. The mark is a clock of sixty candles, then a single trade is told minute by minute. Square edges and slanted candle tops come from the logo.
    Orange marks the live trade in the dark chart, then becomes the ground of the prices only. */
 :root {
     --ink: #101113; --graphite: #26292e; --steel: #8f9195; --soft: #b7babd; --slate: #565a61; --mist: #e6e8ec; --white: #ffffff; --molten: #ff5b14;
@@ -18,7 +18,7 @@ button, input, select { font: inherit; color: inherit }
 button { cursor: pointer }
 [hidden] { display: none !important }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
-.top :focus-visible, .hero :focus-visible, .risk :focus-visible { outline-color: var(--white) }
+.top :focus-visible, .hero :focus-visible, .work :focus-visible, .risk :focus-visible { outline-color: var(--white) }
 section { padding: var(--rise) var(--gap); scroll-margin-block-start: 0 }
 .skip { position: absolute; inset-block-start: .5rem; inset-inline-start: .5rem; z-index: 2; padding: .5rem 1rem; background: var(--white); transform: translateY(-200%) }
 .skip:focus { transform: none }
@@ -35,10 +35,19 @@ section { padding: var(--rise) var(--gap); scroll-margin-block-start: 0 }
 .have-code { padding-inline: 1.1rem; border: 1px solid var(--line-dark) }
 .have-code:hover { border-color: var(--steel) }
 
-.hero { background: var(--ink); color: var(--white); margin-block-start: -1px; padding-block: clamp(2rem, 4.5vw, 4rem) 0 }
-.hero-copy { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: end; gap: 1.5rem var(--gap) }
-.hero h1 { font-size: clamp(2.5rem, 5.5vw, 6rem); line-height: 1.2 }
-.hero-copy p { color: var(--soft); max-inline-size: 30rem }
+.hero, .work { background: var(--ink); color: var(--white) }
+.hero { display: grid; grid-template: "title figure" 1fr "copy figure" auto / minmax(0, 1fr) minmax(0, 1.05fr); gap: 1.5rem var(--gap); margin-block-start: -1px; padding-block: clamp(1.5rem, 3vw, 3rem) clamp(3rem, 6vw, 5rem) }
+.hero h1 { grid-area: title; align-self: end; font-size: clamp(2.5rem, 5.2vw, 5.5rem); line-height: 1.25 }
+.hero figure { grid-area: figure; margin: 0 }
+#minutes { display: block; inline-size: 100%; block-size: clamp(24rem, 72svh, 44rem) }
+.hero figcaption { margin-block-start: 1rem; color: var(--soft); font-size: .9375rem; text-align: center }
+.hero figcaption b { color: var(--white); font-variant-numeric: tabular-nums }
+.hero-copy { grid-area: copy }
+.hero-copy p { color: var(--soft); max-inline-size: 32rem }
+.ways { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.75rem }
+.ways a:not(.action) { display: inline-flex; align-items: center; min-block-size: 2.75rem; color: var(--white) }
+.work { padding-block: clamp(2.5rem, 5vw, 4.5rem) 0; border-block-start: 1px solid var(--line-dark) }
+.work .lead { margin-block-start: .75rem; color: var(--soft) }
 .hero-copy .now { margin-block: .6rem 1.25rem; color: var(--white); font-weight: 600 }
 .hero-copy .notice { margin-block-start: .75rem; font-size: .9375rem }
 .hero .action { background: var(--molten); color: var(--ink) }
@@ -83,6 +92,38 @@ section { padding: var(--rise) var(--gap); scroll-margin-block-start: 0 }
 #play { min-block-size: 2.75rem; padding: .3rem 1.1rem; border: 1px solid var(--line-dark); background: none; color: var(--white) }
 #play:hover { border-color: var(--steel) }
 
+.entry .lead { margin-block-start: 1rem }
+.signals { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.25rem, 3vw, 3rem); margin-block-start: clamp(2rem, 4vw, 3.5rem); padding: 0 }
+.signals svg { display: block; inline-size: 100%; block-size: auto; margin-block-end: 1.25rem; background: var(--mist) }
+.signals line { stroke-width: 2; stroke: var(--steel) } .signals rect { fill: var(--steel) } .signals .rise rect { fill: var(--slate) } .signals .rise line { stroke: var(--slate) }
+.signals .lit line { stroke: var(--molten) } .signals .lit rect { fill: var(--molten) }
+.signals .edge { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 5 }
+.signals p { margin-block-start: .5rem; color: var(--slate) }
+.clock { margin-block-start: clamp(2.5rem, 5vw, 4.5rem) }
+.ruler { display: block; inline-size: 100%; block-size: clamp(4.5rem, 11vw, 8.5rem); margin-block-start: 1.25rem }
+.ruler .hour { fill: var(--line) } .ruler .range { fill: var(--steel) } .ruler .burst { fill: var(--ink) } .ruler .now { fill: var(--molten) }
+.clock dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 1.5rem; margin-block-start: 1.25rem }
+.clock dl div { padding-block-start: .75rem; border-block-start: .375rem solid var(--line) }
+.clock .k-range { border-color: var(--steel) } .clock .k-burst { border-color: var(--ink) } .clock .k-now { border-color: var(--molten) }
+.clock dt { font-size: 1.375rem } .clock dd { color: var(--slate) }
+.then { margin-block-start: clamp(2rem, 4vw, 3rem); max-inline-size: 46rem; font-size: 1.1875rem }
+
+.stop-rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem var(--gap); align-items: center; background: var(--mist) }
+.stop-rule .lead { margin-block-start: 1rem }
+.stop-rule ol { margin-block: 1.75rem; padding-inline-start: 1.5rem } .stop-rule li { padding-block: .4rem; padding-inline-start: .4rem } .stop-rule li::marker { font-weight: 700 }
+.calc { padding: clamp(1.5rem, 3vw, 2.5rem); background: var(--ink); color: var(--white) }
+.calc fieldset { display: flex; gap: .5rem; margin: 1.25rem 0 0; padding: 0; border: 0 } .calc legend { padding: 0; margin-block-end: .4rem; color: var(--soft) }
+.calc fieldset label { position: relative } .calc fieldset input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer }
+.calc fieldset span { display: grid; place-items: center; min-block-size: 2.75rem; padding-inline: 1.5rem; border: 1px solid var(--line-dark) }
+.calc :checked + span { background: var(--white); border-color: var(--white); color: var(--ink); font-weight: 600 }
+.calc :focus-visible + span, .calc [type="range"]:focus-visible { outline: 3px solid var(--white); outline-offset: 3px }
+.calc .slide { display: block; margin-block-start: 1.5rem } .calc output { display: inline-block; min-inline-size: 2.6em; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums }
+.calc [type="range"] { display: block; inline-size: 100%; block-size: 2.75rem; margin: 0; accent-color: var(--molten); cursor: pointer }
+.calc dl { margin-block: .75rem 1.25rem } .calc dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: .6rem; border-block-start: 1px solid var(--line-dark) }
+.calc dt { font-weight: 400; color: var(--soft) } .calc dd { font-weight: 600; font-variant-numeric: tabular-nums; direction: ltr }
+.calc .main dt { color: var(--white); font-weight: 600 } .calc .main dd { color: var(--molten); font-size: clamp(2rem, 3.6vw, 2.75rem); line-height: 1.2 }
+.calc > p { color: var(--soft); font-size: .9375rem }
+
 .scalp, .risk, .accounts, .questions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 2rem var(--gap); align-items: start }
 .scalp dl { margin-block-start: 2.5rem; border-block-start: 2px solid var(--ink) }
 .scalp dl div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: .25rem 1.5rem; padding-block: 1.1rem; border-block-end: 1px solid var(--line) }
@@ -97,6 +138,21 @@ dt { font-weight: 700 }
 .limits .wide dt { font-size: clamp(2.5rem, 6vw, 5.25rem); line-height: 1.2 }
 .limits .wide dd { color: var(--soft); font-size: 1.25rem }
 
+.view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem var(--gap); align-items: center }
+.view .lead { margin-block-start: 1rem }
+.view ul { list-style: none; margin: 2rem 0 0; padding: 0; border-block-start: 2px solid var(--ink) }
+.view li { padding-block: 1rem; border-block-end: 1px solid var(--line) }
+.view li b { display: block; font-size: 1.1875rem }
+.phone { margin: 0; display: grid; justify-items: center; gap: 1rem; padding: clamp(1.5rem, 4vw, 3.5rem) 1rem; background: var(--molten) }
+.phone > div { inline-size: min(100%, 20rem); padding: 1.75rem 1.5rem; border: .5rem solid #000; border-radius: 2.5rem; background: var(--ink); color: var(--soft); text-align: center }
+.phone img { display: block; margin: 0 auto 1.25rem }
+.phone .dial { max-inline-size: 11rem; margin-inline: auto }
+.phone path { stroke-width: 7 } .phone .spent { stroke: var(--line-dark) } .phone .ahead { stroke: var(--molten) }
+.phone .left { margin-block-start: .75rem; color: var(--white); font-size: 2.5rem }
+.phone dl { margin-block-start: 1.25rem; border-block-start: 1px solid var(--line-dark) }
+.phone dl div { display: flex; justify-content: space-between; padding-block: .6rem; border-block-end: 1px solid var(--line-dark) }
+.phone dt { font-weight: 400 } .phone dd { color: var(--white); font-weight: 600 }
+
 .risk { background: var(--ink); color: var(--white) }
 .risk p + p { margin-block-start: 1.5rem; color: var(--soft); max-inline-size: 46rem }
 
@@ -107,11 +163,11 @@ dt { font-weight: 700 }
 
 .plans { background: var(--molten) }
 .plans .lead { margin-block: 1rem 2.5rem }
-.passes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
-.passes article { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 1rem; padding: clamp(1.5rem, 3vw, 2.5rem) }
-.pass-day { background: var(--white) } .pass-week { background: var(--ink); color: var(--white) }
-.passes h3 { font-size: clamp(2.25rem, 5vw, 4.5rem) }
-.price { font-size: 1.25rem; white-space: nowrap } .price b { font-size: clamp(2rem, 3.6vw, 3.25rem); line-height: 1.25; font-variant-numeric: tabular-nums }
+.passes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem }
+.passes article { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .75rem; padding: clamp(1.5rem, 2.4vw, 2.25rem) }
+.pass-trial { border: 2px solid var(--ink) } .pass-day { background: var(--white) } .pass-week { background: var(--ink); color: var(--white) }
+.passes h3 { font-size: clamp(1.75rem, 2.6vw, 2.5rem) }
+.price { font-size: 1.25rem; white-space: nowrap } .price b { font-size: clamp(3.25rem, 5.5vw, 5rem); line-height: 1.15; font-variant-numeric: tabular-nums }
 .bars { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: 4.5rem }
 .pass-week .bars { color: var(--molten) }
 .passes article > p:not(.price), .passes .action { grid-column: 1 / -1; justify-self: start }
@@ -119,7 +175,9 @@ dt { font-weight: 700 }
 .pass-week .action:hover { background: var(--white) }
 .pass-week :focus-visible { outline-color: var(--white) }
 .closed { font-weight: 600 }
-.fine { margin-block-start: 1.5rem }
+.both { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 1rem; margin: 1.5rem 0 0; padding: 0; font-weight: 600 }
+.both li { padding-block: .9rem; border-block-start: 2px solid var(--ink) }
+.fine { margin-block-start: 1rem }
 
 .activate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: start }
 .prepare p { margin-block: 1rem 1.5rem }
@@ -149,7 +207,7 @@ form, #key-box { display: grid; gap: .5rem }
 .dial .mark.on { opacity: 1; stroke: var(--molten) }
 .left { font-size: clamp(2.5rem, 7vw, 3.75rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums }
 .left-label { font-weight: 600 }
-#key-box, #size-form { text-align: start; margin-block-start: 1rem }
+#key-box { text-align: start; margin-block-start: 1rem }
 #key { font: 1rem ui-monospace, Consolas, monospace }
 #copy, #leave { min-block-size: 2.75rem; padding: .4rem 1.25rem; justify-self: start; background: none; border: 1px solid var(--ink); font-weight: 600 }
 #leave { justify-self: center; margin-block-start: 1rem; border-color: transparent; text-decoration: underline; font-weight: 400 }
@@ -167,8 +225,14 @@ details p { padding-block-end: 1.25rem; max-inline-size: 42rem; color: var(--sla
 footer { display: grid; gap: 1rem; padding: 2.5rem var(--gap); background: var(--ink); color: var(--soft); font-size: .9375rem }
 
 @media (max-width: 60rem) {
-    .hero-copy, .scalp, .risk, .accounts, .questions, .activate { grid-template-columns: minmax(0, 1fr) }
-    .limits dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .view, .stop-rule, .scalp, .risk, .accounts, .questions, .activate { grid-template-columns: minmax(0, 1fr) }
+    .clock dl { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .limits dl, .both { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .passes { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 52rem) {
+    .hero { grid-template: "title" "figure" "copy" / minmax(0, 1fr) }
+    #minutes { block-size: clamp(17rem, 44svh, 28rem) }
 }
 /* 700px is where trade.js stops drawing the line from the card and shows fewer candles. */
 @media (max-width: 43.74rem) {
@@ -182,7 +246,7 @@ footer { display: grid; gap: 1rem; padding: 2.5rem var(--gap); background: var(-
     .chart { block-size: 17rem }
     .stage-foot { grid-template-columns: minmax(0, 1fr); justify-items: start }
     #steps { justify-self: stretch }
-    .scalp dl div, .limits .wide, .modes, .passes { grid-template-columns: minmax(0, 1fr) }
+    .scalp dl div, .limits .wide, .modes, .signals { grid-template-columns: minmax(0, 1fr) }
     .limits dl div { padding: 1.1rem }
     .bars { block-size: 3.25rem }
 }

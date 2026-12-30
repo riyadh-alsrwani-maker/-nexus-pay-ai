@@ -4,7 +4,7 @@
 (() => {
     const $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
     const HOUR = 3_600_000, REFRESH_MS = 60_000, KEEP = "miracle-bot-code";
-    const PLANS = { day: { marks: 24, length: 24 * HOUR }, week: { marks: 7, length: 168 * HOUR } };
+    const PLANS = { trial: { marks: 24, length: 24 * HOUR }, day: { marks: 24, length: 24 * HOUR }, week: { marks: 7, length: 168 * HOUR } };
     const TERMINAL = { connected: "MT5 متصل.", stale: "انقطع اتصال MT5. تأكد من أنه مفتوح.", waiting: "ننتظر أول اتصال من MT5." };
     const AGREE = { real: "أفهم أن الصفقات بمالي الحقيقي، وأنني قد أخسره.", demo: "أفهم أن البوت قد يخسر." };
     let servers = { demo: ["Tickmill-Demo"] };
@@ -18,16 +18,6 @@
         $("agree-text").textContent = AGREE[kind];
         $("server").replaceChildren(...servers[kind].map(name => new Option(name)));
     }
-    // More than one contract needs its own agreement, and every change of the number asks for it again.
-    function showSize(form) {
-        const count = Number(form.elements.contracts.value), many = count > 1, agree = form.elements.sizeAccepted;
-        form.querySelector("[data-cost]").textContent = Number.isInteger(count) && count >= 1 && count <= 100
-            ? `كل عقد 0.01 لوت. إذا تحرك الذهب دولارًا واحدًا ضدك، تخسر نحو ${count} دولار.` : "اكتب عددًا من 1 إلى 100.";
-        form.querySelector("[data-size-agree]").hidden = !many;
-        agree.required = many;
-        agree.checked = false;
-    }
-    const sizeOf = form => ({ contracts: Number(form.elements.contracts.value), sizeAccepted: form.elements.sizeAccepted.checked });
 
     // The server decides whether customers' real accounts are open. Until it says so, the page shows them as closed.
     function showReal(open) {
@@ -85,10 +75,10 @@
         $("pass").hidden = false;
         $("left-label").textContent = active ? "الوقت المتبقي" : over[pass.state];
         $("ends").textContent = active ? "ينتهي وحده في " + new Date(pass.expiresAt).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
-            : "لن يرسل البوت أوامر جديدة. الصفقة المفتوحة، إن وُجدت، يبقى وقف خسارتها وهدفها عند الوسيط.";
+            : "لن يرسل البوت أوامر جديدة. الصفقة المفتوحة، إن وُجدت، يبقى وقف خسارتها عند الوسيط.";
         $("terminal").textContent = !active ? "" : TERMINAL[pass.terminal] + (pass.stuck ? " لم يؤكد MT5 آخر أمر، فلن تصل أوامر جديدة حتى يؤكده. أبقِه مفتوحًا، وإن استمر هذا فتواصل مع المتجر." : "") + (pass.locked ? " أوقفنا الأوامر الجديدة على الحسابات الحقيقية. تواصل مع المتجر بشأن بقية مدتك." : pass.source ? "" : " البوت الرئيسي متوقف مؤقتًا، فلن تصل قرارات جديدة الآن.");
         $("trades").textContent = pass.openTrades === undefined ? "" : `صفقات مفتوحة ${pass.openTrades}، ومغلقة ${pass.closedTrades}، والنتيجة ${pass.result.toFixed(2)} بعملة حسابك.`;
-        $("key-box").hidden = $("size-form").hidden = !active;
+        $("key-box").hidden = !active;
         $("leave").textContent = active ? "اخرج من هذا الجهاز" : "فعّل رمزًا آخر";
         $("key").value = pass.secret ?? "";
         tick();
@@ -112,7 +102,6 @@
             if (current !== code) return;
             if (next.state === "unused") return leave();
             say(null);
-            if (!pass) { $("size").value = next.contracts ?? 1; showSize($("size-form")); } // after a reload
             show(next);
         } catch (error) {
             if (current !== code) return;
@@ -137,34 +126,13 @@
         button.disabled = true;
         say(null);
         try {
-            const next = await call("activate", { code: typed, login: fields.get("login").trim(), server: fields.get("server"), accepted: fields.get("accepted") === "on", realMoney: fields.get("kind") === "real" && fields.get("accepted") === "on", ...sizeOf($("form")) });
+            const next = await call("activate", { code: typed, login: fields.get("login").trim(), server: fields.get("server"), accepted: fields.get("accepted") === "on", realMoney: fields.get("kind") === "real" && fields.get("accepted") === "on" });
             code = typed;
             remember(code);
-            $("size").value = next.contracts;
-            showSize($("size-form"));
             show(next);
         } catch (error) { say(error); }
         button.disabled = false;
     };
-    $("size-form").onsubmit = async event => {
-        event.preventDefault();
-        const form = event.currentTarget, button = form.querySelector("button"), current = code;
-        button.disabled = true;
-        $("size-saved").textContent = "";
-        say(null);
-        try {
-            const next = await call("size", { code: current, ...sizeOf(form) });
-            if (current === code) {
-                show(next);
-                $("size-saved").textContent = `صار العدد ${next.contracts} من الصفقة القادمة.`;
-            }
-        } catch (error) { say(error); }
-        button.disabled = false;
-    };
-    for (const form of [$("form"), $("size-form")]) {
-        form.elements.contracts.addEventListener("input", () => showSize(form));
-        showSize(form);
-    }
     $("form").addEventListener("change", event => { if (event.target.name === "kind") chooseKind(event.target.value); });
     $("copy").onclick = async () => {
         try { await navigator.clipboard.writeText($("key").value); $("copy").textContent = "نُسخ المفتاح"; } catch { $("key").select(); }

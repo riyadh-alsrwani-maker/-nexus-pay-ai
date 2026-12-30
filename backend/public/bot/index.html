@@ -11,61 +11,116 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/bot/bot.css">
 <script src="/bot/bot.js" defer></script>
-<script src="/bot/trade.js" defer></script>
+<script src="/bot/trade.js" defer></script><script src="/bot/method.js" defer></script>
+<script src="/bot/minutes.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#activate">انتقل إلى التفعيل</a>
 <header class="top">
 <a class="brand" href="/" dir="ltr"><img src="/site/miracle-logo.svg" alt="MIRACLE" width="168" height="30"></a>
-<nav aria-label="أقسام الصفحة"><a href="#limits">الحدود</a><a href="#risk">المخاطر</a><a href="#plans">الأسعار</a></nav>
+<nav aria-label="أقسام الصفحة"><a href="#work">كيف أعمل</a><a href="#entry">متى أدخل</a><a href="#stop">وقف الخسارة</a><a href="#limits">الحدود</a><a href="#risk">المخاطر</a><a href="#plans">الأسعار</a></nav>
 <a class="have-code" href="#activate">لدي رمز</a>
 </header>
 
 <main>
 <section class="hero" aria-labelledby="hero-title">
+<h1 id="hero-title">أنا ميراكل. أقرأ الذهب دقيقة بدقيقة.</h1>
+<figure>
+<canvas id="minutes" role="img" aria-label="شعار ميراكل مرسوم من ستين شمعة، واحدة لكل دقيقة من الساعة"></canvas>
+<figcaption>كل شمعة دقيقة من ساعتك. المضيئة الآن هي الدقيقة <b id="minute-now">0</b>.</figcaption>
+</figure>
 <div class="hero-copy">
-<h1 id="hero-title">سكالبينج الذهب، دقيقة بدقيقة</h1>
-<div>
-<p>بوت يراقب الذهب في MT5 عندك، ويراجع كل فرصة بالذكاء الاصطناعي، ولا يرسل أمرًا بلا وقف خسارة.</p>
+<p>بوت سكالبينج للذهب، أعمل في MT5 على جهازك. أراجع الفرصة بالذكاء الاصطناعي، ولا أرسل أمرًا بلا وقف خسارة.</p>
 <p class="now" data-real="closed">متاح الآن على الحساب التجريبي. الحساب الحقيقي غير مفتوح بعد.</p>
 <p class="now" data-real="open" hidden>على حسابك الحقيقي، والتجريبي اختياري.</p>
-<a class="action" href="#plans">اختر مدتك</a>
+<p class="ways"><a class="action" href="#plans">اختر مدتك</a><a href="#work">شاهد كيف أعمل</a></p>
 <p class="notice">التداول قد يؤدي إلى خسارة رأس المال.</p>
 </div>
-</div>
+</section>
 
+<section class="work" id="work" aria-labelledby="work-title">
+<h2 id="work-title">صفقة واحدة، من أولها إلى آخرها</h2>
+<p class="lead">خمس خطوات أكررها. اضغط على أي خطوة، واختر كيف تنتهي.</p>
 <div class="stage" role="group" aria-label="مثال توضيحي لصفقة واحدة">
 <div class="trade-card" id="trade-card">
-<p class="trade-title" id="trade-title">يقرأ كل شمعة دقيقة</p>
-<p id="trade-text">يتابع سعر الذهب، وينتظر اندفاعًا واضحًا قبل أي خطوة.</p>
+<p class="trade-title" id="trade-title">أقرأ كل شمعة دقيقة</p>
+<p id="trade-text">أتابع سعر الذهب، وأنتظر اندفاعًا واضحًا قبل أي خطوة.</p>
 <fieldset id="endings" hidden>
 <legend>ماذا لو</legend>
 <label><input type="radio" name="ending" value="up" checked><span>استمر السعر</span></label>
 <label><input type="radio" name="ending" value="down"><span>انعكس السعر</span></label>
 </fieldset>
 </div>
-<svg id="chart" class="chart" role="img" aria-label="رسم توضيحي لشموع الذهب مع خطوط الدخول والهدف ووقف الخسارة"></svg>
+<svg id="chart" class="chart" role="img" aria-label="رسم توضيحي لشموع الذهب مع خطي الدخول ووقف الخسارة"></svg>
 </div>
 <div class="stage-foot">
 <ol id="steps">
-<li><button type="button" aria-current="step">يراقب</button></li>
-<li><button type="button">يراجع</button></li>
-<li><button type="button">يدخل</button></li>
-<li><button type="button">يحمي</button></li>
-<li><button type="button">يخرج</button></li>
+<li><button type="button" aria-current="step">أراقب</button></li>
+<li><button type="button">أراجع</button></li>
+<li><button type="button">أدخل</button></li>
+<li><button type="button">أحمي</button></li>
+<li><button type="button">أخرج</button></li>
 </ol>
 <p>مثال للشرح، وليس صفقة حقيقية ولا نتيجة متوقعة.</p>
 <button type="button" id="play">شغّل المثال</button>
 </div>
 </section>
 
+<section class="entry" id="entry" aria-labelledby="entry-title">
+<h2 id="entry-title">متى أدخل؟</h2>
+<p class="lead">أقرأ الذهب عند إغلاق كل شمعة دقيقة، وأبحث عن واحدة من ثلاث إشارات. الرسوم لإشارات الشراء، والبيع عكسها.</p>
+<ol class="signals">
+<li><svg viewBox="0 0 240 140" aria-hidden="true"><line class="edge" x1="0" x2="240" y1="82.8" y2="82.8"/><g class="rise"><line x1="10.0" x2="10.0" y1="91.8" y2="102.0"/><rect x="4.0" y="95.6" width="12.0" height="2.6"/></g><g class="rise"><line x1="30.0" x2="30.0" y1="86.6" y2="99.4"/><rect x="24.0" y="90.5" width="12.0" height="5.1"/></g><g class="fall"><line x1="50.0" x2="50.0" y1="86.6" y2="100.7"/><rect x="44.0" y="90.5" width="12.0" height="6.4"/></g><g class="rise"><line x1="70.0" x2="70.0" y1="87.9" y2="100.7"/><rect x="64.0" y="91.8" width="12.0" height="5.1"/></g><g class="fall"><line x1="90.0" x2="90.0" y1="87.9" y2="102.0"/><rect x="84.0" y="91.8" width="12.0" height="6.4"/></g><g class="rise"><line x1="110.0" x2="110.0" y1="89.2" y2="102.0"/><rect x="104.0" y="93.0" width="12.0" height="5.1"/></g><g class="fall"><line x1="130.0" x2="130.0" y1="89.2" y2="99.4"/><rect x="124.0" y="93.0" width="12.0" height="2.6"/></g><g class="rise"><line x1="150.0" x2="150.0" y1="80.2" y2="98.2"/><rect x="144.0" y="82.8" width="12.0" height="12.8"/></g><g class="rise"><line x1="170.0" x2="170.0" y1="67.4" y2="85.4"/><rect x="164.0" y="70.0" width="12.0" height="12.8"/></g><g class="rise"><line x1="190.0" x2="190.0" y1="57.2" y2="73.8"/><rect x="184.0" y="61.0" width="12.0" height="9.0"/></g><g class="rise"><line x1="210.0" x2="210.0" y1="44.4" y2="63.6"/><rect x="204.0" y="47.0" width="12.0" height="14.1"/></g><g class="lit"><line x1="230.0" x2="230.0" y1="16.2" y2="49.5"/><rect x="224.0" y="18.8" width="12.0" height="28.2"/></g></svg><h3>اندفاع يكسر النطاق</h3><p>يتحرك السعر خلال 5 دقائق ضعف مدى الدقيقة المعتاد أو أكثر، ويغلق خارج نطاق آخر 20 دقيقة. ويكون النشاط مرة ونصفًا من المعتاد على الأقل، والاتجاه مع متوسط آخر ساعة.</p></li>
+<li><svg viewBox="0 0 240 140" aria-hidden="true"><line class="edge" x1="0" x2="240" y1="80.2" y2="80.2"/><g class="rise"><line x1="10.0" x2="10.0" y1="86.6" y2="96.9"/><rect x="4.0" y="90.5" width="12.0" height="2.6"/></g><g class="rise"><line x1="30.0" x2="30.0" y1="81.5" y2="94.3"/><rect x="24.0" y="85.4" width="12.0" height="5.1"/></g><g class="fall"><line x1="50.0" x2="50.0" y1="81.5" y2="95.6"/><rect x="44.0" y="85.4" width="12.0" height="6.4"/></g><g class="rise"><line x1="70.0" x2="70.0" y1="82.8" y2="95.6"/><rect x="64.0" y="86.6" width="12.0" height="5.1"/></g><g class="fall"><line x1="90.0" x2="90.0" y1="82.8" y2="94.3"/><rect x="84.0" y="86.6" width="12.0" height="3.8"/></g><g class="rise"><line x1="110.0" x2="110.0" y1="80.2" y2="94.3"/><rect x="104.0" y="84.1" width="12.0" height="6.4"/></g><g class="fall"><line x1="130.0" x2="130.0" y1="80.2" y2="93.0"/><rect x="124.0" y="84.1" width="12.0" height="5.1"/></g><g class="rise"><line x1="150.0" x2="150.0" y1="81.5" y2="93.0"/><rect x="144.0" y="85.4" width="12.0" height="3.8"/></g><g class="fall"><line x1="170.0" x2="170.0" y1="81.5" y2="94.3"/><rect x="164.0" y="85.4" width="12.0" height="5.1"/></g><g class="rise"><line x1="190.0" x2="190.0" y1="82.8" y2="94.3"/><rect x="184.0" y="86.6" width="12.0" height="3.8"/></g><g class="fall"><line x1="210.0" x2="210.0" y1="82.8" y2="93.0"/><rect x="204.0" y="86.6" width="12.0" height="2.6"/></g><g class="lit"><line x1="230.0" x2="230.0" y1="17.5" y2="93.0"/><rect x="224.0" y="21.4" width="12.0" height="67.8"/></g></svg><h3>شمعة قوية واحدة</h3><p>جسمها أكبر من مدى الدقيقة المعتاد بمرة ونصف، وتغلق قرب طرفها، ونشاطها أكثر من ضعف متوسط الساعة.</p></li>
+<li><svg viewBox="0 0 240 140" aria-hidden="true"><line class="edge" x1="0" x2="240" y1="85.4" y2="85.4"/><g class="rise"><line x1="10.0" x2="10.0" y1="38.0" y2="48.2"/><rect x="4.0" y="41.8" width="12.0" height="2.6"/></g><g class="fall"><line x1="30.0" x2="30.0" y1="38.0" y2="53.4"/><rect x="24.0" y="41.8" width="12.0" height="7.7"/></g><g class="rise"><line x1="50.0" x2="50.0" y1="41.8" y2="53.4"/><rect x="44.0" y="45.7" width="12.0" height="3.8"/></g><g class="fall"><line x1="70.0" x2="70.0" y1="41.8" y2="61.0"/><rect x="64.0" y="45.7" width="12.0" height="11.5"/></g><g class="rise"><line x1="90.0" x2="90.0" y1="49.5" y2="61.0"/><rect x="84.0" y="53.4" width="12.0" height="3.8"/></g><g class="fall"><line x1="110.0" x2="110.0" y1="49.5" y2="67.4"/><rect x="104.0" y="53.4" width="12.0" height="10.2"/></g><g class="rise"><line x1="130.0" x2="130.0" y1="55.9" y2="67.4"/><rect x="124.0" y="59.8" width="12.0" height="3.8"/></g><g class="fall"><line x1="150.0" x2="150.0" y1="55.9" y2="73.8"/><rect x="144.0" y="59.8" width="12.0" height="10.2"/></g><g class="rise"><line x1="170.0" x2="170.0" y1="62.3" y2="73.8"/><rect x="164.0" y="66.2" width="12.0" height="3.8"/></g><g class="fall"><line x1="190.0" x2="190.0" y1="62.3" y2="79.0"/><rect x="184.0" y="66.2" width="12.0" height="9.0"/></g><g class="fall"><line x1="210.0" x2="210.0" y1="71.3" y2="81.5"/><rect x="204.0" y="75.1" width="12.0" height="2.6"/></g><g class="lit"><line x1="230.0" x2="230.0" y1="59.8" y2="121.2"/><rect x="224.0" y="63.6" width="12.0" height="14.1"/></g></svg><h3>رفض القمة أو القاع</h3><p>يتجاوز السعر قاع آخر ساعة أو قمتها، ثم يغلق راجعًا. ويكون ذيل الشمعة نصف طولها أو أكثر.</p></li>
+</ol>
+<div class="clock">
+<h3>أوقاتي بالدقيقة</h3>
+<div dir="ltr"><svg class="ruler" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true"><path class="hour" d="M1.5 23.1L8.5 18.1V90H1.5ZM11.5 36.2L18.5 31.2V90H11.5ZM21.5 38.3L28.5 33.3V90H21.5ZM31.5 28.6L38.5 23.6V90H31.5ZM41.5 14.5L48.5 9.5V90H41.5ZM51.5 30.9L58.5 25.9V90H51.5ZM61.5 38.8L68.5 33.8V90H61.5ZM71.5 34.6L78.5 29.6V90H71.5ZM81.5 20.3L88.5 15.3V90H81.5ZM91.5 23.5L98.5 18.5V90H91.5ZM101.5 36.4L108.5 31.4V90H101.5ZM111.5 38.2L118.5 33.2V90H111.5ZM121.5 28.2L128.5 23.2V90H121.5ZM131.5 15.0L138.5 10.0V90H131.5ZM141.5 31.2L148.5 26.2V90H141.5ZM151.5 38.9L158.5 33.9V90H151.5ZM161.5 34.4L168.5 29.4V90H161.5ZM171.5 19.8L178.5 14.8V90H171.5ZM181.5 23.9L188.5 18.9V90H181.5ZM191.5 36.6L198.5 31.6V90H191.5ZM201.5 38.1L208.5 33.1V90H201.5ZM211.5 27.9L218.5 22.9V90H211.5ZM221.5 15.4L228.5 10.4V90H221.5ZM231.5 31.5L238.5 26.5V90H231.5ZM241.5 38.9L248.5 33.9V90H241.5ZM251.5 34.1L258.5 29.1V90H251.5ZM261.5 19.4L268.5 14.4V90H261.5ZM271.5 24.3L278.5 19.3V90H271.5ZM281.5 36.7L288.5 31.7V90H281.5ZM291.5 38.0L298.5 33.0V90H291.5ZM301.5 27.5L308.5 22.5V90H301.5ZM311.5 15.8L318.5 10.8V90H311.5ZM321.5 31.8L328.5 26.8V90H321.5ZM331.5 39.0L338.5 34.0V90H331.5ZM341.5 33.9L348.5 28.9V90H341.5ZM351.5 19.0L358.5 14.0V90H351.5ZM361.5 24.7L368.5 19.7V90H361.5ZM371.5 36.9L378.5 31.9V90H371.5ZM381.5 37.9L388.5 32.9V90H381.5ZM391.5 27.1L398.5 22.1V90H391.5Z"/><path class="range" d="M401.5 16.3L408.5 11.3V90H401.5ZM411.5 32.1L418.5 27.1V90H411.5ZM421.5 39.0L428.5 34.0V90H421.5ZM431.5 33.6L438.5 28.6V90H431.5ZM441.5 18.6L448.5 13.6V90H441.5ZM451.5 25.1L458.5 20.1V90H451.5ZM461.5 37.1L468.5 32.1V90H461.5ZM471.5 37.7L478.5 32.7V90H471.5ZM481.5 26.8L488.5 21.8V90H481.5ZM491.5 16.7L498.5 11.7V90H491.5ZM501.5 32.4L508.5 27.4V90H501.5ZM511.5 39.0L518.5 34.0V90H511.5ZM521.5 33.4L528.5 28.4V90H521.5ZM531.5 18.1L538.5 13.1V90H531.5ZM541.5 25.5L548.5 20.5V90H541.5Z"/><path class="burst" d="M551.5 37.2L558.5 32.2V90H551.5ZM561.5 37.6L568.5 32.6V90H561.5ZM571.5 26.4L578.5 21.4V90H571.5ZM581.5 17.1L588.5 12.1V90H581.5Z"/><path class="now" d="M591.5 32.7L598.5 27.7V90H591.5Z"/></svg></div>
+<dl>
+<div class="k-hour"><dt>60 دقيقة</dt><dd>ما أراجعه قبل كل قرار.</dd></div>
+<div class="k-range"><dt>20 دقيقة</dt><dd>النطاق الذي أنتظر كسره.</dd></div>
+<div class="k-burst"><dt>5 دقائق</dt><dd>مدة الاندفاع، ومدة راحتي بعد كل صفقة.</dd></div>
+<div class="k-now"><dt>دقيقة واحدة</dt><dd>صلاحية الأمر. إن لم يُنفّذ خلالها يُلغى.</dd></div>
+</dl>
+</div>
+<p class="then"><b>الإشارة وحدها لا تكفي.</b> أعرضها على الذكاء الاصطناعي، فيوافق أو ينتظر. وإذا ارتفع السبريد أو ابتعد السعر أثناء المراجعة، لا أدخل.</p>
+</section>
+
+<section class="stop-rule" id="stop" aria-labelledby="stop-title">
+<div>
+<h2 id="stop-title">كيف أحسب وقف الخسارة؟</h2>
+<p class="lead">لا أستخدم رقمًا ثابتًا. أقيس حركة السوق الآن، وأضع الوقف على ضعفها.</p>
+<ol>
+<li>أحسب متوسط مدى آخر 14 شمعة دقيقة.</li>
+<li>أضربه في 2، وهذه مسافة الوقف.</li>
+<li>أضع الوقف تحت سعر الدخول في الشراء، وفوقه في البيع.</li>
+<li>إذا زاد السبريد على عُشر المسافة، أترك الفرصة.</li>
+</ol>
+<p>أرسل الوقف مع الأمر نفسه، ويبقى مكانه حتى تُغلق الصفقة.</p>
+</div>
+<form id="stop-form" class="calc">
+<h3>جرّب الحساب</h3>
+<fieldset><legend>نوع الصفقة</legend><label><input type="radio" name="side" value="buy" checked><span>شراء</span></label><label><input type="radio" name="side" value="sell"><span>بيع</span></label></fieldset>
+<label class="slide" for="range">متوسط مدى الدقيقة <output id="range-value" for="range">2.00</output> دولار</label>
+<input id="range" name="range" type="range" min="1" max="6" step="0.25" value="2" dir="ltr">
+<dl aria-live="polite">
+<div><dt>سعر الدخول</dt><dd>3500.00</dd></div>
+<div><dt>مسافة الوقف</dt><dd id="stop-distance">4.00</dd></div>
+<div class="main"><dt>وقف الخسارة</dt><dd id="stop-price">3496.00</dd></div>
+<div><dt>الخسارة عند الوقف بحجم <span dir="ltr">0.01</span> لوت</dt><dd id="stop-loss">4.00</dd></div>
+<div><dt>أعلى سبريد أقبله</dt><dd id="stop-spread">0.40</dd></div>
+</dl>
+<p>الأرقام بالدولار، والسعر مثال للشرح. قد تزيد الخسارة إذا قفز السعر فوق الوقف.</p>
+</form>
+</section>
+
 <section class="scalp" aria-labelledby="scalp-title">
 <h2 id="scalp-title">صفقات كثيرة وقصيرة</h2>
 <div>
-<p class="lead">هذا هو السكالبينج: يلتقط البوت الحركة القصيرة، ثم يخرج ويبحث عن غيرها. لا ينتظر أيامًا، ولا يبقى في الصفقة طويلًا.</p>
+<p class="lead">هذا هو السكالبينج، وهذه طريقتي: ألتقط الحركة القصيرة، ثم أخرج وأبحث عن غيرها.</p>
 <dl>
-<div><dt>متى يدخل؟</dt><dd>عندما يندفع السعر بوضوح على شمعة الدقيقة، ويوافق الذكاء الاصطناعي.</dd></div>
-<div><dt>متى يخرج؟</dt><dd>عندما يصل السعر إلى الهدف، أو يرجع إلى وقف الخسارة.</dd></div>
+<div><dt>متى أخرج؟</dt><dd>أغلق الصفقة وحدي، وإذا انعكس السعر أغلقها وقف الخسارة.</dd></div>
 <div><dt>كم صفقة في اليوم؟</dt><dd>يتغير العدد مع حركة السوق. قد تتقارب الصفقات، وقد تمر ساعات هادئة دون صفقة.</dd></div>
 <div><dt>ما ثمن ذلك؟</dt><dd>السبريد، وهو فرق سعر الشراء والبيع. تدفعه في كل صفقة، فتزيد تكلفته كلما زاد عددها.</dd></div>
 </dl>
@@ -76,7 +131,7 @@
 <h2 id="limits-title">حدود ثابتة، مهما تحرك السوق</h2>
 <dl>
 <div class="wide"><dt>وقف خسارة</dt><dd>مع كل أمر. الأمر الذي يصل بلا وقف خسارة لا يُنفّذ.</dd></div>
-<div><dt>1 إلى 100 عقد</dt><dd>أنت تختار العدد، وكل عقد <span dir="ltr">0.01</span> لوت. لا يكبر وحده بعد خسارة ولا بعد ربح، وينزل إن كانت خسارة الصفقة ستتجاوز 5% من رصيدك.</dd></div>
+<div><dt><span dir="ltr">0.01</span> لوت</dt><dd>حجم ثابت لكل صفقة، لا يكبر بعد خسارة ولا بعد ربح. إذا تحرك الذهب دولارًا واحدًا ضدك، تخسر نحو دولار.</dd></div>
 <div><dt><span dir="ltr">5%</span></dt><dd>إذا بلغت خسارة اليوم هذا الحد، توقفت الصفقات الجديدة.</dd></div>
 <div><dt>5 دقائق</dt><dd>راحة بعد كل صفقة قبل البحث عن التالية.</dd></div>
 <div><dt>حسابك</dt><dd>مالك يبقى عند وسيطك. لا يمر علينا، ولا نطلب كلمة مرور MT5.</dd></div>
@@ -84,11 +139,33 @@
 </section>
 
 <section class="risk" id="risk" aria-labelledby="risk-title">
-<h2 id="risk-title">البوت قد يخسر</h2>
+<h2 id="risk-title">قد أخسر، وقد تخسر معي</h2>
 <div>
-<p class="lead">نقولها قبل أن تدفع. جرّبنا قواعد الدخول على أسعار الذهب في 2026 دون مراجعة الذكاء الاصطناعي، فخسرت بعد السبريد. ولا يوجد لدينا سجل كافٍ للبوت كاملًا، ولذلك لن تجد هنا رقم ربح.</p>
+<p class="lead">أقولها قبل أن تدفع. جُرّبت قواعد دخولي على أسعار الذهب في 2026 دون مراجعة الذكاء الاصطناعي، فخسرت بعد السبريد. ولا يوجد سجل كافٍ لعملي كاملًا، ولذلك لن تجد هنا رقم ربح.</p>
 <p>والحدود لا تمنع كل شيء: قد يقفز السعر فوق وقف الخسارة، وقد تتأخر الأوامر عند انقطاع الإنترنت، وقد يخطئ الذكاء الاصطناعي. لا تضع مالًا تحتاجه، ولا تقترض للتداول.</p>
 </div>
+</section>
+
+<section class="view" aria-labelledby="view-title">
+<div>
+<h2 id="view-title">بعد التفعيل، ترى كل شيء كما هو</h2>
+<p class="lead">لوحة واحدة تفتحها من جوالك أو جهازك برمز اشتراكك.</p>
+<ul>
+<li><b>الوقت المتبقي</b> يعدّ أمامك حتى آخر دقيقة.</li>
+<li><b>اتصال MT5</b> يخبرك إن انقطع الاتصال، حتى لا يضيع من مدتك وقت.</li>
+<li><b>الصفقات والنتيجة</b> تظهر رابحة كانت أو خاسرة.</li>
+</ul>
+</div>
+<figure class="phone" aria-label="مثال للوحة العميل بعد التفعيل">
+<div>
+<img src="/site/miracle-logo.svg" alt="" width="112" height="20">
+<svg class="dial" viewBox="-110 -110 220 220" aria-hidden="true"><path class="spent" d="M-58.7 45.0L-80.9 62.1M-68.4 28.3L-94.2 39.0M-73.4 9.7L-101.1 13.3M-73.4 -9.7L-101.1 -13.3M-68.4 -28.3L-94.2 -39.0M-58.7 -45.0L-80.9 -62.1M-45.0 -58.7L-62.1 -80.9M-28.3 -68.4L-39.0 -94.2M-9.7 -73.4L-13.3 -101.1"/><path class="ahead" d="M9.7 -73.4L13.3 -101.1M28.3 -68.4L39.0 -94.2M45.0 -58.7L62.1 -80.9M58.7 -45.0L80.9 -62.1M68.4 -28.3L94.2 -39.0M73.4 -9.7L101.1 -13.3M73.4 9.7L101.1 13.3M68.4 28.3L94.2 39.0M58.7 45.0L80.9 62.1M45.0 58.7L62.1 80.9M28.3 68.4L39.0 94.2M9.7 73.4L13.3 101.1M-9.7 73.4L-13.3 101.1M-28.3 68.4L-39.0 94.2M-45.0 58.7L-62.1 80.9"/></svg>
+<p class="left" dir="ltr">14:52:08</p>
+<p>الوقت المتبقي من 24 ساعة</p>
+<dl><div><dt>MT5</dt><dd>متصل</dd></div><div><dt>صفقات مفتوحة</dt><dd>1</dd></div><div><dt>صفقات مغلقة</dt><dd>6</dd></div></dl>
+</div>
+<figcaption>مثال للشرح، والأرقام فيه ليست نتيجة حقيقية.</figcaption>
+</figure>
 </section>
 
 <section class="accounts" aria-labelledby="accounts-title">
@@ -103,13 +180,17 @@
 <h2 id="plans-title">اختر مدتك</h2>
 <p class="lead">تبدأ عند التفعيل، وتنتهي وحدها. الاشتراك لا يتجدد، ولا يُسحب منك شيء بعده.</p>
 <div class="passes">
+<article class="pass-trial"><h3>تجربة يوم كامل</h3><p class="price"><b>20</b> ريال</p>
+<svg class="bars" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 8L9 0V40H1ZM11 8L19 0V40H11ZM21 8L29 0V40H21ZM31 8L39 0V40H31ZM41 8L49 0V40H41ZM51 8L59 0V40H51ZM61 8L69 0V40H61ZM71 8L79 0V40H71ZM81 8L89 0V40H81ZM91 8L99 0V40H91ZM101 8L109 0V40H101ZM111 8L119 0V40H111ZM121 8L129 0V40H121ZM131 8L139 0V40H131ZM141 8L149 0V40H141ZM151 8L159 0V40H151ZM161 8L169 0V40H161ZM171 8L179 0V40H171ZM181 8L189 0V40H181ZM191 8L199 0V40H191ZM201 8L209 0V40H201ZM211 8L219 0V40H211ZM221 8L229 0V40H221ZM231 8L239 0V40H231Z"/></svg>
+<p>24 ساعة بكل المزايا، لتعرف كيف يعمل البوت معك. مرة واحدة لكل حساب MT5.</p><a class="action" id="buy-trial" hidden>ابدأ بالتجربة</a><p class="closed" id="closed-trial">الشراء غير مفتوح بعد.</p></article>
 <article class="pass-day"><h3>24 ساعة</h3><p class="price"><b>100</b> ريال</p>
 <svg class="bars" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 8L9 0V40H1ZM11 8L19 0V40H11ZM21 8L29 0V40H21ZM31 8L39 0V40H31ZM41 8L49 0V40H41ZM51 8L59 0V40H51ZM61 8L69 0V40H61ZM71 8L79 0V40H71ZM81 8L89 0V40H81ZM91 8L99 0V40H91ZM101 8L109 0V40H101ZM111 8L119 0V40H111ZM121 8L129 0V40H121ZM131 8L139 0V40H131ZM141 8L149 0V40H141ZM151 8L159 0V40H151ZM161 8L169 0V40H161ZM171 8L179 0V40H171ZM181 8L189 0V40H181ZM191 8L199 0V40H191ZM201 8L209 0V40H201ZM211 8L219 0V40H211ZM221 8L229 0V40H221ZM231 8L239 0V40H231Z"/></svg>
-<p>يوم كامل لتعرف كيف يعمل البوت معك.</p><a class="action" id="buy-day" hidden>اشترِ اليوم</a><p class="closed" id="closed-day">الشراء غير مفتوح بعد.</p></article>
+<p>يوم بعد يوم، كلما احتجته.</p><a class="action" id="buy-day" hidden>اشترِ اليوم</a><p class="closed" id="closed-day">الشراء غير مفتوح بعد.</p></article>
 <article class="pass-week"><h3>7 أيام</h3><p class="price"><b>500</b> ريال</p>
 <svg class="bars" viewBox="0 0 70 40" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M1 8L9 0V40H1ZM11 8L19 0V40H11ZM21 8L29 0V40H21ZM31 8L39 0V40H31ZM41 8L49 0V40H41ZM51 8L59 0V40H51ZM61 8L69 0V40H61Z"/></svg>
 <p>أسبوع متصل، وأقل بـ 200 ريال من شراء سبعة أيام.</p><a class="action" id="buy-week" hidden>اشترِ الأسبوع</a><p class="closed" id="closed-week">الشراء غير مفتوح بعد.</p></article>
 </div>
+<ul class="both" aria-label="في كل المدد"><li>وقف خسارة مع كل أمر</li><li>حجم ثابت لكل صفقة</li><li>لوحة متابعة برمزك</li><li>ينتهي وحده دون تجديد</li></ul>
 <p class="fine"><span data-real="closed">الرمز يعمل الآن على الحساب التجريبي فقط. </span>كل رمز لحساب واحد لدى Tickmill، وللذهب فقط.</p>
 </section>
 
@@ -139,10 +220,6 @@
 <input id="login" name="login" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off" title="أرقام فقط" required>
 <label for="server">الخادم</label>
 <select id="server" name="server" dir="ltr" required><option>Tickmill-Demo</option></select>
-<label for="contracts">عدد العقود</label>
-<input id="contracts" name="contracts" type="number" dir="ltr" inputmode="numeric" min="1" max="100" step="1" value="1" aria-describedby="contracts-cost" required>
-<p class="hint" id="contracts-cost" data-cost></p>
-<label class="agree" data-size-agree hidden><input type="checkbox" name="sizeAccepted"><span>أفهم أن زيادة العقود تزيد خسارتي بالنسبة نفسها.</span></label>
 <label class="agree"><input type="checkbox" name="accepted" required><span id="agree-text">أفهم أن البوت قد يخسر.</span></label>
 <button class="action" type="submit">ابدأ مدتي الآن</button>
 <p class="hint">لا تكتب كلمة مرور MT5 هنا. لن نطلبها.</p>
@@ -157,14 +234,6 @@
 <div id="key-box"><label for="key">مفتاحك، الصقه مرة واحدة في خانة المفتاح السري</label>
 <input id="key" dir="ltr" readonly><button id="copy" type="button">انسخ المفتاح</button>
 <p class="hint">اترك باقي الإعدادات كما هي، ثم اضغط زر الذهب وزر Algo Trading. يُحفظ المفتاح على جهازك، فلا تشاركه مع أحد.</p></div>
-<form id="size-form" hidden>
-<label for="size">عدد العقود للصفقة القادمة</label>
-<input id="size" name="contracts" type="number" dir="ltr" inputmode="numeric" min="1" max="100" step="1" value="1" aria-describedby="size-cost" required>
-<p class="hint" id="size-cost" data-cost></p>
-<label class="agree" data-size-agree hidden><input type="checkbox" name="sizeAccepted"><span>أفهم أن زيادة العقود تزيد خسارتي بالنسبة نفسها.</span></label>
-<button type="submit">غيّر العدد</button>
-<p class="hint" id="size-saved" role="status"></p>
-</form>
 <button id="leave" type="button">اخرج من هذا الجهاز</button>
 </div>
 <p id="message" class="message" role="alert" hidden></p>
@@ -174,12 +243,12 @@
 <section class="questions" aria-labelledby="questions-title">
 <h2 id="questions-title">أسئلة قبل الشراء</h2>
 <div>
-<details><summary>هل أحتاج خبرة في MT5؟</summary><p>تحتاج أن تفتح البرنامج وتضيف إليه ملف البوت، والخطوات مكتوبة في قسم التفعيل. إن كان جديدًا عليك، فابدأ بيوم على حساب تجريبي.</p></details>
+<details><summary>هل أحتاج خبرة في MT5؟</summary><p>تحتاج أن تفتح البرنامج وتضيف إليه ملف البوت، والخطوات مكتوبة في قسم التفعيل. إن كان جديدًا عليك، فابدأ بتجربة اليوم على حساب تجريبي.</p></details>
 <details><summary>هل أترك الكمبيوتر يعمل؟</summary><p>نعم. أبقِ MT5 مفتوحًا والإنترنت متصلًا، وإلا فلن تصل أوامر جديدة.</p></details>
 <details><summary>كيف أتابع ما يفعله البوت؟</summary><p>بعد التفعيل تعرض لك هذه الصفحة الوقت المتبقي، والصفقات المفتوحة والمغلقة، والنتيجة كما هي.</p></details>
-<details><summary>هل أستطيع إيقافه؟</summary><p>نعم، من زر Algo Trading في MT5 متى شئت. تتوقف الأوامر الجديدة، ويبقى وقف الخسارة والهدف للصفقة المفتوحة عند الوسيط. ومدتك تستمر في العد.</p></details>
+<details><summary>هل أستطيع إيقافه؟</summary><p>نعم، من زر Algo Trading في MT5 متى شئت. تتوقف الأوامر الجديدة، ويبقى وقف الخسارة للصفقة المفتوحة عند الوسيط. ومدتك تستمر في العد.</p></details>
 <details><summary>هل تُحسب عطلة نهاية الأسبوع من مدتي؟</summary><p>نعم، والذهب لا يُتداول فيها. فعّل رمزك والسوق مفتوح، حتى لا يضيع من مدتك شيء.</p></details>
-<details><summary>ماذا يحدث لصفقة مفتوحة عند انتهاء المدة؟</summary><p>تتوقف الأوامر الجديدة. والصفقة المفتوحة يبقى وقف خسارتها وهدفها عند الوسيط.</p></details>
+<details><summary>ماذا يحدث لصفقة مفتوحة عند انتهاء المدة؟</summary><p>تتوقف الأوامر الجديدة. والصفقة المفتوحة يبقى وقف خسارتها عند الوسيط.</p></details>
 </div>
 </section>
 </main>
