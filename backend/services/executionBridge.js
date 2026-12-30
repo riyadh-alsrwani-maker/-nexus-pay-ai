@@ -84,7 +84,7 @@ function validateOrder(order, limits, symbols) {
 // automatic: the agent's own queue. It starts running, a daily loss pauses it only until the next UTC day,
 // and the owner's stop still holds until the owner lifts it.
 // gate: for a real account. While it does not return true, no order is accepted and none is handed out.
-function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret, symbols = ["BTCUSDT"], automatic = false, gate } = {}) {
+function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, eaSecret, symbols = ["BTCUSDT"], automatic = false, gate, mostOpen = () => 1 } = {}) {
     if (automatic && limits.mode !== "demo" && typeof gate !== "function") throw new RangeError("An automatic queue for a real account needs a gate");
     const locked = () => gate !== undefined && gate() !== true;
     let target = filename;
@@ -242,10 +242,9 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
             if (locked() || isHalted() || lossLimitReached()) return null;
             // A missing broker response must block later dispatches until reconciled.
             if (db.prepare("SELECT 1 FROM execution_orders WHERE status = 'dispatched' LIMIT 1").get()) return null;
-            // One open position per symbol; another symbol's position or unsendable order does not hold this one back.
-            const waiting = db.prepare(`SELECT * FROM execution_orders WHERE status = 'approved' AND symbol NOT IN
-                (SELECT symbol FROM execution_orders WHERE status = 'filled' AND closed_at IS NULL) ORDER BY created_at`).all();
-            const order = waiting.find(row => canSend(row));
+            // No more open positions than mostOpen allows; another symbol's position or unsendable order does not hold this one back.
+            const waiting = db.prepare(`SELECT * FROM execution_orders WHERE status = 'approved' ORDER BY created_at`).all();
+            const order = waiting.find(row => openCount.get(row.symbol).total < mostOpen(row.symbol) && canSend(row));
             if (!order) return null;
             db.prepare("UPDATE execution_orders SET status = 'dispatched', dispatched_at = ? WHERE id = ? AND status = 'approved'").run(iso(now()), order.id);
             log("ea", "dispatched", order.id);
@@ -284,9 +283,10 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
         })();
     }
 
-    const busyRow = db.prepare(`SELECT 1 FROM execution_orders WHERE symbol = ? AND
-        (status IN ('pending_approval','approved','dispatched') OR (status = 'filled' AND closed_at IS NULL)) LIMIT 1`);
-    const symbolBusy = symbol => (expireStale(), busyRow.get(symbol) !== undefined);
+    // Busy: an order is on its way, or as many positions are open as allowed.
+    const waitingRow = db.prepare("SELECT 1 FROM execution_orders WHERE symbol = ? AND status IN ('pending_approval','approved','dispatched') LIMIT 1");
+    const openCount = db.prepare("SELECT COUNT(*) AS total FROM execution_orders WHERE symbol = ? AND status = 'filled' AND closed_at IS NULL");
+    const symbolBusy = symbol => (expireStale(), waitingRow.get(symbol) !== undefined || openCount.get(symbol).total >= mostOpen(symbol));
 
     function enqueueAgentOrder(input) {
         return db.transaction(() => {
@@ -329,7 +329,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     const awaitingBroker = () => db.prepare("SELECT id, dispatched_at FROM execution_orders WHERE status = 'dispatched' ORDER BY dispatched_at LIMIT 1").get();
-    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, closedSince, auditTrail,
+    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, mostOpen, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, closedSince, auditTrail,
         verifyEaRequest, limits, close: () => db.close() };
 }
 

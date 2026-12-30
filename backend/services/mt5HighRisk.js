@@ -9,6 +9,8 @@
 // customers never copy it, and its trades do not count towards opening a real account.
 // The value "asia" trades the Asia range breakout of mt5SessionBreakout.js instead, alone.
 // "every5:1:3" trades at a fixed pace instead: at most one trade every five (or two, or three) minutes, see paceSignal.
+// "every5:5:10:4" also lets up to four of them be open at once; the terminal needs bot file 1.14 for that. On gold from July 2025
+// to December 2026 one at a time lost 6 dollars a day, up to four lost 25: more trades, each paying the spread again.
 const TAG = "High risk";
 const LIMITS = Object.freeze({ minStop: 1, maxStop: 10, minReward: 1.5, maxTarget: 50 }); // maxStop: the terminal's MaxLossAtStop
 const MAX_SPREAD_SHARE = 0.3;   // of the stop
@@ -18,11 +20,11 @@ const MAX_DRIFT_SHARE = 0.25;   // of the stop, between pricing the order and se
 function parseHighRisk(text) {
     if (!text) return null;
     if (text.trim() === "asia") return Object.freeze({ session: true });
-    const match = /^(?:every([235]):)?(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(text.trim()), stop = Number(match?.[2]), target = Number(match?.[3]);
-    if (!match || stop < LIMITS.minStop || stop > LIMITS.maxStop || target < LIMITS.minReward * stop || target > LIMITS.maxTarget) {
-        throw new RangeError("NEXUS_MT5_HIGH_RISK must be asia, stop:target in dollars, for example 1:3, or a pace of 2, 3 or 5 minutes with them, for example every5:1:3");
+    const match = /^(?:every([235]):)?(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)(?::([2-4]))?$/.exec(text.trim()), stop = Number(match?.[2]), target = Number(match?.[3]);
+    if (!match || (match[4] && !match[1]) || stop < LIMITS.minStop || stop > LIMITS.maxStop || target < LIMITS.minReward * stop || target > LIMITS.maxTarget) {
+        throw new RangeError("NEXUS_MT5_HIGH_RISK must be asia, stop:target in dollars, for example 1:3, or a pace of 2, 3 or 5 minutes with them, for example every5:1:3, and with up to 4 open at once every5:5:10:4");
     }
-    return Object.freeze({ stop, target, ...(match[1] ? { every: Number(match[1]) } : {}) });
+    return Object.freeze({ stop, target, ...(match[1] ? { every: Number(match[1]) } : {}), ...(match[4] ? { open: Number(match[4]) } : {}) });
 }
 
 function highRiskPlan(side, { bid, ask }, { stop, target }) {
