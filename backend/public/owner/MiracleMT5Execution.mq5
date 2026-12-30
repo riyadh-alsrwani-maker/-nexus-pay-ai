@@ -1,6 +1,6 @@
 #property description "MIRACLE execution bridge for gold and bitcoin. Attach to ONE chart only. Each market has its own button."
 #property copyright "NEXUS PAY AI"
-#property version   "1.16"
+#property version   "1.17"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -35,6 +35,7 @@ input string GoldSymbols = "XAUUSD";            // Used when the chart itself is
 input double MaxSpreadPrice = 50.0; // Bitcoin: largest ask minus bid, in price units
 input double MaxSpreadGold = 1.0;  // Gold: largest ask minus bid, in price units
 input double MaxLossAtStop = 200.0;  // Estimated loss at stop for each contract, in account currency
+input double MinMarginLevel = 300.0; // Lowest margin level in percent that a new order may leave: equity divided by the margin of all open trades
 input DAILY_LOSS MaxDailyLossPercent = LOSS_5; // Highest daily loss the AI agent may choose, share of the balance the day started with; reaching it pauses until the next day
 input DAILY_PROFIT DailyProfitPercent = PROFIT_3000; // Closed profit per broker day that pauses new orders, share of the same balance
 input bool TrailWithCandle = false; // Move the stop to the low (buy) or high (sell) of each closed candle, on this chart's timeframe. Use an M1 chart for momentum
@@ -440,7 +441,7 @@ bool BotEnabled(const bool gold)
 
 string BotStatus()
   {
-   return "MIRACLE 1.16 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
+   return "MIRACLE 1.17 | Gold " + (BotEnabled(true) ? "ON" : "OFF") + " | Bitcoin " + (BotEnabled(false) ? "ON" : "OFF") + " | " +
           (dayStart > 0.0 ? "Highest daily loss " + IntegerToString((int)MaxDailyLossPercent) + "% = " + DoubleToString(DayLossLimit(), 2) + " | " : "");
   }
 
@@ -710,6 +711,20 @@ int MostTrades(const string symbol)
    return (int)MathMax(1, MathMin(10, MaxGoldTrades));
   }
 
+// The margin level this order would leave, counting every open trade on the account, also those the bot did not open.
+// With no open trade MT5 reports a level of 0, so the level is worked out here instead of read.
+bool MarginAllows(const ENUM_ORDER_TYPE type, const string symbol, const double volume, const double price)
+  {
+   double needed;
+   if(!OrderCalcMargin(type, symbol, volume, price, needed) || !MathIsValidNumber(needed) || needed < 0.0)
+      return false; // unknown margin is not a reason to trade
+   const double equity = AccountInfoDouble(ACCOUNT_EQUITY);
+   const double after = AccountInfoDouble(ACCOUNT_MARGIN) + needed;
+   if(equity <= 0.0 || needed > AccountInfoDouble(ACCOUNT_MARGIN_FREE))
+      return false;
+   return after <= 0.0 || equity / after * 100.0 >= MathMax(100.0, MinMarginLevel);
+  }
+
 void Execute(const string id, const string side, const string symbol, double volume, const double sl, const double tp, const int risk, const int most)
   {
    // Local guards that do not depend on the server being right.
@@ -761,6 +776,11 @@ void Execute(const string id, const string side, const string symbol, double vol
       !ExecutionAccountMatches())
      {
       ReportFailure(id, "estimated stop loss or broker execution check failed");
+      return;
+     }
+   if(!MarginAllows(buy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, symbol, volume, buy ? ask : bid))
+     {
+      ReportFailure(id, "not enough margin for another trade");
       return;
      }
    double worst;
@@ -958,9 +978,9 @@ void PollOnce()
    const int status = Call("POST", "/next", "", response);
    if(status != 200)
      {
-      Tell(status == 503 ? "MIRACLE 1.16 | Railway execution unavailable (HTTP 503)"
-               : status == -1 ? "MIRACLE 1.16 | Check WebRequest URL permission and network"
-               : "MIRACLE 1.16 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
+      Tell(status == 503 ? "MIRACLE 1.17 | Railway execution unavailable (HTTP 503)"
+               : status == -1 ? "MIRACLE 1.17 | Check WebRequest URL permission and network"
+               : "MIRACLE 1.17 | Execution request rejected (HTTP " + IntegerToString(status) + ")");
       PrintFormat("NexusBridge: poll failed (%d): %s", status, OneLine(response));
       return;
      }
@@ -1206,7 +1226,7 @@ bool CheckSetup()
    if(MaxLossAtStop <= 0) issues += "\nMaxLossAtStop: missing loss limit";
    if(issues != "")
      {
-      string message = "MIRACLE 1.16 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
+      string message = "MIRACLE 1.17 | SETUP ONLY | NO ORDERS | F7: Inputs" + issues;
       Comment(message);
       if(issues != lastIssues)
          Print(message);
@@ -1263,12 +1283,12 @@ void OnTimer()
    ResolveSymbols(); // one market can become available after the other
    if(!ExecutionAccountMatches())
      {
-      Tell("MIRACLE 1.16 | Account, server or symbol mismatch");
+      Tell("MIRACLE 1.17 | Account, server or symbol mismatch");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      Tell("MIRACLE 1.16 | MT5 disconnected from broker");
+      Tell("MIRACLE 1.17 | MT5 disconnected from broker");
       return;
      }
    TrailStops();
@@ -1301,5 +1321,5 @@ void OnTimer()
       PollOnce();
      }
    else
-      Tell("MIRACLE 1.16 | Algorithmic trading permission is disabled");
+      Tell("MIRACLE 1.17 | Algorithmic trading permission is disabled");
   }
