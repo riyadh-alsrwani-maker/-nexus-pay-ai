@@ -10,6 +10,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/bot/bot.css">
+<script src="/bot/lang.js"></script>
+<script src="/bot/en.js" defer></script>
 <script src="/bot/bot.js" defer></script>
 <script src="/bot/trade.js" defer></script><script src="/bot/method.js" defer></script>
 <script src="/bot/minutes.js" defer></script>
@@ -19,6 +21,7 @@
 <header class="top">
 <a class="brand" href="/" dir="ltr"><img src="/site/miracle-logo.svg" alt="MIRACLE" width="168" height="30"></a>
 <nav aria-label="أقسام الصفحة"><a href="#work">كيف أعمل</a><a href="#entry">متى أدخل</a><a href="#stop">وقف الخسارة</a><a href="#limits">الحدود</a><a href="#risk">المخاطر</a><a href="#plans">الأسعار</a></nav>
+<a class="other-language" id="other-language" href="?lang=en" lang="en" dir="ltr">English</a>
 <a class="have-code" href="#activate">لدي رمز</a>
 </header>
 
@@ -191,7 +194,7 @@
 <p>أسبوع متصل، وأقل بـ 200 ريال من شراء سبعة أيام.</p><a class="action" id="buy-week" hidden>اشترِ الأسبوع</a><p class="closed" id="closed-week">الشراء غير مفتوح بعد.</p></article>
 </div>
 <ul class="both" aria-label="في كل المدد"><li>وقف خسارة مع كل أمر</li><li>حجم ثابت لكل صفقة</li><li>لوحة متابعة برمزك</li><li>ينتهي وحده دون تجديد</li></ul>
-<p class="fine"><span data-real="closed">الرمز يعمل الآن على الحساب التجريبي فقط. </span>كل رمز لحساب واحد لدى Tickmill، وللذهب فقط.</p>
+<p class="fine"><span data-real="closed">الرمز يعمل الآن على الحساب التجريبي فقط. </span>كل رمز لحساب واحد، وللذهب فقط. الوسطاء المتاحون الآن: <b id="broker-names" dir="ltr">Tickmill</b></p>
 </section>
 
 <section class="activate" id="activate" aria-labelledby="activate-title">
@@ -199,11 +202,11 @@
 <h2 id="activate-title">فعّل رمزك</h2>
 <p>جهّز MT5 أولًا، حتى لا يضيع من مدتك شيء.</p>
 <ol>
-<li>افتح MT5 على الكمبيوتر، وادخل بحسابك لدى Tickmill.</li>
-<li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.13.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
+<li>اختر الوسيط، وافتح حسابًا معه، وسجّل دخولك في MT5.</li>
+<li><a href="/owner/MiracleMT5Execution.mq5" download="MiracleMT5Setup-1.16.mq5">نزّل ملف البوت</a>، وافتحه في MetaEditor، ثم اضغط Compile.</li>
 <li>من Tools ثم Options ثم Expert Advisors، اسمح بالرابط <code dir="ltr">https://nexus-pay-ai-production.up.railway.app</code></li>
-<li>افتح شارت الذهب XAUUSD على M1، وضع البوت عليه.</li>
-<li>الإعدادات جاهزة، والبوت يتعرف على حسابك وخادم Tickmill وحده. ستلصق مفتاحك مرة واحدة بعد التفعيل.</li>
+<li>افتح شارت الذهب على M1، وضع البوت عليه. اسمه XAUUSD، وقد يضيف وسيطك حرفًا بعده.</li>
+<li>الإعدادات جاهزة، والبوت يتعرف على حسابك وخادم وسيطك وحده. ستلصق مفتاحك مرة واحدة بعد التفعيل.</li>
 <li data-real="open" hidden>للحساب الحقيقي فقط: غيّر AllowRealAccount إلى true في إعدادات البوت.</li>
 </ol>
 </div>
@@ -211,6 +214,9 @@
 <form id="form">
 <label for="code">رمز الاشتراك</label>
 <input id="code" name="code" dir="ltr" autocomplete="off" spellcheck="false" maxlength="40" placeholder="BOT-XXXXX-XXXXX-XXXXX" required>
+<label for="broker">الوسيط</label>
+<select id="broker" name="broker" dir="ltr" required><option value="tickmill">Tickmill</option></select>
+<p class="hint partner" id="partner" hidden><a id="partner-link" target="_blank" rel="noopener sponsored"></a> <span>هذا رابط شراكة، وقد نحصل من الوسيط على عمولة إذا سجّلت عن طريقه.</span></p>
 <fieldset class="account-kind">
 <legend>نوع الحساب</legend>
 <label><input type="radio" name="kind" value="real" disabled><span>حسابي الحقيقي <small data-real="closed">غير مفتوح بعد</small></span></label>
@@ -218,8 +224,9 @@
 </fieldset>
 <label for="login">رقم حساب MT5</label>
 <input id="login" name="login" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off" title="أرقام فقط" required>
-<label for="server">الخادم</label>
-<select id="server" name="server" dir="ltr" required><option>Tickmill-Demo</option></select>
+<label for="server">اسم الخادم</label>
+<input id="server" name="server" dir="ltr" autocomplete="off" spellcheck="false" maxlength="40" value="Tickmill-Demo" aria-describedby="server-hint" readonly required>
+<p class="hint" id="server-hint" hidden>انسخه كما يظهر في MT5 عند تسجيل الدخول.</p>
 <label class="agree"><input type="checkbox" name="accepted" required><span id="agree-text">أفهم أن البوت قد يخسر.</span></label>
 <button class="action" type="submit">ابدأ مدتي الآن</button>
 <p class="hint">لا تكتب كلمة مرور MT5 هنا. لن نطلبها.</p>

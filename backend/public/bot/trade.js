@@ -2,7 +2,7 @@
 
 // The opening chart: one invented trade, told in five steps. It teaches the method and shows no real price or result.
 (() => {
-    const $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
+    const { t } = window.miracle, $ = id => document.getElementById(id), SVG = "http://www.w3.org/2000/svg";
     const STEP_MS = 2600, NARROW = 700, PRICES = { low: 25, high: 82 };
     const QUIET = [40, 38, 41, 39, 36, 37, 34, 35, 32, 33, 31, 34, 33, 36, 34, 35, 33, 32, 34, 33, 35, 34, 33, 35];
     const PUSH = 44, FIRST_STOP = 32;
@@ -47,7 +47,7 @@
     }
     function drawLevels(parts, { x, y, entry, last, right, pitch }) {
         const { stops } = ENDINGS[ending], start = x(entry) - pitch / 2;
-        const level = (price, name, text) => parts.push(add("line", { class: `level ${name}`, x1: start, x2: right, y1: y(price), y2: y(price) }), add("text", { class: `tag ${name}`, x: right + 8, y: y(price) + 5 }, text));
+        const level = (price, name, text) => parts.push(add("line", { class: `level ${name}`, x1: start, x2: right, y1: y(price), y2: y(price) }), add("text", { class: `tag ${name}`, x: right + 8, y: y(price) + 5 }, t(text)));
         level(PUSH, "entry", "الدخول");
         const until = Math.max(0, last - entry);
         let path = `M${start} ${y(FIRST_STOP)}`;
@@ -57,7 +57,7 @@
         if (step < 4) parts.push(add("line", { class: "level stop-ahead", x1: start + pitch * (until + 1), x2: right, y1: y(stop), y2: y(stop) }));
         // On the way up the stop can pass close to the entry line; keep the two labels apart.
         const gap = y(PUSH) - y(stop), shift = Math.abs(gap) < 22 ? (gap > 0 ? -(22 - gap) : 22 + gap) : 0;
-        parts.push(add("text", { class: "tag stop-tag", x: right + 8, y: y(stop) + 5 + shift }, "وقف الخسارة"));
+        parts.push(add("text", { class: "tag stop-tag", x: right + 8, y: y(stop) + 5 + shift }, t("وقف الخسارة")));
     }
     function draw(animateFrom = Infinity) {
         const { width, height } = svg.getBoundingClientRect();
@@ -83,8 +83,8 @@
         const before = Number(svg.dataset.count ?? 0), forward = next > step;
         step = next;
         const [title, text] = STEPS[step];
-        $("trade-title").textContent = title;
-        $("trade-text").textContent = text || ENDINGS[ending].exit;
+        $("trade-title").textContent = t(title);
+        $("trade-text").textContent = t(text || ENDINGS[ending].exit);
         buttons.forEach((button, i) => { if (i === step) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current"); });
         $("endings").hidden = step < 3;
         draw(forward ? before : Infinity);
@@ -92,13 +92,13 @@
     function pause() {
         clearInterval(timer);
         timer = null;
-        $("play").textContent = "شغّل المثال";
+        $("play").textContent = t("شغّل المثال");
         card.setAttribute("aria-live", "polite");
     }
     function play() {
         clearInterval(timer);
         card.removeAttribute("aria-live"); // a running example should not talk over the page
-        $("play").textContent = "أوقف المثال";
+        $("play").textContent = t("أوقف المثال");
         show(0);
         timer = setInterval(() => { show(step + 1); if (step === STEPS.length - 1) pause(); }, STEP_MS);
     }
