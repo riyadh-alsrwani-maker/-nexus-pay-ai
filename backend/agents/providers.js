@@ -65,6 +65,7 @@ const DECISION_TIMEOUT_MS = 55_000; // the bot stops waiting after a minute
 // Why a provider refused, as one of these fixed names: its own text may repeat the prompt or parts of a key.
 const REFUSALS = Object.freeze(["credit too low", "invalid_request_error", "authentication_error", "billing_error", "permission_error",
     "not_found_error", "request_too_large", "rate_limit_error", "api_error", "overloaded_error"]);
+const NO_CREDIT = " (" + REFUSALS[0] + ")";
 async function refusalOf(response) {
     try {
         const { error } = await readJson(response, 16 * 1024);
@@ -174,8 +175,10 @@ function createProviders({ env = process.env, fetchImpl = globalThis.fetch, time
                         throw new Error(signal.aborted ? `${name} provider timed out` : `${name} provider request failed`);
                     }
                     if (!response.ok) {
-                        if (probe) releaseRequest?.(name, day); // a refused check every few minutes must not use up the day's requests
-                        throw new Error(`${name} provider returned HTTP ${response.status}${await refusalOf(response)}`);
+                        const reason = await refusalOf(response);
+                        // Nothing was answered or billed: neither a refused check nor an empty credit may use up the day's requests.
+                        if (probe || reason === NO_CREDIT) releaseRequest?.(name, day);
+                        throw new Error(`${name} provider returned HTTP ${response.status}${reason}`);
                     }
                     try {
                         const result = await readJson(response, webSearch ? 4 * 1024 * 1024 : undefined);
