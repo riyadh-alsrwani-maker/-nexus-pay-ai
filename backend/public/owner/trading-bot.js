@@ -44,6 +44,10 @@ window.tradingBotUI = (() => {
         }
         box.append(el("h4", "الوكيل الاستخباري للذهب"), el("p", "يقرأ الاتجاه كل ساعة ولا يغيّر أي صفقة. 50% تعني أنه مثل رمي العملة، والحكم بعد 200 قراءة."), list);
     }
+    function renderCrowd(box, { open, most, by, why }) {
+        box.append(el("h4", "عدد صفقات الذهب المفتوحة معًا"), el("p", by === "ai" ? `اختار الذكاء الاصطناعي حتى ${open} من ${most}: ${why}`
+            : `حتى ${open}، وهو العدد الاحتياطي لأن الذكاء الاصطناعي لم يختر في آخر ساعتين. يستطيع أن يختار من 1 إلى ${most}.`));
+    }
     // One arc for each condition: green when it is met. The words beside it carry the same count.
     function readinessRing({ checks, ready }) {
         const SVG = "http://www.w3.org/2000/svg", box = el("div"), ring = document.createElementNS(SVG, "svg"), share = 100 / checks.length;
@@ -78,6 +82,7 @@ window.tradingBotUI = (() => {
             box.append(el("p", hours >= 24 ? "اكتمل اختبار 24 ساعة، والنتائج أدناه." : `اختبار 24 ساعة: مضى ${hours} ساعة منذ أول صفقة مغلقة.`));
             if (account.review) renderReview(box, account.review);
             if (account.health) box.append(el("p", healthText(account.health)));
+            if (account.crowd) renderCrowd(box, account.crowd);
             if (account.scout?.length) renderScout(box, account.scout);
             box.append(readinessRing(account.readiness), checks, el("h4", "مقارنة الاستراتيجيات"),
                 el("p", account.strategies.length ? "صفقات وهمية بعد السبريد، دون العمولة والانزلاق. لا تكفي أقل من 100 صفقة للحكم." : "لا توجد صفقات وهمية مغلقة بعد."), rules);
