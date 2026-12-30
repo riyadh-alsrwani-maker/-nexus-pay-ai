@@ -127,3 +127,33 @@ test("up to four trades may be open at once when the setting says so, one new tr
     assert.equal(report(), "paced sell order queued", "a closed one makes room");
     assert.equal(main.bridge.symbolBusy("BTCUSD"), false);
 });
+
+test("it never buys while a sell is open, or sells while a buy is open", t => {
+    for (const [first, second, sides] of [[0.2, -0.2, ["sell", "buy"]], [-0.2, 0.2, ["buy", "sell"]]]) {
+        const { state, main, report, fill, close } = open(t, { setting: "every5:5:10:4" });
+        assert.equal(report(first), "paced " + sides[0] + " order queued");
+        const order = fill();
+        state.now += 5 * MINUTE;
+        assert.equal(report(second), "a trade the other way is open");
+        assert.equal(main.bridge.orders().length, 1);
+        state.now += MINUTE;
+        assert.equal(report(first), "paced " + sides[0] + " order queued", "the same way is still allowed");
+        const again = fill();
+        close(order, -5);
+        state.now += 5 * MINUTE;
+        assert.equal(report(second), "a trade the other way is open", "until the last one has closed");
+        close(again, 10);
+        state.now += MINUTE;
+        assert.equal(report(second), "paced " + sides[1] + " order queued");
+    }
+});
+
+test("the queue itself refuses an opposite order, whoever asks", t => {
+    const { state, main, report, fill } = open(t, { setting: "every5:5:10:4" });
+    report(0.2);
+    fill();
+    state.now += 5 * MINUTE;
+    const order = side => ({ symbol: "XAUUSD", side, volume: 0.01, referencePrice: 4000, stopLoss: side === "buy" ? 3995 : 4005, takeProfit: side === "buy" ? 4010 : 3990 });
+    assert.equal(main.bridge.enqueueAgentOrder(order("buy")), null);
+    assert.equal(main.bridge.enqueueAgentOrder(order("sell")).status, "approved");
+});
