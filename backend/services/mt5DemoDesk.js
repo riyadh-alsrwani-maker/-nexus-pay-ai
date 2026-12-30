@@ -177,7 +177,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
             rationale: label(signal) + "Practice, daily loss up to " + LOWEST_RISK + "% | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, LOWEST_RISK);
-        if (paced(symbol)) return "paced " + signal.side + " order queued";
+        if (paced(symbol)) return signal.side === "buy" ? "paced buy order queued" : "paced sell order queued";
         const key = agent.ask(symbol, signal, candles, quote, source);
         if (key) watched.set(symbol, { key, signal, asked: quote });
         return signal.side === "buy" ? "practice buy order queued" : "practice sell order queued";
