@@ -73,8 +73,10 @@ function createEaRouter(bridge, { account, canDispatch = () => true, canSend, de
         if (!canDispatch()) return "NONE\n";
         const order = bridge.claimNext(account?.mode ?? req.get("x-nexus-account-mode"), canSend);
         if (!order) return "NONE\n";
+        // The bot file keeps to one open trade in a market unless this line allows more.
+        const most = bridge.mostOpen?.(order.symbol) ?? 1;
         return ["ORDER", "id=" + order.id, "side=" + order.side, "symbol=" + order.symbol, "volume=" + order.volume,
-            "sl=" + order.stop_loss, "tp=" + (order.take_profit ?? 0), ...(riskOf ? ["risk=" + riskOf(order.id)] : []), ""].join("\n");
+            "sl=" + order.stop_loss, "tp=" + (order.take_profit ?? 0), ...(riskOf ? ["risk=" + riskOf(order.id)] : []), ...(most > 1 ? ["most=" + most] : []), ""].join("\n");
     });
     if (!entries[0].account) router.get("/next", nextOrder);
     router.post("/next", nextOrder);
