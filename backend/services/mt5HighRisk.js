@@ -10,7 +10,7 @@
 // The value "asia" trades the Asia range breakout of mt5SessionBreakout.js instead, alone.
 // "every5:1:3" trades at a fixed pace instead: at most one trade every five (or two, or three) minutes, see paceSignal.
 // "every5:5:10:4" also lets up to four of them be open at once; the terminal needs bot file 1.14 for that. On gold from July 2025
-// to December 2026 one at a time lost 6 dollars a day, up to four lost 25, up to ten 40: more trades, each paying the spread again.
+// to December 2026 one at a time lost 6 dollars a day, up to four 13, up to ten 16. The queue never opens a trade against an open one; before that rule the last two lost 25 and 40.
 // "every5:5:10:4-10": the AI model chooses from 1 to 10 once an hour (mt5Crowd.js), and 4 counts without its answer. Bot file 1.15.
 const TAG = "High risk";
 const LIMITS = Object.freeze({ minStop: 1, maxStop: 10, minReward: 1.5, maxTarget: 50 }); // maxStop: the terminal's MaxLossAtStop

@@ -242,9 +242,9 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
             if (locked() || isHalted() || lossLimitReached()) return null;
             // A missing broker response must block later dispatches until reconciled.
             if (db.prepare("SELECT 1 FROM execution_orders WHERE status = 'dispatched' LIMIT 1").get()) return null;
-            // No more open positions than mostOpen allows; another symbol's position or unsendable order does not hold this one back.
+            // No more open positions than mostOpen allows, and none against an open one; another symbol's position or unsendable order does not hold this one back.
             const waiting = db.prepare(`SELECT * FROM execution_orders WHERE status = 'approved' ORDER BY created_at`).all();
-            const order = waiting.find(row => openCount.get(row.symbol).total < mostOpen(row.symbol) && canSend(row));
+            const order = waiting.find(row => openCount.get(row.symbol).total < mostOpen(row.symbol) && !openAgainst.get(row.symbol, row.side) && canSend(row));
             if (!order) return null;
             db.prepare("UPDATE execution_orders SET status = 'dispatched', dispatched_at = ? WHERE id = ? AND status = 'approved'").run(iso(now()), order.id);
             log("ea", "dispatched", order.id);
@@ -288,9 +288,14 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     const openCount = db.prepare("SELECT COUNT(*) AS total FROM execution_orders WHERE symbol = ? AND status = 'filled' AND closed_at IS NULL");
     const symbolBusy = symbol => (expireStale(), waitingRow.get(symbol) !== undefined || openCount.get(symbol).total >= mostOpen(symbol));
 
+    // A buy and a sell that are open together cancel each other's movement and pay the spread twice.
+    const openAgainst = db.prepare("SELECT 1 FROM execution_orders WHERE symbol = ? AND side <> ? AND status = 'filled' AND closed_at IS NULL LIMIT 1");
+    const oppositeRow = db.prepare("SELECT 1 FROM execution_orders WHERE symbol = ? AND side <> ? AND (status IN ('pending_approval','approved','dispatched') OR (status = 'filled' AND closed_at IS NULL)) LIMIT 1");
+    const opposed = (symbol, side) => (expireStale(), oppositeRow.get(symbol, side) !== undefined);
+
     function enqueueAgentOrder(input) {
         return db.transaction(() => {
-            if (locked() || isHalted() || lossLimitReached() || symbolBusy(input.symbol)) return null;
+            if (locked() || isHalted() || lossLimitReached() || symbolBusy(input.symbol) || opposed(input.symbol, input.side)) return null;
             const order = propose({ ...input, source: "ai-agent" }, "trading-agent");
             return approve(order.id, "risk-gate");
         }).immediate();
@@ -329,7 +334,7 @@ function openExecutionBridge(filename, { limits = loadLimits(), now = Date.now, 
     }
 
     const awaitingBroker = () => db.prepare("SELECT id, dispatched_at FROM execution_orders WHERE status = 'dispatched' ORDER BY dispatched_at LIMIT 1").get();
-    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, mostOpen, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, closedSince, auditTrail,
+    return { propose, awaitingBroker, enqueueAgentOrder, symbolBusy, opposed, mostOpen, automatic, setDailyLoss, noteBalance, record, locked, has: id => typeof id === "string" && byId.get(id) !== undefined, approve, reject, cancel, setHalted, claimNext, report, reportClosed, status, orders, closedWith, closedSince, auditTrail,
         verifyEaRequest, limits, close: () => db.close() };
 }
 

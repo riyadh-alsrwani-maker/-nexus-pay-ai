@@ -18,8 +18,8 @@ function world(most, file = ":memory:") {
     const state = { now: START, handed: [], ticket: 0 };
     const start = () => openExecutionBridge(file, { limits, now: () => state.now, symbols: [GOLD], automatic: true, mostOpen: () => most });
     let bridge = start();
-    const rows = status => bridge.orders(200).filter(row => row.status === status);
-    const open = () => rows("filled").filter(row => row.closed_at === null).reverse(); // oldest first
+    const rows = (status, all = bridge.orders(200)) => all.filter(row => row.status === status);
+    const open = all => rows("filled", all).filter(row => row.closed_at === null).reverse(); // oldest first
     const fill = row => row && bridge.report({ id: row.id, outcome: "filled", fillPrice: 4000, ticket: String(++state.ticket) });
     const close = profit => { const [row] = open(); if (row) bridge.reportClosed({ id: row.id, profit }); };
     const events = {
@@ -38,9 +38,9 @@ function world(most, file = ":memory:") {
         "sixteen minutes pass": () => { state.now += 16 * MINUTE; }
     };
     const view = () => {
-        const waiting = rows("approved"), { halted, dailyLossLimitReached } = bridge.status();
+        const all = bridge.orders(200), sent = rows("dispatched", all), held = open(all), waiting = rows("approved", all), { halted, dailyLossLimitReached } = bridge.status();
         return { buys: waiting.filter(row => row.side === "buy").length, sells: waiting.filter(row => row.side === "sell").length,
-            sent: rows("dispatched").length, open: open().length, halted, lost: dailyLossLimitReached };
+            sent: sent.length, open: held.length, sides: [...new Set([...held, ...sent].map(row => row.side))].sort().join("+"), halted, lost: dailyLossLimitReached };
     };
     return {
         state, view, events, close: () => bridge.close(), restart() { bridge.close(); bridge = start(); },
@@ -51,6 +51,7 @@ function world(most, file = ":memory:") {
 function check(before, after, name, { handed }, most) {
     const now = JSON.stringify(after);
     assert.ok(after.open + after.sent <= most, `more than ${most} trades: ${now}`);
+    assert.ok(after.sides !== "buy+sell", `a buy and a sell at the same time: ${now}`);
     assert.ok(after.sent <= 1, `two orders on their way: ${now}`);
     assert.equal(new Set(handed.map(row => row.id)).size, handed.length, "an order was handed out twice");
     for (const row of handed) assert.ok(row.side === "buy" ? row.stop_loss < row.reference_price : row.stop_loss > row.reference_price, "an order without its stop");
@@ -62,22 +63,27 @@ function explore(most, allowed = most) {
     const first = world(most), seen = new Map([[JSON.stringify(first.view()), []]]), queue = [[]], names = Object.keys(first.events);
     let tried = 0;
     first.close();
-    for (const way of queue) for (const name of names) {
-        const here = world(most);
+    for (const way of queue) {
+        // An event that leaves the state as it was leaves the world usable for the next event, so only changes cost a replay.
+        let here = null, path = [];
         try {
-            for (const step of way) here.run(step);
-            const before = here.view();
-            here.run(name);
-            const after = here.view(), key = JSON.stringify(after);
-            tried++;
-            try { check(before, after, name, here.state, allowed); } catch (error) { error.message += ` | way: ${[...way, name].join(", ")}`; throw error; }
-            if (!seen.has(key)) { seen.set(key, [...way, name]); queue.push([...way, name]); }
-        } finally { here.close(); }
+            for (const name of names) {
+                if (!here) { here = world(most); path = [...way]; for (const step of way) here.run(step); }
+                const before = here.view();
+                here.run(name);
+                path.push(name);
+                const after = here.view(), key = JSON.stringify(after);
+                tried++;
+                try { check(before, after, name, here.state, allowed); } catch (error) { error.message += ` | way: ${path.join(", ")}`; throw error; }
+                if (!seen.has(key)) { seen.set(key, path); queue.push(path); }
+                if (key !== JSON.stringify(before)) { here.close(); here = null; }
+            }
+        } finally { here?.close(); }
     }
     return { seen, tried };
 }
 
-for (const most of [1, 4, 10]) test(`no order of events opens more than ${most} gold trade${most > 1 ? "s" : ""}`, t => {
+for (const most of [1, 4, 10]) test(`no order of events opens more than ${most} gold trade${most > 1 ? "s" : ""}, or a buy beside a sell`, t => {
     const { seen, tried } = explore(most), states = [...seen.keys()].map(key => JSON.parse(key));
     assert.equal(Math.max(...states.map(state => state.open)), most, "the walk must reach the limit itself");
     assert.ok(states.some(state => state.lost) && states.some(state => state.halted) && states.some(state => state.buys && state.sells));
@@ -92,7 +98,7 @@ test("a restart forgets neither open trades nor an order on its way", t => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "miracle-ledger-")), here = world(4, path.join(folder, "orders.db"));
     t.after(() => { here.close(); fs.rmSync(folder, { recursive: true, force: true }); });
     for (let i = 0; i < 3; i++) for (const step of ["agent buys", "terminal asks", "broker fills"]) here.run(step);
-    for (const step of ["agent sells", "terminal asks"]) here.run(step);
+    for (const step of ["agent buys", "terminal asks"]) here.run(step);
     const before = here.view();
     assert.deepEqual([before.open, before.sent], [3, 1]);
     here.restart();
