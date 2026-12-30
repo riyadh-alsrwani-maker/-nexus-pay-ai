@@ -9,6 +9,7 @@ const { momentumSignal, momentumPlan, pricedPlan } = require("./mt5Momentum");
 const { patternSides } = require("./mt5Patterns");
 const { scalpSignals } = require("./mt5Scalp");
 const { WAYS, carryAsia } = require("./mt5AsiaPaper");
+const { NAME: BASKET, basketPlan, carryBasket } = require("./mt5BasketPaper");
 
 const MINUTE = 60, HISTORY = 300, ANALYSIS_BARS = 100;
 const VIDEO = Object.freeze({ look: 48, atrBars: 192, sweepAtr: 0.3 });
@@ -56,7 +57,8 @@ function carry(trade, bar) {
 }
 
 // asia: a session breakout of its own (see mt5SessionBreakout.js). With it, both ways out of that breakout are compared too.
-function createShadow({ db, account, clock = Date.now, restSeconds, asia = null }) {
+// basket: the owner's basket engine on hourly candles (see mt5BasketPaper.js).
+function createShadow({ db, account, clock = Date.now, restSeconds, asia = null, basket = null }) {
     db.exec(`CREATE TABLE IF NOT EXISTS mt5_shadow_trades (
         id INTEGER PRIMARY KEY, account TEXT NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, side TEXT NOT NULL,
         opened INTEGER NOT NULL, entry REAL NOT NULL, stop REAL NOT NULL, target REAL NOT NULL, risk REAL NOT NULL, spread REAL NOT NULL,
@@ -87,8 +89,9 @@ function createShadow({ db, account, clock = Date.now, restSeconds, asia = null 
             let { stop, seen } = trade, exit;
             for (const bar of candles) {
                 if (bar.time <= seen) continue;
-                const step = WAYS.includes(trade.strategy)
-                    ? carryAsia({ ...trade, stop }, bar, history.get(symbol).filter(item => item.time <= bar.time)) : carry({ ...trade, stop }, bar);
+                const now = { ...trade, stop, seen };
+                const step = trade.strategy === BASKET && basket ? carryBasket(now, bar, basket.closedBefore(bar.time, now))
+                    : WAYS.includes(trade.strategy) ? carryAsia(now, bar, history.get(symbol).filter(item => item.time <= bar.time)) : carry(now, bar);
                 seen = bar.time;
                 if (step.exit !== undefined) { exit = step.exit; break; }
                 stop = step.stop;
@@ -108,10 +111,12 @@ function createShadow({ db, account, clock = Date.now, restSeconds, asia = null 
     // candles: the newest closed ones. quote: null when it is too old, too wide or too late to enter; open trades still advance.
     const step = db.transaction((symbol, candles, quote) => {
         const bars = remember(symbol, candles), bar = bars.at(-1).time;
+        const pushed = basket && marketOf(symbol) === "gold" ? basket.observe(candles) : null; // before advance: open trades follow its hours
         advance(symbol, candles);
         const broken = asia && marketOf(symbol) === "gold" ? asia.observe(candles) : null; // it has to see every candle
         if (!quote) return;
         for (const way of broken ? WAYS : []) enter(way, symbol, momentumPlan(broken, quote), quote, bar);
+        if (pushed) enter(BASKET, symbol, basketPlan(pushed, quote), quote, bar);
         const burst = momentumSignal(candles);
         if (burst) enter("momentum", symbol, momentumPlan(burst, quote), quote, bar);
         for (const signal of marketOf(symbol) === "gold" ? scalpSignals(candles) : []) enter(signal.rule, symbol, momentumPlan(signal, quote), quote, bar);

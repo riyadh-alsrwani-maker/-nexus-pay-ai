@@ -16,6 +16,7 @@ const { healthOf, MARK } = require("./mt5TradeHealth");
 const { nightReview, REVIEW_MS } = require("./mt5NightReview");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
+const { createBasketPaper } = require("./mt5BasketPaper");
 const { createScout, parseScout } = require("./mt5Scout");
 const { councilMembers } = require("./aiCouncil");
 const { readiness, brokerOf, RULE: READY } = require("./mt5Readiness");
@@ -99,7 +100,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         now: clock, eaSecret: secret, automatic: true, symbols, gate, mostOpen: symbol => (symbol === "XAUUSD" && mode === "demo" && highRisk?.open) || 1
     });
     const shadow = mode === "demo" ? createShadow({ db, account: accountKey(account), clock, restSeconds: REST_MS / 1000,
-        asia: createSessionBreakout(savedDay(db, "paper:" + source)) }) : null;
+        asia: createSessionBreakout(savedDay(db, "paper:" + source)), basket: createBasketPaper(savedDay(db, "basket:" + source)) }) : null;
 
     // NEXUS_EXECUTION_MAX_DAILY_LOSS, when set, is a fixed amount that no percentage can exceed.
     const cap = env.NEXUS_EXECUTION_MAX_DAILY_LOSS ? loadLimits(env).maxDailyLoss : Infinity;
