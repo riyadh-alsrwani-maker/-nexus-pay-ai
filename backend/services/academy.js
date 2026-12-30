@@ -11,6 +11,7 @@ const { validateAddress } = require("./ownerWallets");
 
 const DAY = 86_400_000;
 const QUESTIONS_PER_DAY = 10;
+const ATTEMPTS_PER_DAY = 30;
 const DEVICES = 3;
 const SAR_PER_USD = 3.75; // official peg
 const PAID = [...plans.filter(plan => plan.price > 0).map(plan => plan.id), "weekly"]; // weekly is no longer sold; a request opened before still gets its code
@@ -100,7 +101,10 @@ function createAcademy(db, { runtime, clock = Date.now, bank = academyBank(), us
     function ask(current, question) {
         if (!current) throw new AcademyError(402, "أسئلة البروفيسور ضمن الاشتراك.");
         const day = riyadhDay();
-        const used = db.prepare("SELECT COUNT(*) AS n FROM academy_questions WHERE code_id=? AND day=?").get(current.id, day).n;
+        // A question the professor could not answer is given back, but not without end.
+        const sent = db.prepare("SELECT owner_id,task_id FROM academy_questions WHERE code_id=? AND day=?").all(current.id, day);
+        const used = sent.filter(row => runtime?.result(row.owner_id, row.task_id)?.status !== "failed").length;
+        if (sent.length >= ATTEMPTS_PER_DAY) throw new AcademyError(429, "البروفيسور لا يستطيع الإجابة اليوم. جرّب غدًا.");
         if (used >= QUESTIONS_PER_DAY) throw new AcademyError(429, "استخدمت أسئلة اليوم العشرة. تتجدد غدًا.");
         const ownerId = runtime?.activeOwnerId();
         const task = send(ownerId, question);
