@@ -61,6 +61,7 @@ try {
         reserveRequest: (name, day) => name === "local"
             ? !queue || queue.reserveRequest(name, day, Number.MAX_SAFE_INTEGER)
             : queue?.reserveRequest(name, day, remoteLimit) ?? false,
+        releaseRequest: (name, day) => queue?.releaseRequest(name, day),
         recordUsage: (name, day, usage) => queue?.recordUsage(name, day, usage)
     });
 } catch (error) {
