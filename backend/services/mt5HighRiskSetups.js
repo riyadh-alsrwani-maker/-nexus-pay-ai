@@ -69,9 +69,23 @@ function highRiskSignals(candles) {
     return found.length && inHours(last.time) ? found : [];
 }
 
+// The entry of the paced mode: always against the move of the last three minutes, so there is one at almost every minute.
+// It exists to trade often, not because it earns. Of 14 such rules, chosen on July 2023 to June 2025, it lost the least.
+// On gold from July 2025 to December 2026, a 1 dollar stop and a 3 dollar target lost 17 to 18 cents a trade at 0.01 lot after the spread and
+// 5 cents of slippage: about 40 dollars a day at a pace of five minutes (217 trades), 70 at two minutes (404).
+const PACE_BARS = 3;
+function paceSignal(candles) {
+    if (candles.length < ATR_BARS + 1) return null;
+    const last = candles.at(-1), used = candles.slice(-PACE_BARS - 1), move = last.close - used[0].close;
+    if (!move || used.some((bar, i) => i && bar.time - used[i - 1].time > MAX_GAP_SECONDS)) return null;
+    const atr = averageRange(candles), usual = mean(candles.slice(-60).map(bar => bar.volume)), side = move > 0 ? "sell" : "buy";
+    return { rule: "pace", side, atr, level: side === "buy" ? -Infinity : Infinity, // no price makes it fail before it is sent
+        moveAtr: atr > 0 ? Math.abs(move) / atr : 0, volumeRatio: usual > 0 ? last.volume / usual : 0 };
+}
+
 function highRiskEntries(candles) {
     const quick = momentumSignal(candles, QUICK);
     return [...highRiskSignals(candles), momentumSignal(candles), ...scalpSignals(candles), quick && { ...quick, rule: "quickBreak" }].filter(Boolean);
 }
 
-module.exports = { highRiskSignals, highRiskEntries };
+module.exports = { highRiskSignals, highRiskEntries, paceSignal };

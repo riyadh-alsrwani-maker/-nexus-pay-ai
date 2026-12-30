@@ -6,13 +6,14 @@ const { createDemoFeed } = require("./mt5DemoFeed");
 const { momentumSignal, momentumPlan } = require("./mt5Momentum");
 const { scalpSignals } = require("./mt5Scalp");
 const { parseHighRisk, highRiskSafe, highRiskLabel, isHighRisk, MAX_DRIFT_SHARE } = require("./mt5HighRisk");
-const { highRiskEntries } = require("./mt5HighRiskSetups");
+const { highRiskEntries, paceSignal } = require("./mt5HighRiskSetups");
 const { createSessionBreakout } = require("./mt5SessionBreakout");
 const { lessons, keepsLosing } = require("./mt5HighRiskLessons");
 const { parseAgentLots, sizesFor, lotsOf, LOSS_PERCENT } = require("./mt5TradeSize");
 const { createMarketState, WILD } = require("./mt5MarketState");
 const { createAccountGuard } = require("./mt5AccountGuard");
 const { healthOf, MARK } = require("./mt5TradeHealth");
+const { nightReview, REVIEW_MS } = require("./mt5NightReview");
 const { createDemoAgent, LOWEST_RISK } = require("./mt5DemoAgent");
 const { createShadow } = require("./mt5Shadow");
 const { councilMembers } = require("./aiCouncil");
@@ -23,6 +24,7 @@ const SIGNAL_SECONDS = 45;      // a burst seen later than this after its candle
 const REST_MS = 5 * 60_000;     // pause after a symbol's last order, close or answer, so one burst is not traded or asked about twice
 const FALLEN = "the account fell 15% from its highest, so it waits for the owner";
 const HIGH_RISK_REST_MS = 3 * 60_000; // the same for gold in the high-risk demo mode
+const PACE_SLACK_MS = 15_000;   // the terminal reports a candle up to ten seconds late, which must not cost the paced mode a minute
 // Each market has its own price scale, so each needs its own limits.
 const MARKETS = [
     { name: "bitcoin", symbols: ["BTCUSDT", "BTCUSD"], spread: "NEXUS_MT5_MAX_SPREAD", drift: "NEXUS_MT5_MAX_DRIFT" },
@@ -110,9 +112,11 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         side: order.side, referencePrice: order.reference_price, stopLoss: order.stop_loss, takeProfit: order.take_profit
     }, isHighRisk(order));
     const restOf = symbol => (highRisk && symbol === "XAUUSD" ? HIGH_RISK_REST_MS : REST_MS);
+    const paced = symbol => (highRisk && symbol === "XAUUSD" ? highRisk.every : undefined); // minutes from one trade's start to the next
     const resting = symbol => {
         if (clock() < (restUntil.get(symbol) ?? 0)) return true;
         const last = bridge.orders(200).find(order => order.symbol === symbol);
+        if (last && paced(symbol)) return clock() - Date.parse(last.created_at) < paced(symbol) * 60_000 - PACE_SLACK_MS;
         return last !== undefined && clock() - Date.parse(last.closed_at ?? last.created_at) < restOf(symbol);
     };
 
@@ -142,9 +146,9 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (late(candles)) return "late candle";
         const daring = highRisk && symbol === "XAUUSD"; // it has entries of its own
         if (daring && breakout && !broken) return "waiting for the day's break of the Asia range";
-        const seen = daring ? (breakout ? [broken] : highRiskEntries(candles)) : [momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null)].filter(Boolean);
+        const seen = daring ? (breakout ? [broken] : paced(symbol) ? [paceSignal(candles)].filter(Boolean) : highRiskEntries(candles)) : [momentumSignal(candles) ?? (symbol === "XAUUSD" ? scalpSignals(candles)[0] : null)].filter(Boolean);
         if (!seen.length) return "no momentum";
-        const learned = daring ? lessons(bridge.orders(200)) : [], found = seen.find(item => !keepsLosing(learned, item, clock()));
+        const learned = daring && !paced(symbol) ? lessons(bridge.orders(200)) : [], found = seen.find(item => !keepsLosing(learned, item, clock()));
         if (!found) return "this kind of trade lost twice in a row, so it rests";
         const signal = daring ? { fixed: highRisk, ...found } : found;
         if (bridge.symbolBusy(symbol)) return "a trade is already open";
@@ -156,7 +160,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         if (!sendable(symbol, plan, signal.fixed)) return "outside the spread or drift limit";
         const { halted, dailyLossLimitReached } = bridge.status();
         if (halted || dailyLossLimitReached) return "stopped, or the daily loss limit was reached";
-        if (mode === "demo" && practising()) return practise(symbol, signal, candles, quote, plan);
+        if (mode === "demo" && (practising() || paced(symbol))) return practise(symbol, signal, candles, quote, plan);
         const size = chooses && signal.fixed ? sizing(plan, quote, day.ceiling) : undefined;
         if (size && !size.sizes.length) return "the balance is too small for this stop";
         const key = agent.ask(symbol, signal, candles, quote, source, size);
@@ -166,12 +170,14 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
     }
 
     // The order goes out before the question, so nothing the AI does can hold it back.
+    // The paced mode asks nothing: hundreds of trades a day would use up the day's questions by the first hours.
     function practise(symbol, signal, candles, quote, plan) {
         if (bridge.status().dailyRealizedPnl <= -day.start * LOWEST_RISK / 100) return "practice reached its daily loss";
         const order = bridge.enqueueAgentOrder({ symbol, volume: usualLots, ...plan,
             rationale: label(signal) + "Practice, daily loss up to " + LOWEST_RISK + "% | M1 " + (signal.rule ?? "momentum") + ": move " + signal.moveAtr.toFixed(1) + " ATR, volume x" + signal.volumeRatio.toFixed(1) });
         if (!order) return "stopped, or the daily loss limit was reached";
         risks.set(order.id, LOWEST_RISK);
+        if (paced(symbol)) return "paced " + signal.side + " order queued";
         const key = agent.ask(symbol, signal, candles, quote, source);
         if (key) watched.set(symbol, { key, signal, asked: quote });
         return signal.side === "buy" ? "practice buy order queued" : "practice sell order queued";
@@ -261,6 +267,7 @@ function openAccount({ secret, env, clock, ledgerPath, account, limits, agent, d
         const result = readiness(bridge.record(), clock());
         return highRisk ? { ...result, ready: false } : result; // the account is trading something else than what it would open
     }, strategies: () => shadow?.summary() ?? [], symbols, feed, bridge, canSend, accept, markets, riskOf: id => risks.get(id) ?? LOWEST_RISK, state, guard,
+        review: () => nightReview(bridge.closedSince(clock() - REVIEW_MS), clock()),
         health: () => ({ ...healthOf(bridge.closedWith(MARK)), stopped: guard.stopped() }) };
 }
 

@@ -43,6 +43,9 @@ const BREAKOUT = Object.freeze([
     "lessons in mind.accounts are your own results for each setup and side. Use them, and say in why what decided it."
 ]);
 
+// Asked of every trade. Added for its reasoning; no test has shown yet that it improves the result.
+const LAST_CHECK = "Last check before you answer: which one fact in this data would most likely make this trade lose? If it has already happened, wait. Use only the numbers given here and never invent one.";
+
 // sizing: { sizes, loss, wild } when the agent chooses the number of contracts; loss is what one contract loses at the stop.
 function question(symbol, signal, candles, quote, mind, sizing) {
     const closes = candles.map(bar => bar.close), last = closes.at(-1), hour = candles.slice(-60);
@@ -59,6 +62,7 @@ function question(symbol, signal, candles, quote, mind, sizing) {
         ...(sizing ? [(sizing.wild ? "The market is wild now, so larger sizes are offered. " : "") + "contracts is the size: one is 0.01 lot and loses about " + sizing.loss.toFixed(1) + " dollars at the stop. Allowed now: " + sizing.sizes.join(", ") +
             ". Larger only when the setup is clean and your lessons for it are positive; the smallest while they are negative or missing."] : []),
         "Gold and bitcoin on every account share one memory, given as mind: today's result in percent, open trades, recent results and your own last decisions. Weigh the total exposure and learn from it. mind.others is what the project's other trading agents hold and last decided.",
+        LAST_CHECK,
         'Return raw JSON only: {"action":"enter","risk":number,' + (sizing ? '"contracts":number,' : "") + '"why":string} or {"action":"wait","risk":0,"why":string}. Write why in Arabic, one short sentence.',
         JSON.stringify({ symbol, direction: signal.side, bid: quote.bid, ask: quote.ask, atr: Number(signal.atr.toPrecision(4)),
             burstInAtr: Number(signal.moveAtr.toFixed(2)), volumeAgainstUsual: Number(signal.volumeRatio.toFixed(2)),
