@@ -4,7 +4,7 @@
 // The section stays hidden while passes are off on the server.
 window.botPassesUI = (() => {
     const $ = id => document.getElementById(id), el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
-    const PLANS = { day: "يوم", week: "أسبوع" }, STATES = { unused: "لم يُفعّل", active: "يعمل", expired: "انتهى وحده", revoked: "ألغيته" };
+    const PLANS = { trial: "تجربة يوم", day: "يوم", week: "أسبوع" }, STATES = { unused: "لم يُفعّل", active: "يعمل", expired: "انتهى وحده", revoked: "ألغيته" };
     const KINDS = { real: "حقيقي", demo: "تجريبي" }, LOCKS = { switch: "تفعيله من إعدادات الخادم", licence: "رقم الترخيص في إعدادات الخادم", demo: "نجاح الحساب التجريبي في شروط الاختبار" };
     const REFRESH_MS = 60_000, OFF = 404;
     let session = 0, timer, busy = false;
