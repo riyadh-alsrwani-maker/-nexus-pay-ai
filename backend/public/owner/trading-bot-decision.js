@@ -9,6 +9,7 @@ window.tradingBotDecision = (() => {
         "the account fell 15% from its highest, so it waits for the owner": "نزل رصيد الحساب 15% عن أعلى مستوى، فتوقفت الصفقات الجديدة. راجع النتائج، ثم أوقف البوت وشغّله ليبدأ من جديد.",
         "late candle": "وصلت الأسعار متأخرة، فانتظر الشمعة التالية.",
         "a trade is already open": "توجد صفقة أو أمر لم ينته بعد، فلا يفتح غيره.",
+        "a trade the other way is open": "توجد صفقة مفتوحة بالاتجاه المعاكس، فلا يفتح ضدها.",
         "resting after the last trade": "ظهرت فرصة، لكنه في استراحة قصيرة بعد آخر صفقة أو قرار.",
         "this kind of trade lost twice in a row, so it rests": "ظهرت فرصة من نوع خسر مرتين ورا بعض، فيرتاح منه نصف ساعة.",
         "no fresh price": "ظهرت فرصة، لكن لم يصل سعر حديث من MT5.",
