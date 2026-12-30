@@ -156,7 +156,7 @@
             const next = await call("size", { code: current, ...sizeOf(form) });
             if (current === code) {
                 show(next);
-                $("size-saved").textContent = `صار العدد ${next.contracts}. اكتب العدد نفسه في Contracts داخل MT5.`;
+                $("size-saved").textContent = `صار العدد ${next.contracts} من الصفقة القادمة.`;
             }
         } catch (error) { say(error); }
         button.disabled = false;
