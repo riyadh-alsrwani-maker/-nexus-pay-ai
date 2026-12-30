@@ -8,6 +8,7 @@ const { analyzeMt5 } = require("./mt5Analysis");
 const { momentumSignal, momentumPlan, pricedPlan } = require("./mt5Momentum");
 const { patternSides } = require("./mt5Patterns");
 const { scalpSignals } = require("./mt5Scalp");
+const { WAYS, carryAsia } = require("./mt5AsiaPaper");
 
 const MINUTE = 60, HISTORY = 300, ANALYSIS_BARS = 100;
 const VIDEO = Object.freeze({ look: 48, atrBars: 192, sweepAtr: 0.3 });
@@ -54,7 +55,8 @@ function carry(trade, bar) {
     return { stop: direction * (worst - trade.stop) > 0 ? worst : trade.stop };
 }
 
-function createShadow({ db, account, clock = Date.now, restSeconds }) {
+// asia: a session breakout of its own (see mt5SessionBreakout.js). With it, both ways out of that breakout are compared too.
+function createShadow({ db, account, clock = Date.now, restSeconds, asia = null }) {
     db.exec(`CREATE TABLE IF NOT EXISTS mt5_shadow_trades (
         id INTEGER PRIMARY KEY, account TEXT NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, side TEXT NOT NULL,
         opened INTEGER NOT NULL, entry REAL NOT NULL, stop REAL NOT NULL, target REAL NOT NULL, risk REAL NOT NULL, spread REAL NOT NULL,
@@ -85,7 +87,8 @@ function createShadow({ db, account, clock = Date.now, restSeconds }) {
             let { stop, seen } = trade, exit;
             for (const bar of candles) {
                 if (bar.time <= seen) continue;
-                const step = carry({ ...trade, stop }, bar);
+                const step = WAYS.includes(trade.strategy)
+                    ? carryAsia({ ...trade, stop }, bar, history.get(symbol).filter(item => item.time <= bar.time)) : carry({ ...trade, stop }, bar);
                 seen = bar.time;
                 if (step.exit !== undefined) { exit = step.exit; break; }
                 stop = step.stop;
@@ -106,7 +109,9 @@ function createShadow({ db, account, clock = Date.now, restSeconds }) {
     const step = db.transaction((symbol, candles, quote) => {
         const bars = remember(symbol, candles), bar = bars.at(-1).time;
         advance(symbol, candles);
+        const broken = asia && marketOf(symbol) === "gold" ? asia.observe(candles) : null; // it has to see every candle
         if (!quote) return;
+        for (const way of broken ? WAYS : []) enter(way, symbol, momentumPlan(broken, quote), quote, bar);
         const burst = momentumSignal(candles);
         if (burst) enter("momentum", symbol, momentumPlan(burst, quote), quote, bar);
         for (const signal of marketOf(symbol) === "gold" ? scalpSignals(candles) : []) enter(signal.rule, symbol, momentumPlan(signal, quote), quote, bar);
