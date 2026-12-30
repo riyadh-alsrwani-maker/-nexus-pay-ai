@@ -110,7 +110,7 @@ test("customers never copy it and it does not count towards a real account", t =
 
 test("up to four trades may be open at once when the setting says so, one new trade every five minutes", t => {
     assert.deepEqual(parseHighRisk("every5:5:10:4"), { stop: 5, target: 10, every: 5, open: 4 });
-    for (const bad of ["5:10:4", "every5:5:10:1", "every5:5:10:5", "every5:5:10:"]) assert.throws(() => parseHighRisk(bad), RangeError, bad);
+    for (const bad of ["5:10:4", "every5:5:10:1", "every5:5:10:5", "every5:5:10:", "every5:5:10:4-3", "every5:5:10:4-11", "5:10:4-10"]) assert.throws(() => parseHighRisk(bad), RangeError, bad);
     const { state, main, report, fill, close } = open(t, { setting: "every5:5:10:4" }), orders = [];
     for (let i = 0; i < 4; i++) {
         assert.equal(report(), "paced sell order queued");

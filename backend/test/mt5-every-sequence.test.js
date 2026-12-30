@@ -77,7 +77,7 @@ function explore(most, allowed = most) {
     return { seen, tried };
 }
 
-for (const most of [1, 4]) test(`no order of events opens more than ${most} gold trade${most > 1 ? "s" : ""}`, t => {
+for (const most of [1, 4, 10]) test(`no order of events opens more than ${most} gold trade${most > 1 ? "s" : ""}`, t => {
     const { seen, tried } = explore(most), states = [...seen.keys()].map(key => JSON.parse(key));
     assert.equal(Math.max(...states.map(state => state.open)), most, "the walk must reach the limit itself");
     assert.ok(states.some(state => state.lost) && states.some(state => state.halted) && states.some(state => state.buys && state.sells));
