@@ -46,14 +46,16 @@ test("only the names of known errors come out, never the provider's own text", a
     }
 });
 
-test("refused probes do not use up the day's requests, answered probes and refused questions do", async () => {
-    const refused = setup(refusal("invalid_request_error", LOW_CREDIT)), answered = setup(() => Response.json({ content: [{ type: "text", text: "OK" }] }));
+test("a refusal for lack of credit and a refused probe do not use up the day's requests, other refused questions do", async () => {
+    const refused = setup(refusal("invalid_request_error", LOW_CREDIT)), other = setup(refusal("rate_limit_error", "slow down", 429)), answered = setup(() => Response.json({ content: [{ type: "text", text: "OK" }] }));
     try {
         for (let i = 0; i < 10; i++) assert.match((await refused.probe()).message, /credit too low/);
         assert.equal(refused.used(), 0);
-        await assert.rejects(refused.providers.anthropic.generate("a question"), /HTTP 400/);
-        assert.equal(refused.used(), 1);
+        for (let i = 0; i < 10; i++) await assert.rejects(refused.providers.anthropic.generate("a question"), /credit too low/);
+        assert.equal(refused.used(), 0);
+        await assert.rejects(other.providers.anthropic.generate("a question"), /HTTP 429/);
+        assert.equal(other.used(), 1);
         await answered.probe();
         assert.equal(answered.used(), 1);
-    } finally { refused.close(); answered.close(); }
+    } finally { refused.close(); other.close(); answered.close(); }
 });
