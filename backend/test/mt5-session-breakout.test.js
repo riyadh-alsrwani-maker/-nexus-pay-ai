@@ -53,6 +53,13 @@ test("a break that is seen late is not traded, and the day is over", () => {
     assert.deepEqual(replay(bars.slice(gap), breakout), []);
 });
 
+test("a break against the move of the last twelve hours is not traded, and one with it is", () => {
+    const night = { from: at(-6), until: at(18) }; // the evening before is part of the move
+    const start = level => time => (time < at(1) ? level : up(time));
+    assert.equal(replay(day({ ...night, move: start(4008) })).length, 0, "the price fell before this upward break");
+    assert.deepEqual(replay(day({ ...night, move: start(3992) })).map(([time, { side }]) => [time, side]), [[at(9, 44), "buy"]]);
+});
+
 function desk(t, setting) {
     const state = { now: 0, questions: [] }, db = new Database(":memory:");
     const runtime = { activeOwnerId: () => 1, ready: () => true, submit: (_owner, _agent, text) => "task-" + state.questions.push(text),

@@ -21,6 +21,17 @@ test("the published bot keeps the real account locked and holds no account numbe
     assert.equal(input("SharedSecret"), '""');
 });
 
+test("the bot works with its defaults: only the key has to be entered", () => {
+    assert.deepEqual(["Contracts", "MaxLossAtStop", "MaxDailyLossPercent", "TrailWithCandle"].map(input), ["100", "200.0", "LOSS_5", "false"]);
+    assert.match(bot, /botLogin = ExecutionLogin > 0 \? ExecutionLogin : AccountInfoInteger\(ACCOUNT_LOGIN\)/);
+});
+
+test("the key is kept for each account and never written to the chart or the log", () => {
+    assert.match(bot, /"miracle-key-" \+ IntegerToString\(botLogin\)/);
+    for (const line of bot.split("\n").filter(text => /\b(Print|PrintFormat|Comment|Tell|Alert)\(/.test(text))) assert.doesNotMatch(line, /botSecret|SavedKey|\bpasted\b|, SharedSecret/);
+    assert.equal(bot.match(/\bSharedSecret\b(?!:)/g).length, 2, "the input and the one place that reads it");
+});
+
 test("the owner page offers the version that the bot file holds", () => {
     const version = bot.match(/^#property version\s+"([\d.]+)"/m)[1];
     assert.ok(read("index.html").includes('download="MiracleMT5Setup-' + version + '.mq5"'));
