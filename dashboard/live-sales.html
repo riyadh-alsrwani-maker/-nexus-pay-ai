@@ -1,0 +1,42 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Miracle Live Sales Command Center</title><style>
+body{margin:0;background:#05070d;color:#e8ecf4;font-family:system-ui,Tahoma,sans-serif}
+header{display:flex;justify-content:space-between;padding:16px 22px;border-bottom:1px solid #1b2338}
+.badge{background:#f5c542;color:#111;padding:4px 12px;border-radius:20px;font-weight:800}
+main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:18px}
+.card{background:#0b101d;border:1px solid #1b2338;border-radius:16px;padding:18px}
+.big{font-size:64px;font-weight:900;color:#7CFC9B}.muted{color:#8b96b0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.num{font-size:28px;font-weight:800}canvas{width:100%;height:360px}
+li{margin:10px 0}.store{display:flex;justify-content:space-between;margin:10px 0}
+@media(max-width:900px){main{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}.big{font-size:42px}}
+</style></head><body>
+<header><div><b>Miracle Live Sales</b><div class="muted">سلة · زد · Shopify</div></div><span class="badge">DEMO محاكاة</span></header>
+<main><section class="card"><div class="muted">مبيعات اليوم (تجريبية)</div><div class="big" id="sales">0 ر.س</div>
+<canvas id="globe" width="900" height="360"></canvas>
+<div class="grid"><div><div class="muted">الطلبات</div><div class="num" id="orders">0</div></div>
+<div><div class="muted">متوسط الطلب</div><div class="num" id="avg">0</div></div>
+<div><div class="muted">آخر دقيقة</div><div class="num" id="last">0</div></div>
+<div><div class="muted">متاجر متصلة</div><div class="num">0 / 3</div></div></div></section>
+<aside><section class="card"><h3>نشاط المتاجر</h3><div id="stores"></div></section>
+<section class="card" style="margin-top:16px"><h3>طلبات حديثة DEMO</h3><ul id="recent"></ul></section></aside></main>
+<script>
+const cities=[["الرياض",.58,.42],["جدة",.54,.46],["دبي",.63,.40],["الكويت",.60,.36],["الدوحة",.62,.42]];
+const amounts=[149,299,199,99,249,149,299,99,199,249,149,99];let i=0,total=0;
+const cv=document.getElementById('globe'),ctx=cv.getContext('2d');
+function draw(){ctx.clearRect(0,0,900,360);ctx.strokeStyle='#23406e';
+for(let r=40;r<170;r+=32){ctx.beginPath();ctx.arc(450,180,r,0,7);ctx.stroke()}
+for(let a=0;a<12;a++){ctx.beginPath();ctx.ellipse(450,180,170,40+a*11,0,0,7);ctx.stroke()}
+cities.forEach((c,j)=>{const x=450+(c[1]-.58)*900,y=60+c[2]*360;ctx.fillStyle='#7CFC9B';
+ctx.beginPath();ctx.arc(x,y,j===i%5?7:4,0,7);ctx.fill();ctx.fillStyle='#cfe3ff';ctx.fillText(c[0],x+10,y)});}
+function tick(){if(i>=amounts.length)return;const a=amounts[i],c=cities[i%5];total+=a;i++;
+document.getElementById('sales').textContent=total.toLocaleString('ar-SA')+' ر.س';
+document.getElementById('orders').textContent=i;
+document.getElementById('avg').textContent=Math.round(total/i)+' ر.س';
+document.getElementById('last').textContent='1 طلب';
+const li=document.createElement('li');li.textContent='DEMO · '+c[0]+' · '+a+' ر.س';
+const ul=document.getElementById('recent');ul.prepend(li);while(ul.children.length>8)ul.lastChild.remove();draw();}
+document.getElementById('stores').innerHTML=['سلة Salla','زد Zid','Shopify'].map(s=>
+'<div class="store"><span>'+s+'</span><span class="muted">غير متصل · Dry-run</span></div>').join('');
+draw();tick();setInterval(tick,1400);
+</script></body></html>
