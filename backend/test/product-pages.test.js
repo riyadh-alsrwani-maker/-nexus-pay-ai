@@ -1,0 +1,3 @@
+"use strict";const test=require("node:test");const assert=require("node:assert");const {listProductPages}=require("../services/miracleCommerce/productPages");const fs=require("fs");const path=require("path");
+test("product pages are honest drafts",()=>{const p=listProductPages();assert.ok(p.length>=14);assert.ok(p.every(x=>x.status.startsWith("draft")&&!x.profitPromise&&!x.fakeReviews&&!x.fakeCountdown));assert.ok(p.some(x=>x.sku==="NEXUS-PRO-500"&&x.price===500&&x.currency==="USD"));});
+test("html has risk and supplier gates",()=>{const h=fs.readFileSync(path.join(__dirname,"../../dashboard/product-pages.html"),"utf8");assert.match(h,/لا وعود ربح/);assert.match(h,/مورد موثوق/);assert.doesNotMatch(h,/countdown|تقييمات العملاء ★/i);});
