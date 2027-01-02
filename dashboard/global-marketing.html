@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030712">
+<title>Miracle 2027 — التسويق العالمي</title>
+<style>
+:root{
+ --bg:#02040c;--ink:#f4f8ff;--mut:#93a7c9;--line:rgba(148,197,255,.16);
+ --glass:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));
+ --cy:#22d3ee;--vi:#a78bfa;--gr:#34d399;--go:#fbbf24;--pk:#f472b6;
+ --r:26px;--shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.09);
+}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);background:var(--bg);overflow-x:hidden;
+ font-family:Inter,system-ui,"Segoe UI",Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.aurora{position:fixed;inset:-20%;z-index:-3;filter:blur(70px);opacity:.75;pointer-events:none;
+ background:
+ radial-gradient(42% 34% at 82% 8%,rgba(34,211,238,.34),transparent 65%),
+ radial-gradient(38% 32% at 8% 4%,rgba(167,139,250,.30),transparent 65%),
+ radial-gradient(44% 38% at 52% 108%,rgba(52,211,153,.22),transparent 65%),
+ radial-gradient(26% 22% at 96% 72%,rgba(244,114,182,.16),transparent 65%);
+ animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+.gridbg{position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.5;
+ background-image:linear-gradient(rgba(148,197,255,.045) 1px,transparent 1px),
+ linear-gradient(90deg,rgba(148,197,255,.045) 1px,transparent 1px);background-size:46px 46px;
+ mask-image:radial-gradient(85% 70% at 50% 22%,#000,transparent)}
+.noise{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;
+ background-image:radial-gradient(rgba(255,255,255,.8) .5px,transparent .6px);background-size:5px 5px}
+.wrap{max-width:1500px;margin:auto;padding:clamp(16px,3vw,38px)}
+/* header */
+header{position:sticky;top:14px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;
+ padding:14px 18px;border:1px solid var(--line);border-radius:22px;background:rgba(6,12,28,.58);
+ backdrop-filter:blur(22px) saturate(150%);box-shadow:var(--shadow)}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.logo{width:52px;height:52px;flex:0 0 auto;border-radius:16px;display:grid;place-items:center;
+ font-size:27px;font-weight:950;color:#03131f;background:conic-gradient(from 210deg,var(--cy),var(--gr),var(--vi),var(--cy));
+ box-shadow:0 0 0 1px rgba(255,255,255,.25) inset,0 0 38px rgba(34,211,238,.45)}
+.brand h1{margin:0;font-size:clamp(19px,2.4vw,28px);letter-spacing:-.02em;white-space:nowrap}
+.brand h1 span{background:linear-gradient(90deg,var(--cy),var(--vi),var(--gr));
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{color:var(--mut);display:block;margin-top:2px;font-size:12.5px}
+.pills{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;
+ padding:8px 14px;font-size:13px;background:rgba(255,255,255,.04);font-variant-numeric:tabular-nums}
+.demo{border:0;font-weight:900;color:#221503;background:linear-gradient(90deg,#fde68a,var(--go));
+ box-shadow:0 8px 28px rgba(251,191,36,.28)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--gr);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}50%{box-shadow:0 0 0 8px rgba(52,211,153,0)}}
+/* layout */
+section{margin-top:20px}
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,.85fr);gap:20px}
+.card{position:relative;border:1px solid var(--line);border-radius:var(--r);padding:clamp(18px,2.4vw,30px);
+ background:var(--glass);backdrop-filter:blur(20px) saturate(140%);box-shadow:var(--shadow);overflow:hidden}
+.card:before{content:"";position:absolute;inset:0 0 auto;height:1px;
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent)}
+.card h2{margin:0 0 6px;font-size:19px}.card .hint{color:var(--mut);font-size:13px;line-height:1.8}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{opacity:1;transform:none}
+.globeCard{min-height:640px;display:flex;flex-direction:column}
+.eyebrow{color:var(--cy);font-size:12px;font-weight:900;letter-spacing:.16em}
+.heroTitle{font-size:clamp(30px,4.6vw,58px);line-height:1.12;margin:10px 0 8px;letter-spacing:-.03em}
+.heroTitle span{background:linear-gradient(90deg,#a5f3fc,var(--cy),var(--vi),#6ee7b7);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+#globeWrap{position:relative;flex:1;min-height:390px;margin-top:4px;cursor:grab;touch-action:pan-y}
+#globeWrap:active{cursor:grabbing}
+canvas{width:100%;height:100%;display:block}
+.tag{position:absolute;bottom:10px;inset-inline-start:10px;color:var(--mut);font-size:12px;
+ border:1px solid var(--line);border-radius:999px;padding:7px 12px;background:rgba(2,6,23,.55);backdrop-filter:blur(12px)}
+.cityChip{position:absolute;top:10px;inset-inline-end:10px;border:1px solid rgba(52,211,153,.4);
+ color:#a7f3d0;border-radius:999px;padding:7px 12px;font-size:12.5px;background:rgba(2,20,14,.55);backdrop-filter:blur(12px)}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.kpi{transition:transform .35s ease,border-color .35s ease}
+.kpi:hover{transform:translateY(-5px);border-color:rgba(125,211,252,.45)}
+.kpi .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:950;
+ color:#04111f;background:linear-gradient(135deg,var(--cy),var(--gr));box-shadow:0 10px 26px rgba(34,211,238,.3)}
+.kpi:nth-child(2) .ic{background:linear-gradient(135deg,var(--vi),var(--pk))}
+.kpi:nth-child(3) .ic{background:linear-gradient(135deg,#fde68a,var(--go))}
+.kpi:nth-child(4) .ic{background:linear-gradient(135deg,#6ee7b7,var(--cy))}
+.kpi b{display:block;font-size:clamp(34px,4vw,52px);line-height:1.05;margin:14px 0 4px;
+ font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.kpi small{color:var(--mut);line-height:1.7;display:block}
+/* regions */
+.region{padding:15px 0;border-bottom:1px solid rgba(148,197,255,.1)}
+.region:last-of-type{border:0}
+.rTop{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.rTop b{font-size:16px}.rTop span{color:var(--mut);font-size:12.5px;text-align:end}
+.bar{height:9px;border-radius:99px;background:rgba(148,197,255,.12);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;border-radius:99px;transition:width 1.4s cubic-bezier(.2,.8,.2,1);
+ background:linear-gradient(90deg,var(--cy),var(--vi),var(--gr));box-shadow:0 0 18px rgba(34,211,238,.55)}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.step{padding:20px;border-radius:22px;border:1px solid var(--line);background:rgba(2,6,23,.38);
+ transition:transform .35s ease,border-color .35s ease}
+.step:hover{transform:translateY(-5px);border-color:rgba(167,139,250,.5)}
+.step .n{font-size:13px;font-weight:950;color:var(--cy);letter-spacing:.14em}
+.step h3{margin:10px 0 6px;font-size:16.5px}.step p{margin:0;color:var(--mut);font-size:13px;line-height:1.85}
+/* table */
+.tblWrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:640px;font-size:14px}
+th{color:var(--mut);font-weight:700;text-align:right;padding:12px 10px;border-bottom:1px solid var(--line)}
+td{padding:15px 10px;border-bottom:1px solid rgba(148,197,255,.09);vertical-align:middle}
+tr:last-child td{border:0}tbody tr{transition:background .25s}tbody tr:hover{background:rgba(125,211,252,.05)}
+.state{border:1px solid rgba(34,211,238,.4);color:#a5f3fc;border-radius:999px;padding:4px 12px;font-size:12px;white-space:nowrap}
+.state.gold{border-color:rgba(251,191,36,.45);color:#fde68a}
+.state.green{border-color:rgba(52,211,153,.45);color:#a7f3d0}
+/* departments */
+.depts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dept{transition:transform .35s ease,border-color .35s ease}
+.dept:hover{transform:translateY(-6px);border-color:rgba(125,211,252,.45)}
+.dept .ic{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;font-size:20px;font-weight:950;
+ color:#04111f;background:linear-gradient(135deg,var(--cy),var(--vi));box-shadow:0 12px 30px rgba(103,232,249,.28)}
+.dept:nth-child(2) .ic{background:linear-gradient(135deg,var(--pk),var(--vi))}
+.dept:nth-child(3) .ic{background:linear-gradient(135deg,#93c5fd,var(--cy))}
+.dept:nth-child(4) .ic{background:linear-gradient(135deg,#fde68a,var(--go))}
+.dept:nth-child(5) .ic{background:linear-gradient(135deg,#6ee7b7,var(--gr))}
+.dept:nth-child(6) .ic{background:linear-gradient(135deg,#c4b5fd,#818cf8)}
+.dept h3{margin:16px 0 7px;font-size:18px}.dept p{margin:0;color:var(--mut);font-size:13.5px;line-height:1.95}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.chips span{font-size:11.5px;color:#c7d7f2;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:rgba(255,255,255,.035)}
+/* governance */
+.gov{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.rule{padding:18px;border-radius:20px;border:1px solid var(--line);background:rgba(2,6,23,.38)}
+.rule b{display:block;font-size:14.5px;margin-bottom:6px}.rule span{color:var(--mut);font-size:12.5px;line-height:1.8}
+.notice{border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.08);color:#fde68a;
+ border-radius:20px;padding:16px 20px;line-height:1.9;font-size:14px}
+footer{text-align:center;color:var(--mut);font-size:12.5px;padding:30px 10px 8px;line-height:2}
+@media(max-width:1100px){.hero{grid-template-columns:1fr}.globeCard{min-height:auto}
+ .kpis{grid-template-columns:repeat(2,1fr)}.depts{grid-template-columns:repeat(2,1fr)}
+ .pipe{grid-template-columns:repeat(2,1fr)}.gov{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){header{flex-direction:column;align-items:flex-start;top:8px}
+ .brand h1{white-space:normal}.kpis,.depts,.pipe,.gov{grid-template-columns:1fr}
+ #globeWrap{min-height:320px}.pill{font-size:12px;padding:7px 11px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="aurora"></div><div class="gridbg"></div><div class="noise"></div>
+<div class="wrap">
+<header>
+ <div class="brand"><div class="logo">M</div>
+  <div><h1>Miracle <span>Global Marketing</span> · 2027</h1>
+  <small>إدارة · تسويق عالمي · IT · محاسبة · جمارك وشحن وموردون</small></div></div>
+ <div class="pills">
+  <span class="pill"><span class="dot"></span>أتمتة روتينية 100%</span>
+  <span class="pill demo">DEMO — محاكاة، لا نشر ولا إعلانات حقيقية</span>
+  <span class="pill" id="clock">--:--:--</span>
+ </div>
+</header>
+
+<section class="hero">
+ <div class="card globeCard reveal">
+  <div class="eyebrow">GLOBAL COMMAND · مركز القيادة العالمي</div>
+  <div class="heroTitle">من الخليج إلى <span>كل العالم</span><br>بوكالة وكلاء ذكية واحدة</div>
+  <div class="hint">اسحب الكرة الأرضية لتدويرها. النقاط النابضة مدن إطلاق مخططة في المحاكاة، وليست مبيعات أو طلبات حقيقية.</div>
+  <div id="globeWrap"><canvas id="globe" aria-label="كرة أرضية تفاعلية"></canvas>
+   <div class="cityChip" id="cityChip">الرياض · مركز الإطلاق</div>
+   <div class="tag">DEMO · مدن إطلاق مخططة</div></div>
+ </div>
+ <div class="card reveal">
+  <h2>جاهزية المناطق</h2>
+  <div class="hint">نسب تخطيطية لعرض التصميم وتسلسل الإطلاق، ليست مبيعات ولا وعود دخل.</div>
+  <div id="regions"></div>
+  <div class="notice" style="margin-top:16px">الإطلاق على مراحل: الخليج أولاً، ثم أوروبا، ثم أمريكا وآسيا وأوقيانوسيا — مع استثناء الدول الخاضعة لعقوبات والمنتجات المحظورة والمقلدة.</div>
+ </div>
+</section>
+
+<section class="kpis">
+ <div class="card kpi reveal"><div class="ic">27</div><b data-count="27">0</b><small>دولة مستهدفة على مراحل بلغاتها وعملاتها وخصوصيتها</small></div>
+ <div class="card kpi reveal"><div class="ic">AI</div><b data-count="36">0</b><small>وكيل متخصص في الإدارة والتسويق وIT والمحاسبة والدعم</small></div>
+ <div class="card kpi reveal"><div class="ic">18</div><b data-count="18">0</b><small>مسودة حملة جاهزة تنتظر موافقة المالك وحسابات متصلة</small></div>
+ <div class="card kpi reveal"><div class="ic">%</div><b><span data-count="100">0</span>%</b><small>أتمتة العمل الروتيني، والتصعيد للمال والنشر والعقود فقط</small></div>
+</section>
+
+<section class="card reveal">
+ <h2>خط الأتمتة من الفكرة إلى القياس</h2>
+ <div class="hint">كل مرحلة ينفذها وكلاء متخصصون، وبوابات المالك تحمي المال والنشر والامتثال.</div>
+ <div class="pipe" style="margin-top:18px">
+  <div class="step"><div class="n">01</div><h3>اكتشاف</h3><p>بحث سوق وطلب ومنافسة لكل دولة، واختيار منتجات أصلية أو مرخصة.</p></div>
+  <div class="step"><div class="n">02</div><h3>توطين</h3><p>ترجمة وتكييف ثقافي وتسعير بالعملة المحلية ومراجعة ناطق أصلي.</p></div>
+  <div class="step"><div class="n">03</div><h3>إنتاج</h3><p>قصص وفيديو وتصميم وصفحات منتجات وSEO بلا ادعاءات مضللة.</p></div>
+  <div class="step"><div class="n">04</div><h3>نشر بموافقة</h3><p>مسودات للقنوات والمتاجر، ولا نشر أو إنفاق حقيقي دون موافقة المالك.</p></div>
+  <div class="step"><div class="n">05</div><h3>قياس وتحسين</h3><p>إيقاف إنفاق بلا طلبات، ولا توسع قبل 30 طلباً، وتحسين مستمر بالأدلة.</p></div>
+ </div>
+</section>
+
+<section class="card reveal">
+ <h2>حملات كمسودات</h2>
+ <div class="hint">حالات تخطيطية داخل المحاكاة حتى تتصل سلة وزد وShopify وحسابات التسويق.</div>
+ <div class="tblWrap"><table>
+  <thead><tr><th>الحملة</th><th>المنطقة</th><th>القناة</th><th>اللغة/العملة</th><th>الحالة</th></tr></thead>
+  <tbody>
+   <tr><td><b>قوالب محتوى عربية</b></td><td>الخليج</td><td>سلة · زد</td><td>عربي · SAR</td><td><span class="state">مسودة</span></td></tr>
+   <tr><td><b>لوحة متابعة الوكلاء</b></td><td>أوروبا</td><td>Shopify</td><td>DE/FR · EUR</td><td><span class="state gold">توطين</span></td></tr>
+   <tr><td><b>مسلسلات قصيرة أصلية</b></td><td>أمريكا</td><td>YouTube · TikTok</td><td>EN/ES · USD</td><td><span class="state green">حقوق أصلية</span></td></tr>
+   <tr><td><b>دليل مخاطر التداول التعليمي</b></td><td>آسيا</td><td>SEO · محتوى</td><td>JA/KO · JPY/KRW</td><td><span class="state gold">مراجعة ناطق</span></td></tr>
+   <tr><td><b>حزمة أدوات Miracle</b></td><td>أوقيانوسيا</td><td>Shopify</td><td>EN · AUD/NZD</td><td><span class="state">مسودة</span></td></tr>
+  </tbody>
+ </table></div>
+</section>
+
+<section class="depts">
+ <div class="card dept reveal"><div class="ic">إ</div><h3>الإدارة</h3><p>رأس الهرم يضع الأهداف وحدود المخاطر، والإدارة تنسق المشاريع والمهام والموافقات والتقرير اليومي.</p>
+  <div class="chips"><span>أهداف</span><span>مشاريع</span><span>موافقات</span><span>تقارير</span></div></div>
+ <div class="card dept reveal"><div class="ic">ت</div><h3>التسويق العالمي</h3><p>بحث سوق وجماهير وقنوات ومحتوى وقصص وفيديو وSEO وشراكات بإفصاح وقياس وتحسين.</p>
+  <div class="chips"><span>محتوى</span><span>إعلانات مسودة</span><span>SEO</span><span>بريد بموافقة</span></div></div>
+ <div class="card dept reveal"><div class="ic">IT</div><h3>تقنية المعلومات</h3><p>بنية وأتمتة ومراقبة وأمن ونسخ احتياطي مشفر وحوادث وبوابة جودة وتكاملات API.</p>
+  <div class="chips"><span>أمن</span><span>مراقبة</span><span>جودة</span><span>API</span></div></div>
+ <div class="card dept reveal"><div class="ic">ح</div><h3>المحاسبون</h3><p>ميزانيات حملات وفواتير بضريبة كل دولة وضرائب دولية وتسويات منصات وأرباح وخسائر.</p>
+  <div class="chips"><span>ميزانيات</span><span>VAT</span><span>تسويات</span><span>تنبيهات</span></div></div>
+ <div class="card dept reveal"><div class="ic">ش</div><h3>جمارك وشحن وموردون</h3><p>تصنيف ورسوم ومستندات واختيار ناقل وتتبع وتحقق موردين وجودة وحقوق قبل أي شراء.</p>
+  <div class="chips"><span>جمارك</span><span>شحن</span><span>موردون</span><span>إرجاع دولي</span></div></div>
+ <div class="card dept reveal"><div class="ic">د</div><h3>امتثال ودعم</h3><p>خصوصية GDPR وغيرها وموافقات تسويقية وحظر ادعاءات الربح المضمون ودعم متعدد اللغات.</p>
+  <div class="chips"><span>GDPR</span><span>حقوق</span><span>دعم</span><span>تدقيق</span></div></div>
+</section>
+
+<section class="card reveal">
+ <h2>حوكمة تحمي المشروع</h2>
+ <div class="gov" style="margin-top:16px">
+  <div class="rule"><b>إيقاف الإنفاق</b><span>إنفاق بلا طلبات يوقف الحملة تلقائياً.</span></div>
+  <div class="rule"><b>لا توسع مبكر</b><span>لا توسع قبل 30 طلباً وبيانات كافية.</span></div>
+  <div class="rule"><b>بريد بموافقة</b><span>مشتركون وافقوا صراحة فقط، بلا سبام.</span></div>
+  <div class="rule"><b>إفصاح العمولات</b><span>الشراكات والعمولات معلنة بوضوح دائماً.</span></div>
+  <div class="rule"><b>بوابة المالك</b><span>المال والنشر والعقود والحذف بموافقة صريحة.</span></div>
+ </div>
+</section>
+
+<footer>Miracle Global Marketing Project · 2027 Interface · Dry-run حتى تتصل المتاجر والحسابات ويوافق المالك على النشر والإنفاق الحقيقي.<br>لا أرقام مبيعات حقيقية في هذه اللوحة، ولا وعود دخل.</footer>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* clock */
+function clock(){$("clock").textContent=new Date().toLocaleTimeString("en-GB");}
+clock();setInterval(clock,1000);
+/* reveal */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.12});
+document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
+/* counters */
+document.querySelectorAll("[data-count]").forEach(el=>{
+ const target=+el.dataset.count;if(reduced){el.textContent=target;return;}
+ const t0=performance.now(),dur=1500;
+ (function tick(t){const p=Math.min(1,(t-t0)/dur),ease=1-Math.pow(1-p,3);
+  el.textContent=Math.round(target*ease);if(p<1)requestAnimationFrame(tick);})(t0);
+});
+/* regions */
+const regions=[
+ ["الخليج","سلة · زد · عربي · SAR",82],["أوروبا","Shopify · GDPR · EUR/GBP",64],
+ ["أمريكا","USD · خصوصية ولايات · EN/ES",45],["آسيا","JA/KO · دفع محلي",36],
+ ["أوقيانوسيا","AUD/NZD · GST",30]];
+$("regions").innerHTML=regions.map(([n,m,v])=>
+ `<div class="region"><div class="rTop"><b>${n}</b><span>${m} · ${v}%</span></div>
+  <div class="bar"><i data-w="${v}"></i></div></div>`).join("");
+requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll(".bar i").forEach(i=>i.style.width=i.dataset.w+"%"),250));
+/* interactive globe */
+const cities=[
+ {name:"الرياض",lat:24.71,lon:46.68,hub:true},{name:"دبي",lat:25.20,lon:55.27},
+ {name:"لندن",lat:51.51,lon:-.13},{name:"برلين",lat:52.52,lon:13.41},
+ {name:"باريس",lat:48.86,lon:2.35},{name:"أمستردام",lat:52.37,lon:4.90},
+ {name:"مدريد",lat:40.42,lon:-3.70},{name:"نيويورك",lat:40.71,lon:-74.01},
+ {name:"لوس أنجلوس",lat:34.05,lon:-118.24},{name:"سنغافورة",lat:1.35,lon:103.82},
+ {name:"طوكيو",lat:35.68,lon:139.69},{name:"سيدني",lat:-33.87,lon:151.21}];
+let rot=-.75,dragging=false,lastX=0,vel=reduced?0:.0016,pulseIdx=0;
+const pulses=[];
+const wrap=$("globeWrap");
+wrap.addEventListener("pointerdown",e=>{dragging=true;lastX=e.clientX;wrap.setPointerCapture(e.pointerId);});
+wrap.addEventListener("pointermove",e=>{if(!dragging)return;const dx=e.clientX-lastX;lastX=e.clientX;rot+=dx*.006;vel=dx*.00004;});
+["pointerup","pointercancel"].forEach(ev=>wrap.addEventListener(ev,()=>dragging=false));
+setInterval(()=>{const city=cities[pulseIdx++%cities.length];
+ pulses.push({city,born:performance.now()});if(pulses.length>14)pulses.shift();
+ $("cityChip").textContent=city.name+" · إطلاق مخطط DEMO";},2100);
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+ const w=Math.max(320,Math.round(r.width*d)),h=Math.max(300,Math.round(r.height*d));
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}return d;}
+function project(lat,lon,cx,cy,R){const phi=lat*Math.PI/180,lam=lon*Math.PI/180+rot;
+ const x=Math.cos(phi)*Math.sin(lam),y=Math.sin(phi),z=Math.cos(phi)*Math.cos(lam);
+ return{x:cx+x*R,y:cy-y*R,z};}
+function draw(now){
+ const cv=$("globe"),d=fit(cv),ctx=cv.getContext("2d"),W=cv.width,H=cv.height;
+ ctx.clearRect(0,0,W,H);
+ const cx=W/2,cy=H/2,R=Math.min(W,H)*.42;
+ /* ambient glow + orbit rings */
+ let g=ctx.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.45);
+ g.addColorStop(0,"rgba(34,211,238,.22)");g.addColorStop(.7,"rgba(167,139,250,.08)");g.addColorStop(1,"transparent");
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R*1.45,0,7);ctx.fill();
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(-.32);
+ ctx.strokeStyle="rgba(125,211,252,.28)";ctx.lineWidth=1*d;
+ ctx.beginPath();ctx.ellipse(0,0,R*1.28,R*.34,0,0,7);ctx.stroke();
+ ctx.strokeStyle="rgba(167,139,250,.20)";
+ ctx.beginPath();ctx.ellipse(0,0,R*1.42,R*.42,0,0,7);ctx.stroke();ctx.restore();
+ /* sphere */
+ g=ctx.createRadialGradient(cx-R*.38,cy-R*.42,R*.08,cx,cy,R);
+ g.addColorStop(0,"rgba(125,211,252,.38)");g.addColorStop(.5,"rgba(15,23,55,.78)");g.addColorStop(1,"rgba(2,6,23,.98)");
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();
+ ctx.strokeStyle="rgba(165,243,252,.65)";ctx.lineWidth=1.4*d;ctx.stroke();
+ /* graticule */
+ ctx.lineWidth=.8*d;
+ for(let lat=-60;lat<=60;lat+=20){ctx.strokeStyle="rgba(125,211,252,.20)";ctx.beginPath();let s=false;
+  for(let lon=-180;lon<=180;lon+=3){const p=project(lat,lon,cx,cy,R);
+   if(p.z<0){s=false;continue;}s?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);s=true;}ctx.stroke();}
+ for(let lon=-180;lon<180;lon+=20){ctx.strokeStyle="rgba(125,211,252,.15)";ctx.beginPath();let s=false;
+  for(let lat=-85;lat<=85;lat+=3){const p=project(lat,lon,cx,cy,R);
+   if(p.z<0){s=false;continue;}s?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);s=true;}ctx.stroke();}
+ /* stylized land dots */
+ ctx.fillStyle="rgba(167,243,208,.6)";
+ for(let lat=-55;lat<=72;lat+=4.5)for(let lon=-168;lon<=180;lon+=4.5){
+  const land=Math.sin((lon+lat*1.7)*.11)+Math.cos((lat-lon*.45)*.16)>.70;if(!land)continue;
+  const p=project(lat,lon,cx,cy,R);if(p.z<=.06)continue;
+  ctx.globalAlpha=.14+p.z*.6;ctx.beginPath();ctx.arc(p.x,p.y,1.35*d,0,7);ctx.fill();}
+ ctx.globalAlpha=1;
+ /* arcs + cities */
+ const hub=project(cities[0].lat,cities[0].lon,cx,cy,R);
+ cities.forEach((c,i)=>{const q=project(c.lat,c.lon,cx,cy,R);if(q.z<=0)return;
+  if(!c.hub&&hub.z>0){ctx.strokeStyle="rgba(52,211,153,.34)";ctx.lineWidth=1.1*d;ctx.beginPath();
+   ctx.moveTo(hub.x,hub.y);
+   ctx.quadraticCurveTo((hub.x+q.x)/2,Math.min(hub.y,q.y)-R*.24,q.x,q.y);ctx.stroke();}
+  const tw=2.6+Math.sin(now/450+i)*1.1;
+  ctx.fillStyle=c.hub?"#fde68a":"#a7f3d0";ctx.shadowColor=c.hub?"#fbbf24":"#34d399";ctx.shadowBlur=16*d;
+  ctx.beginPath();ctx.arc(q.x,q.y,(c.hub?4.6:tw)*d,0,7);ctx.fill();ctx.shadowBlur=0;
+  if(q.z>.35){ctx.fillStyle="rgba(244,248,255,.94)";ctx.font=`600 ${12*d}px system-ui`;
+   ctx.fillText(c.name,q.x+9*d,q.y-8*d);}});
+ /* pulses */
+ pulses.forEach(p=>{const q=project(p.city.lat,p.city.lon,cx,cy,R);if(q.z<=0)return;
+  const age=(now-p.born)/2400;if(age>1)return;
+  ctx.strokeStyle=`rgba(110,231,183,${1-age})`;ctx.lineWidth=1.4*d;
+  ctx.beginPath();ctx.arc(q.x,q.y,(6+age*30)*d,0,7);ctx.stroke();});
+ if(!dragging){rot+=vel;vel+=( (reduced?0:.0016)-vel)*.012;}
+ requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

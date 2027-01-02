@@ -1,0 +1,18 @@
+"use strict";
+const test=require("node:test");const assert=require("node:assert");
+const {LiveSalesCenter}=require("../services/miracleCommerce/liveSales");
+const {createGrowthAgents,LAUNCH_PLAN}=require("../services/miracleCommerce/growthAgents");
+test("demo seed is labelled DEMO with metrics",()=>{const c=new LiveSalesCenter();const s=c.seedDemo();
+ assert.strictEqual(s.mode,"DEMO");assert.ok(s.disclaimer.includes("DEMO"));
+ assert.strictEqual(s.todayOrders,12);assert.ok(s.todaySalesSar>0);assert.ok(s.avgOrderSar>0);
+ assert.strictEqual(s.storesConnected,0);assert.ok(s.locations.length>0);});
+test("real order blocked until platform connected",()=>{const c=new LiveSalesCenter();
+ assert.strictEqual(c.ingest({platform:"shopify",totalSar:149}).ok,false);
+ const c2=new LiveSalesCenter({connected:{shopify:true}});
+ assert.strictEqual(c2.ingest({platform:"shopify",totalSar:149,country:"SA"}).ok,true);
+ assert.strictEqual(c2.snapshot().mode,"LIVE");});
+test("growth agents block misleading claims and gate sensitive",()=>{const g=createGrowthAgents();
+ assert.strictEqual(g.propose("pricing","ربح مضمون","x").ok,false);
+ const p=g.propose("pricing","خصم 10%","تجربة سعر");assert.strictEqual(p.proposal.status,"awaiting_owner_approval");
+ assert.ok(g.dailyPlan({todayOrders:0,avgOrderSar:0}).length>0);
+ assert.ok(LAUNCH_PLAN.note.includes("دون ضمان"));});
