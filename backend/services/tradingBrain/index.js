@@ -12,6 +12,7 @@ const skills = require("./skills");
 const { SkillAgent, createSkillAgents } = require("./skillAgents");
 const improvement = require("./improvement");
 const continuousImprovement = require("./continuousImprovement");
+const proStrategies = require("./proStrategies");
 
 function createTradingBrain(config = {}) {
   const orchestrator = new agents.TradingOrchestrator(config);
@@ -26,9 +27,11 @@ function createTradingBrain(config = {}) {
       mode: "paper",
       liveTradingEnabled: false,
     }),
+    proStrategies: new proStrategies.ProStrategyAgents(config),
+    bankRisk: new proStrategies.BankRiskAgent(config.bankRisk),
     improvementProposals: (stats) =>
       improvement.proposeImprovements({ config: orchestrator.cfg, skillAgents, stats }),
   };
 }
 
-module.exports = { createTradingBrain, ...agents, ...skills, SkillAgent, createSkillAgents, improvement, continuousImprovement };
+module.exports = { createTradingBrain, ...agents, ...skills, SkillAgent, createSkillAgents, improvement, continuousImprovement, proStrategies, ...proStrategies };
