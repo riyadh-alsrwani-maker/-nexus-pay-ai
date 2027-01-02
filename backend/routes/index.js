@@ -24,6 +24,7 @@ const OWNER_ROUTES = Object.freeze([
   { path: "/api/owner/languages", module: "./ownerLanguages", args: "auth" },
   { path: "/api/owner/dropshipping", module: "./ownerDropshipping", args: "auth" },
   { path: "/api/owner/global-marketing", module: "./ownerGlobalMarketing", args: "auth" },
+  { path: "/api/owner/market-opportunities", module: "./ownerMarketOpportunities", args: "auth" },
 ]);
 
 function mountOwnerRoutes(app, ownerAuth, { only, load = require } = {}) {
