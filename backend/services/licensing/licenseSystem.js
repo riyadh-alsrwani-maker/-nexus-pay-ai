@@ -126,6 +126,17 @@ class LicenseSystem {
     this.log("seat_reset", { orderId, reason: reason || "device_change" });
     return { ok: true, license: this.publicView(lic), resetsUsed: recent.length + 1 };
   }
+  snapshot() {
+    return { licenses: [...this.licenses.values()], audit: [...this.audit] };
+  }
+  restore(data = {}) {
+    this.licenses.clear(); this.byOrder.clear(); this.audit = Array.isArray(data.audit) ? data.audit : [];
+    for (const lic of data.licenses || []) {
+      this.licenses.set(lic.codeHash, lic);
+      if (lic.orderId) this.byOrder.set(lic.orderId, lic);
+    }
+    return this;
+  }
 }
 
 class SalesLicenseAgent {
