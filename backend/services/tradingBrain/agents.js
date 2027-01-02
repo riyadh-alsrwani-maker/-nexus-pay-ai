@@ -38,7 +38,7 @@ const DEFAULT_CONFIG = {
   // Professor council + trading skills (can be disabled as a whole)
   useProfessors: true,
   councilBlockThreshold: 0.45, // |councilScore| beyond this blocks the opposed side
-  professorWeights: { physics: 0.35, math: 0.35, chart: 0.30 },
+  professorWeights: { physics: 0.30, math: 0.30, chart: 0.25, candle: 0.15 },
   skillWeight: 0.35,           // share of council vote from active skills
   enabledSkills: null,         // null = all skills in the registry
 };
@@ -372,7 +372,210 @@ class ChartReaderAgent {
   }
 }
 
-/** مجلس الأساتذة — weighted vote of the three professors + active skills.
+
+/**
+ * خبير الشموع — M1 candlestick expert. Reads the last closed candle(s) for
+ * engulfing, hammer / shooting star, doji, wick rejection and strong-body
+ * continuation, but never trades a pattern in isolation: the raw pattern
+ * strength is scaled by context (EMA trend, prior move, proximity to
+ * support/resistance, relative volume when the feed provides it). A doji or
+ * a weak pattern without confirming context scores ~0. Score in [-1,1]
+ * (positive = bullish), with confidence, pattern name and an Arabic/English
+ * reason. It has no veto of its own: at weight 0.15 it can only tip the
+ * council, and blocking still happens solely through the council threshold.
+ */
+const CANDLE_PATTERN_AR = {
+  BULLISH_ENGULFING: "ابتلاع صاعد", BEARISH_ENGULFING: "ابتلاع هابط",
+  HAMMER: "مطرقة", SHOOTING_STAR: "شهاب (نجمة ساقطة)", DOJI: "دوجي",
+  BULLISH_WICK_REJECTION: "رفض ذيل سفلي", BEARISH_WICK_REJECTION: "رفض ذيل علوي",
+  STRONG_BULLISH_BODY: "جسم صاعد قوي", STRONG_BEARISH_BODY: "جسم هابط قوي",
+  NONE: "لا نمط واضح", WARMUP: "بيانات غير كافية",
+};
+const CANDLE_PATTERN_EN = {
+  BULLISH_ENGULFING: "bullish engulfing", BEARISH_ENGULFING: "bearish engulfing",
+  HAMMER: "hammer", SHOOTING_STAR: "shooting star", DOJI: "doji",
+  BULLISH_WICK_REJECTION: "lower-wick rejection", BEARISH_WICK_REJECTION: "upper-wick rejection",
+  STRONG_BULLISH_BODY: "strong bullish body", STRONG_BEARISH_BODY: "strong bearish body",
+  NONE: "no clear pattern", WARMUP: "insufficient data",
+};
+
+class CandleExpertAgent {
+  constructor(cfg) { this.cfg = cfg; this.name = "CandleExpertAgent"; this.last = null; }
+
+  /** Nearest support/resistance from swing points before the last candle. */
+  _levels(candles, price) {
+    const prior = candles.slice(0, -1).slice(-80);
+    const highs = [], lows = [];
+    for (let i = 2; i < prior.length - 2; i++) {
+      const c = prior[i];
+      if (c.high > prior[i-1].high && c.high > prior[i-2].high && c.high >= prior[i+1].high && c.high >= prior[i+2].high)
+        highs.push(c.high);
+      if (c.low < prior[i-1].low && c.low < prior[i-2].low && c.low <= prior[i+1].low && c.low <= prior[i+2].low)
+        lows.push(c.low);
+    }
+    const res = highs.filter(v => v > price), sup = lows.filter(v => v < price);
+    return {
+      resistance: res.length ? Math.min(...res)
+        : (prior.length ? Math.max(...prior.map(c => c.high)) : null),
+      support: sup.length ? Math.max(...sup)
+        : (prior.length ? Math.min(...prior.map(c => c.low)) : null),
+    };
+  }
+
+  analyze(candles, atrValue, ctx = {}) {
+    const valid = Array.isArray(candles) ? candles.filter(c => c &&
+      [c.open, c.high, c.low, c.close].every(Number.isFinite) && c.high >= c.low) : [];
+    const last = valid[valid.length - 1], prev = valid[valid.length - 2];
+    const warmup = { score: 0, confidence: 0, pattern: "WARMUP", label: "WARMUP",
+      direction: "NEUTRAL", mode: "NEUTRAL", contextConfirmed: false, contextScore: 0,
+      relativeVolume: null, support: null, resistance: null,
+      reasonAr: "بيانات شموع غير كافية، لا إشارة", reasonEn: "insufficient candle data, no signal" };
+    warmup.reason = `${warmup.reasonAr} / ${warmup.reasonEn}`;
+    if (!last || !prev || valid.length < 3) return (this.last = warmup);
+
+    const a = atrValue || atr(valid, this.cfg.atrPeriod) || (last.high - last.low) || 1;
+    const range = Math.max(last.high - last.low, a * 0.01);
+    const body = Math.abs(last.close - last.open);
+    const bodyRatio = body / range;
+    const upperWick = last.high - Math.max(last.open, last.close);
+    const lowerWick = Math.min(last.open, last.close) - last.low;
+    const upperRatio = upperWick / range, lowerRatio = lowerWick / range;
+    const closeLoc = (last.close - last.low) / range; // 1 = closed at the high
+    const dirSign = Math.sign(last.close - last.open);
+    const prevBody = Math.abs(prev.close - prev.open);
+    const rangeAtr = range / a;
+
+    // ---- Context: EMA trend, prior move, support/resistance, volume ----
+    const closes = valid.map(c => c.close);
+    const emaFast = ema(closes, this.cfg.emaFast), emaSlow = ema(closes, this.cfg.emaSlow);
+    const trendGapAtr = (emaFast - emaSlow) / a;
+    const trend = trendGapAtr > 0.08 ? "UP" : trendGapAtr < -0.08 ? "DOWN" : "FLAT";
+    const trendSign = trend === "UP" ? 1 : trend === "DOWN" ? -1 : 0;
+    const priorRef = closes[Math.max(0, closes.length - 7)];
+    const priorMoveAtr = (prev.close - priorRef) / a; // move into the pattern
+    const own = this._levels(valid, last.close);
+    const support = Number.isFinite(ctx.support) ? ctx.support : own.support;
+    const resistance = Number.isFinite(ctx.resistance) ? ctx.resistance : own.resistance;
+    const nearSupport = support != null && last.low <= support + 0.6 * a && last.close >= support - 0.25 * a;
+    const nearResistance = resistance != null && last.high >= resistance - 0.6 * a && last.close <= resistance + 0.25 * a;
+    const volOf = c => [c.volume, c.tickVolume, c.vol].find(Number.isFinite);
+    const lastVol = volOf(last);
+    const priorVols = valid.slice(0, -1).slice(-20).map(volOf).filter(v => Number.isFinite(v) && v > 0);
+    const relativeVolume = Number.isFinite(lastVol) && priorVols.length >= 3
+      ? lastVol / mean(priorVols) : null;
+    const volFactor = relativeVolume == null ? 1
+      : clamp(0.8 + 0.2 * relativeVolume, 0.8, 1.2);
+
+    // ---- Pattern detection (strongest first) ----
+    let pattern = "NONE", dir = 0, base = 0, reversalPattern = false;
+    const bullEngulf = prev.close < prev.open && dirSign > 0 &&
+      last.open <= prev.close && last.close >= prev.open && bodyRatio >= 0.45;
+    const bearEngulf = prev.close > prev.open && dirSign < 0 &&
+      last.open >= prev.close && last.close <= prev.open && bodyRatio >= 0.45;
+    if (bullEngulf || bearEngulf) {
+      dir = bullEngulf ? 1 : -1; reversalPattern = true;
+      pattern = dir > 0 ? "BULLISH_ENGULFING" : "BEARISH_ENGULFING";
+      const engulfRatio = prevBody > 0 ? Math.min(2, body / prevBody) : 1;
+      base = clamp(0.55 + 0.25 * bodyRatio + 0.1 * (engulfRatio - 1), 0.5, 0.9);
+    } else if (bodyRatio <= 0.35 && lowerRatio >= 0.55 && lowerWick >= 2 * Math.max(body, range * 0.02) && upperRatio <= 0.2) {
+      pattern = "HAMMER"; dir = 1; reversalPattern = true;
+      base = clamp(0.45 + 0.4 * lowerRatio, 0.5, 0.8);
+    } else if (bodyRatio <= 0.35 && upperRatio >= 0.55 && upperWick >= 2 * Math.max(body, range * 0.02) && lowerRatio <= 0.2) {
+      pattern = "SHOOTING_STAR"; dir = -1; reversalPattern = true;
+      base = clamp(0.45 + 0.4 * upperRatio, 0.5, 0.8);
+    } else if (bodyRatio <= 0.1 && rangeAtr >= 0.3) {
+      pattern = "DOJI"; // direction decided by context only, capped tiny
+      if (nearResistance && priorMoveAtr > 0.8) dir = -1;
+      else if (nearSupport && priorMoveAtr < -0.8) dir = 1;
+      base = dir ? 0.12 : 0;
+    } else if (lowerRatio >= 0.45 && lowerWick >= 1.8 * Math.max(body, range * 0.02) && closeLoc >= 0.55) {
+      pattern = "BULLISH_WICK_REJECTION"; dir = 1; reversalPattern = true;
+      base = clamp(0.35 + 0.45 * lowerRatio, 0.4, 0.7);
+    } else if (upperRatio >= 0.45 && upperWick >= 1.8 * Math.max(body, range * 0.02) && closeLoc <= 0.45) {
+      pattern = "BEARISH_WICK_REJECTION"; dir = -1; reversalPattern = true;
+      base = clamp(0.35 + 0.45 * upperRatio, 0.4, 0.7);
+    } else if (bodyRatio >= 0.7 && rangeAtr >= 0.7 && dirSign !== 0 &&
+               (dirSign > 0 ? closeLoc >= 0.8 : closeLoc <= 0.2)) {
+      dir = dirSign;
+      pattern = dir > 0 ? "STRONG_BULLISH_BODY" : "STRONG_BEARISH_BODY";
+      base = clamp(0.4 + 0.35 * bodyRatio + 0.1 * Math.min(1, rangeAtr - 0.7), 0.5, 0.8);
+    }
+
+    // ---- Context scoring: an isolated pattern keeps only ~35% strength ----
+    let contextScore = 0;
+    const ctxAr = [], ctxEn = [];
+    if (dir !== 0 && pattern !== "DOJI") {
+      if (trendSign === dir) { contextScore += 0.25; ctxAr.push("اتجاه EMA موافق"); ctxEn.push("EMA trend aligned"); }
+      else if (trendSign === -dir) { contextScore -= 0.15; ctxAr.push("اتجاه EMA معاكس"); ctxEn.push("EMA trend opposed"); }
+      const favLevel = dir > 0 ? nearSupport : nearResistance;
+      const advLevel = dir > 0 ? nearResistance : nearSupport;
+      if (favLevel) {
+        contextScore += 0.3;
+        ctxAr.push(dir > 0 ? "قرب دعم" : "قرب مقاومة");
+        ctxEn.push(dir > 0 ? "near support" : "near resistance");
+      } else if (advLevel) {
+        contextScore -= 0.25;
+        ctxAr.push(dir > 0 ? "يصطدم بمقاومة" : "يصطدم بدعم");
+        ctxEn.push(dir > 0 ? "into resistance" : "into support");
+      }
+      const priorWith = Math.sign(priorMoveAtr) === dir && Math.abs(priorMoveAtr) > 0.8;
+      const priorAgainst = Math.sign(priorMoveAtr) === -dir && Math.abs(priorMoveAtr) > 0.8;
+      if (reversalPattern && priorAgainst) {
+        contextScore += 0.2; ctxAr.push("بعد حركة معاكسة (انعكاس محتمل)"); ctxEn.push("after opposing move (reversal setup)");
+      } else if (!reversalPattern && priorWith) {
+        // Continuation counts fully only with the EMA trend behind it.
+        contextScore += trendSign === dir ? 0.2 : 0.05;
+        ctxAr.push("استمرار لحركة سابقة"); ctxEn.push("continuation of prior move");
+      } else if (reversalPattern && priorWith && !favLevel) {
+        contextScore -= 0.1; ctxAr.push("ضد زخم سابق بلا مستوى"); ctxEn.push("against prior momentum, no level");
+      }
+      if ((trendSign === dir || favLevel) &&
+          ((dir > 0 && last.close > emaFast && prev.close <= emaFast) ||
+           (dir < 0 && last.close < emaFast && prev.close >= emaFast))) {
+        contextScore += 0.1; ctxAr.push("استعاد EMA السريع"); ctxEn.push("reclaimed fast EMA");
+      }
+    }
+    const contextConfirmed = contextScore >= 0.35;
+    const mode = dir === 0 ? "NEUTRAL"
+      : (Math.sign(priorMoveAtr) === -dir && Math.abs(priorMoveAtr) > 0.8) ? "REVERSAL"
+      : (Math.sign(priorMoveAtr) === dir && Math.abs(priorMoveAtr) > 0.8) ? "CONTINUATION"
+      : "NEUTRAL";
+
+    let score = 0, confidence = 0;
+    if (pattern === "DOJI") {
+      score = dir * base; // <= 0.12, and 0 without level + prior-move context
+      confidence = dir ? 0.2 : 0.05;
+    } else if (dir !== 0) {
+      const multiplier = clamp(0.35 + contextScore, 0.15, 1.05);
+      score = clamp(dir * Math.min(0.92, base * multiplier * volFactor));
+      confidence = clamp(Math.abs(score) * (relativeVolume == null ? 0.9 : 1), 0, 0.95);
+    } else {
+      // Weak / no pattern: near zero by construction, whatever the body.
+      score = clamp(dirSign * bodyRatio * 0.05, -0.05, 0.05);
+      confidence = 0.05;
+    }
+    if (relativeVolume != null && dir !== 0 && pattern !== "DOJI") {
+      ctxAr.push(`حجم نسبي ${relativeVolume.toFixed(2)}`);
+      ctxEn.push(`relative volume ${relativeVolume.toFixed(2)}`);
+    }
+    const noCtxAr = pattern === "DOJI" || dir === 0
+      ? "بلا سياق مؤكد، إشارة مهملة" : "سياق غير مؤكد، قوة مخفّضة";
+    const noCtxEn = pattern === "DOJI" || dir === 0
+      ? "no confirming context, signal ignored" : "unconfirmed context, strength reduced";
+    const reasonAr = `${CANDLE_PATTERN_AR[pattern]}${ctxAr.length ? " — " + ctxAr.join("، ") : " — " + noCtxAr}`;
+    const reasonEn = `${CANDLE_PATTERN_EN[pattern]}${ctxEn.length ? " — " + ctxEn.join(", ") : " — " + noCtxEn}`;
+    return (this.last = {
+      score, confidence, pattern, label: pattern,
+      direction: dir > 0 ? "BULLISH" : dir < 0 ? "BEARISH" : "NEUTRAL",
+      mode, reason: `${reasonAr} / ${reasonEn}`, reasonAr, reasonEn,
+      bodyRatio, upperWickRatio: upperRatio, lowerWickRatio: lowerRatio,
+      rangeAtr, relativeVolume, support, resistance, nearSupport, nearResistance,
+      emaFast, emaSlow, trend, priorMoveAtr, contextScore, contextConfirmed,
+    });
+  }
+}
+
+/** مجلس الأساتذة — weighted vote of the professors + candle expert + skills.
  *  Powers: block a side, widen grid step (>=1), shrink lots (<=1). */
 class ProfessorCouncil {
   constructor(cfg) {
@@ -380,6 +583,7 @@ class ProfessorCouncil {
     this.physics = new PhysicsProfessorAgent(cfg);
     this.math = new MathProfessorAgent(cfg);
     this.chart = new ChartReaderAgent(cfg);
+    this.candle = new CandleExpertAgent(cfg);
     this.skills = new SkillRegistry(cfg.enabledSkills);
     this.last = null;
   }
@@ -387,11 +591,15 @@ class ProfessorCouncil {
     const physics = this.physics.analyze(candles, atrValue);
     const math = this.math.analyze(candles, atrValue);
     const chart = this.chart.analyze(candles, atrValue);
-    const w = this.cfg.professorWeights || { physics: 0.35, math: 0.35, chart: 0.30 };
-    const wSum = (w.physics + w.math + w.chart) || 1;
-    const profScore = (physics.score * w.physics + math.score * w.math + chart.score * w.chart) / wSum;
+    const candle = this.candle.analyze(candles, atrValue,
+      { support: chart.support, resistance: chart.resistance });
+    const w = this.cfg.professorWeights || { physics: 0.30, math: 0.30, chart: 0.25, candle: 0.15 };
+    const wCandle = w.candle ?? 0; // explicit legacy weights keep candle out
+    const wSum = (w.physics + w.math + w.chart + wCandle) || 1;
+    const profScore = (physics.score * w.physics + math.score * w.math +
+      chart.score * w.chart + candle.score * wCandle) / wSum;
     // Skills see professor output; GridRecovery also sees a provisional score.
-    const skillCtx = { candles, physics, math, chart, councilScore: profScore, ...ctx };
+    const skillCtx = { candles, physics, math, chart, candle, councilScore: profScore, ...ctx };
     const skills = this.skills.evaluateAll(skillCtx);
     const hasVote = skills.results.some(r => r.active && r.weight > 0);
     const sw = hasVote ? (this.cfg.skillWeight ?? 0.35) : 0;
@@ -403,7 +611,9 @@ class ProfessorCouncil {
     const verdict = councilScore > 0.45 ? "BULLISH" : councilScore < -0.45 ? "BEARISH"
       : councilScore > 0.15 ? "LEAN_BULLISH" : councilScore < -0.15 ? "LEAN_BEARISH" : "NEUTRAL";
     return (this.last = {
-      councilScore, verdict, physics, math, chart,
+      councilScore, verdict, physics, math, chart, candle,
+      weights: { physics: w.physics / wSum, math: w.math / wSum,
+        chart: w.chart / wSum, candle: wCandle / wSum },
       skills: skills.results, activeSkills: skills.active, skillVote: skills.vote,
       gridStepMultiplier, lotScale,
     });
@@ -505,6 +715,7 @@ class TradingOrchestrator {
       this._log(date, "ProfessorCouncil", council.verdict,
         `score=${council.councilScore.toFixed(2)} physics=${council.physics.label} ` +
         `math=${council.math.label} chart=${council.chart.label} ` +
+        `candle=${council.candle.pattern}:${council.candle.score.toFixed(2)} ` +
         `skills=[${council.activeSkills.join(",")}] stepX=${council.gridStepMultiplier.toFixed(2)} ` +
         `lotX=${council.lotScale.toFixed(2)}`);
     }
@@ -553,4 +764,4 @@ class TradingOrchestrator {
   }
 }
 
-module.exports = { DEFAULT_CONFIG, RegimeAgent, SessionAgent, SpreadAgent, RiskAgent, GridAgent, PaperBroker, AnalystAgent, PhysicsProfessorAgent, MathProfessorAgent, ChartReaderAgent, ProfessorCouncil, TradingOrchestrator, ema, atr };
+module.exports = { DEFAULT_CONFIG, RegimeAgent, SessionAgent, SpreadAgent, RiskAgent, GridAgent, PaperBroker, AnalystAgent, PhysicsProfessorAgent, MathProfessorAgent, ChartReaderAgent, CandleExpertAgent, ProfessorCouncil, TradingOrchestrator, ema, atr };
