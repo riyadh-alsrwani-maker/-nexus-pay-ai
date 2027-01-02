@@ -1,42 +1,144 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Miracle Live Sales Command Center</title><style>
-body{margin:0;background:#05070d;color:#e8ecf4;font-family:system-ui,Tahoma,sans-serif}
-header{display:flex;justify-content:space-between;padding:16px 22px;border-bottom:1px solid #1b2338}
-.badge{background:#f5c542;color:#111;padding:4px 12px;border-radius:20px;font-weight:800}
-main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:18px}
-.card{background:#0b101d;border:1px solid #1b2338;border-radius:16px;padding:18px}
-.big{font-size:64px;font-weight:900;color:#7CFC9B}.muted{color:#8b96b0}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
-.num{font-size:28px;font-weight:800}canvas{width:100%;height:360px}
-li{margin:10px 0}.store{display:flex;justify-content:space-between;margin:10px 0}
-@media(max-width:900px){main{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}.big{font-size:42px}}
-</style></head><body>
-<header><div><b>Miracle Live Sales</b><div class="muted">سلة · زد · Shopify</div></div><span class="badge">DEMO محاكاة</span></header>
-<main><section class="card"><div class="muted">مبيعات اليوم (تجريبية)</div><div class="big" id="sales">0 ر.س</div>
-<canvas id="globe" width="900" height="360"></canvas>
-<div class="grid"><div><div class="muted">الطلبات</div><div class="num" id="orders">0</div></div>
-<div><div class="muted">متوسط الطلب</div><div class="num" id="avg">0</div></div>
-<div><div class="muted">آخر دقيقة</div><div class="num" id="last">0</div></div>
-<div><div class="muted">متاجر متصلة</div><div class="num">0 / 3</div></div></div></section>
-<aside><section class="card"><h3>نشاط المتاجر</h3><div id="stores"></div></section>
-<section class="card" style="margin-top:16px"><h3>طلبات حديثة DEMO</h3><ul id="recent"></ul></section></aside></main>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Miracle — مركز قيادة المبيعات الحي</title>
+<style>
+:root{--bg:#030712;--panel:rgba(13,20,38,.62);--line:rgba(125,211,252,.16);--text:#f1f5f9;--muted:#94a3b8;--green:#34d399;--cyan:#22d3ee;--gold:#fbbf24;--violet:#a78bfa}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font-family:Inter,system-ui,"Segoe UI",Tahoma,sans-serif;color:var(--text);background:
+ radial-gradient(900px 520px at 82% -10%,rgba(34,211,238,.20),transparent 60%),
+ radial-gradient(800px 520px at 8% 0%,rgba(167,139,250,.18),transparent 58%),
+ radial-gradient(700px 600px at 50% 115%,rgba(52,211,153,.14),transparent 60%),var(--bg);overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;background-image:linear-gradient(rgba(148,163,184,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(80% 70% at 50% 30%,#000,transparent)}
+header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px clamp(16px,3vw,38px)}
+.brand{display:flex;align-items:center;gap:14px}.logo{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:24px;color:#04111f;background:linear-gradient(135deg,var(--cyan),var(--green));box-shadow:0 0 34px rgba(34,211,238,.45)}
+h1{font-size:clamp(20px,2.4vw,30px);margin:0;letter-spacing:-.02em}.sub{color:var(--muted);font-size:13px;margin-top:3px}
+.pills{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pill{border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px);border-radius:999px;padding:8px 14px;font-size:13px}
+.live{color:#052e22;background:linear-gradient(90deg,#6ee7b7,#22d3ee);font-weight:900;border:0}.demo{color:#1c1202;background:linear-gradient(90deg,#fde68a,var(--gold));font-weight:900;border:0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#059669;margin-inline-end:7px;animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(5,150,105,.55)}50%{box-shadow:0 0 0 7px rgba(5,150,105,0)}}
+main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:18px;padding:4px clamp(16px,3vw,38px) 34px;max-width:1680px;margin:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;backdrop-filter:blur(18px);box-shadow:0 24px 70px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06)}
+.hero{position:relative;overflow:hidden;min-height:690px}.hero:before{content:"";position:absolute;inset:-40% -20% auto;height:70%;background:radial-gradient(50% 100% at 50% 0%,rgba(52,211,153,.18),transparent);pointer-events:none}
+.kicker{color:var(--muted);font-size:14px;text-align:center}.sales{text-align:center;font-size:clamp(58px,8.5vw,124px);line-height:1;font-weight:950;letter-spacing:-.055em;margin:10px 0 4px;color:#ecfdf5;text-shadow:0 0 22px rgba(52,211,153,.55),0 0 70px rgba(34,211,238,.35);font-variant-numeric:tabular-nums;direction:ltr}
+.sales small{font-size:.28em;letter-spacing:0;color:var(--green)}.delta{text-align:center;color:var(--green);font-weight:800}.delta span{color:var(--muted);font-weight:500}
+#globeWrap{position:relative;height:430px;margin-top:6px}canvas{width:100%;height:100%;display:block}
+.globeTag{position:absolute;inset-inline-start:8px;bottom:8px;color:var(--muted);font-size:12px;border:1px solid var(--line);padding:6px 10px;border-radius:999px;background:rgba(3,7,18,.55)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:8px}.metric{border:1px solid var(--line);background:rgba(2,6,23,.42);border-radius:18px;padding:16px}.metric .label{color:var(--muted);font-size:13px}.metric .value{font-size:clamp(24px,3vw,36px);font-weight:900;margin-top:6px;font-variant-numeric:tabular-nums}.metric .hint{color:var(--green);font-size:12px;margin-top:4px}
+.spark{height:42px;margin-top:14px}.spark canvas{height:42px}
+aside{display:grid;gap:18px;align-content:start}.card h2{margin:0 0 16px;font-size:18px}.store{padding:14px 0;border-bottom:1px solid rgba(148,163,184,.12)}.store:last-child{border:0}
+.storeTop{display:flex;justify-content:space-between;align-items:center}.storeName{font-weight:850}.status{font-size:12px;color:var(--gold);border:1px solid rgba(251,191,36,.35);padding:4px 9px;border-radius:999px}
+.bar{height:7px;background:rgba(148,163,184,.14);border-radius:99px;overflow:hidden;margin:10px 0 7px}.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .8s ease}
+.storeMeta{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.order{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid rgba(148,163,184,.12);border-radius:16px;margin-bottom:10px;background:rgba(2,6,23,.38);animation:slide .55s ease both}
+@keyframes slide{from{opacity:0;transform:translateY(-10px) scale(.98)}to{opacity:1;transform:none}}
+.avatar{width:42px;height:42px;flex:0 0 auto;border-radius:13px;display:grid;place-items:center;font-weight:900;color:#04111f;background:linear-gradient(135deg,#a5f3fc,#6ee7b7)}
+.orderMain{flex:1;min-width:0}.orderMain b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.orderMain span{color:var(--muted);font-size:12px}.amount{font-weight:950;color:var(--green);white-space:nowrap}
+.notice{color:#fde68a;background:rgba(251,191,36,.09);border:1px solid rgba(251,191,36,.28);border-radius:16px;padding:13px 15px;font-size:13px;line-height:1.7}
+footer{position:relative;text-align:center;color:var(--muted);font-size:12px;padding:0 16px 28px}
+@media(max-width:1050px){main{grid-template-columns:1fr}.hero{min-height:auto}#globeWrap{height:360px}}
+@media(max-width:640px){.metrics{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;flex-direction:column}.sales{font-size:58px}#globeWrap{height:300px}.card{padding:17px;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">M</div><div><h1>Miracle Live Sales</h1><div class="sub">مركز قيادة المبيعات · سلة · زد · Shopify</div></div></div>
+  <div class="pills"><span class="pill"><span class="dot"></span>مباشر</span><span class="pill demo">DEMO · محاكاة تجريبية</span><span class="pill" id="clock">--:--:--</span></div>
+</header>
+<main>
+  <section class="card hero">
+    <div class="kicker">مبيعات اليوم — بيانات محاكاة حتى تتصل المتاجر</div>
+    <div class="sales" id="sales">SAR 0</div>
+    <div class="delta" id="delta">▲ 0% <span>مقارنة ببداية المحاكاة</span></div>
+    <div id="globeWrap"><canvas id="globe"></canvas><div class="globeTag">نقاط طلبات DEMO نابضة</div></div>
+    <div class="metrics">
+      <div class="metric"><div class="label">طلبات اليوم</div><div class="value" id="orders">0</div><div class="hint">طلبات محاكاة</div></div>
+      <div class="metric"><div class="label">متوسط الطلب</div><div class="value" id="avg">SAR 0</div><div class="hint">قيمة السلة</div></div>
+      <div class="metric"><div class="label">آخر دقيقة</div><div class="value" id="lastMinute">SAR 0</div><div class="hint" id="lastOrders">0 طلب</div></div>
+      <div class="metric"><div class="label">متاجر متصلة</div><div class="value">0 / 3</div><div class="hint" style="color:var(--gold)">بانتظار الربط</div></div>
+    </div>
+    <div class="spark"><canvas id="spark"></canvas></div>
+  </section>
+  <aside>
+    <section class="card"><h2>نشاط المتاجر</h2><div id="stores"></div></section>
+    <section class="card"><h2>طلبات حديثة <span style="color:var(--gold);font-size:12px">DEMO</span></h2><div id="recent"></div></section>
+    <div class="notice">هذه الأرقام محاكاة لعرض التصميم فقط، وليست مبيعات حقيقية. عند ربط سلة وزد وShopify ستظهر الطلبات الفعلية هنا.</div>
+  </aside>
+</main>
+<footer>Miracle System · HeadBrain → Management → Commerce Agents · جميع الإجراءات الحساسة بموافقة المالك</footer>
 <script>
-const cities=[["الرياض",.58,.42],["جدة",.54,.46],["دبي",.63,.40],["الكويت",.60,.36],["الدوحة",.62,.42]];
-const amounts=[149,299,199,99,249,149,299,99,199,249,149,99];let i=0,total=0;
-const cv=document.getElementById('globe'),ctx=cv.getContext('2d');
-function draw(){ctx.clearRect(0,0,900,360);ctx.strokeStyle='#23406e';
-for(let r=40;r<170;r+=32){ctx.beginPath();ctx.arc(450,180,r,0,7);ctx.stroke()}
-for(let a=0;a<12;a++){ctx.beginPath();ctx.ellipse(450,180,170,40+a*11,0,0,7);ctx.stroke()}
-cities.forEach((c,j)=>{const x=450+(c[1]-.58)*900,y=60+c[2]*360;ctx.fillStyle='#7CFC9B';
-ctx.beginPath();ctx.arc(x,y,j===i%5?7:4,0,7);ctx.fill();ctx.fillStyle='#cfe3ff';ctx.fillText(c[0],x+10,y)});}
-function tick(){if(i>=amounts.length)return;const a=amounts[i],c=cities[i%5];total+=a;i++;
-document.getElementById('sales').textContent=total.toLocaleString('ar-SA')+' ر.س';
-document.getElementById('orders').textContent=i;
-document.getElementById('avg').textContent=Math.round(total/i)+' ر.س';
-document.getElementById('last').textContent='1 طلب';
-const li=document.createElement('li');li.textContent='DEMO · '+c[0]+' · '+a+' ر.س';
-const ul=document.getElementById('recent');ul.prepend(li);while(ul.children.length>8)ul.lastChild.remove();draw();}
-document.getElementById('stores').innerHTML=['سلة Salla','زد Zid','Shopify'].map(s=>
-'<div class="store"><span>'+s+'</span><span class="muted">غير متصل · Dry-run</span></div>').join('');
-draw();tick();setInterval(tick,1400);
-</script></body></html>
+"use strict";
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString("en-US");
+const cities=[
+ {name:"الرياض",lat:24.71,lon:46.68},{name:"جدة",lat:21.49,lon:39.19},{name:"الدمام",lat:26.43,lon:50.10},
+ {name:"دبي",lat:25.20,lon:55.27},{name:"الكويت",lat:29.38,lon:47.99},{name:"الدوحة",lat:25.29,lon:51.53},
+ {name:"القاهرة",lat:30.04,lon:31.24},{name:"لندن",lat:51.51,lon:-.13},{name:"نيويورك",lat:40.71,lon:-74.01},
+ {name:"سنغافورة",lat:1.35,lon:103.82},{name:"طوكيو",lat:35.68,lon:139.69},{name:"سيدني",lat:-33.87,lon:151.21}];
+const products=["حزمة قوالب محتوى وقصص","لوحة متابعة الوكلاء","دليل نظام وكلاء الأعمال","اشتراك أدوات Miracle","حزمة مسلسلات قصيرة","دليل مخاطر التداول الآلي"];
+const prices=[149,299,199,99,249,179];
+const stores=[{name:"سلة Salla",sales:0,orders:0,color:"#22d3ee"},{name:"زد Zid",sales:0,orders:0,color:"#a78bfa"},{name:"Shopify",sales:0,orders:0,color:"#34d399"}];
+let total=0,orders=0,displayed=0,step=0,rotation=-.7;const pulses=[],history=[0],minuteEvents=[];
+function renderStores(){const max=Math.max(1,...stores.map(s=>s.sales));$("stores").innerHTML=stores.map(s=>
+ `<div class="store"><div class="storeTop"><span class="storeName">${s.name}</span><span class="status">غير متصل · Dry-run</span></div>
+ <div class="bar"><i style="width:${Math.max(3,s.sales/max*100)}%;background:${s.color}"></i></div>
+ <div class="storeMeta"><span>DEMO SAR ${fmt(s.sales)}</span><span>${s.orders} طلب</span></div></div>`).join("");}
+function addOrder(){const i=step%prices.length,city=cities[(step*3+1)%cities.length],store=stores[step%3],amount=prices[i];
+ total+=amount;orders++;step++;store.sales+=amount;store.orders++;history.push(total);if(history.length>42)history.shift();
+ minuteEvents.push({t:Date.now(),amount});pulses.push({city,born:performance.now()});if(pulses.length>18)pulses.shift();
+ const el=document.createElement("div");el.className="order";
+ el.innerHTML=`<div class="avatar">${city.name.slice(0,1)}</div><div class="orderMain"><b>${products[i]}</b><span>DEMO · ${city.name} · ${store.name} · الآن</span></div><div class="amount">SAR ${fmt(amount)}</div>`;
+ const box=$("recent");box.prepend(el);while(box.children.length>7)box.lastChild.remove();renderStores();}
+function metrics(){const now=Date.now();while(minuteEvents.length&&now-minuteEvents[0].t>60000)minuteEvents.shift();
+ const last=minuteEvents.reduce((a,e)=>a+e.amount,0);
+ $("orders").textContent=fmt(orders);$("avg").textContent="SAR "+fmt(orders?total/orders:0);
+ $("lastMinute").textContent="SAR "+fmt(last);$("lastOrders").textContent=minuteEvents.length+" طلب في آخر دقيقة";
+ $("delta").innerHTML=`▲ ${fmt(Math.min(999,orders*7))}% <span>نمو محاكاة منذ بدء العرض</span>`;}
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);
+ cv.width=Math.max(320,r.width*d);cv.height=Math.max(180,r.height*d);return d;}
+function project(lat,lon,cx,cy,R){const phi=lat*Math.PI/180,lam=lon*Math.PI/180+rotation;
+ const x=Math.cos(phi)*Math.sin(lam),y=Math.sin(phi),z=Math.cos(phi)*Math.cos(lam);
+ return{x:cx+x*R,y:cy-y*R,z};}
+function drawGlobe(now){const cv=$("globe"),d=fit(cv),ctx=cv.getContext("2d"),W=cv.width,H=cv.height;
+ ctx.clearRect(0,0,W,H);const cx=W/2,cy=H/2,R=Math.min(W,H)*.43;
+ const glow=ctx.createRadialGradient(cx,cy,R*.1,cx,cy,R*1.35);glow.addColorStop(0,"rgba(34,211,238,.20)");glow.addColorStop(.72,"rgba(52,211,153,.08)");glow.addColorStop(1,"transparent");
+ ctx.fillStyle=glow;ctx.beginPath();ctx.arc(cx,cy,R*1.35,0,7);ctx.fill();
+ const sphere=ctx.createRadialGradient(cx-R*.35,cy-R*.4,R*.1,cx,cy,R);sphere.addColorStop(0,"rgba(56,189,248,.30)");sphere.addColorStop(.55,"rgba(15,23,42,.72)");sphere.addColorStop(1,"rgba(2,6,23,.96)");
+ ctx.fillStyle=sphere;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();ctx.strokeStyle="rgba(125,211,252,.55)";ctx.lineWidth=1.4*d;ctx.stroke();
+ ctx.lineWidth=.8*d;
+ for(let lat=-60;lat<=60;lat+=20){ctx.strokeStyle="rgba(125,211,252,.20)";ctx.beginPath();
+  for(let lon=-180;lon<=180;lon+=4){const p=project(lat,lon,cx,cy,R);if(p.z<0)continue;p.x===cx-R?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}ctx.stroke();}
+ for(let lon=-180;lon<180;lon+=20){ctx.strokeStyle="rgba(125,211,252,.16)";ctx.beginPath();let started=false;
+  for(let lat=-85;lat<=85;lat+=4){const p=project(lat,lon,cx,cy,R);if(p.z<0){started=false;continue;}started?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);started=true;}ctx.stroke();}
+ // stylized land dots (original decorative pattern)
+ ctx.fillStyle="rgba(167,243,208,.55)";
+ for(let lat=-55;lat<=72;lat+=5)for(let lon=-165;lon<=180;lon+=5){
+   const land=Math.sin((lon+lat*1.7)*.11)+Math.cos((lat-lon*.45)*.16)>.72;if(!land)continue;
+   const p=project(lat,lon,cx,cy,R);if(p.z<=.08)continue;ctx.globalAlpha=.18+p.z*.55;
+   ctx.beginPath();ctx.arc(p.x,p.y,1.25*d,0,7);ctx.fill();}
+ ctx.globalAlpha=1;
+ const hub=project(24.71,46.68,cx,cy,R);
+ pulses.forEach(p=>{const q=project(p.city.lat,p.city.lon,cx,cy,R);if(q.z<0)return;
+  const age=(now-p.born)/2600,alpha=Math.max(0,1-age);
+  if(hub.z>0){ctx.strokeStyle=`rgba(52,211,153,${.35*alpha})`;ctx.lineWidth=1.2*d;ctx.beginPath();
+   ctx.moveTo(hub.x,hub.y);ctx.quadraticCurveTo((hub.x+q.x)/2,Math.min(hub.y,q.y)-R*.22,q.x,q.y);ctx.stroke();}
+  ctx.strokeStyle=`rgba(110,231,183,${alpha})`;ctx.beginPath();ctx.arc(q.x,q.y,(5+age*24)*d,0,7);ctx.stroke();
+  ctx.fillStyle="#a7f3d0";ctx.shadowColor="#34d399";ctx.shadowBlur=16*d;ctx.beginPath();ctx.arc(q.x,q.y,4*d,0,7);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle="rgba(241,245,249,.92)";ctx.font=`${12*d}px system-ui`;ctx.fillText(p.city.name,q.x+9*d,q.y-8*d);});
+ rotation+=.0016;}
+function drawSpark(){const cv=$("spark"),d=fit(cv),ctx=cv.getContext("2d"),W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+ if(history.length<2)return;const max=Math.max(...history),min=Math.min(...history),span=Math.max(1,max-min);
+ ctx.beginPath();history.forEach((v,i)=>{const x=i/(history.length-1)*W,y=H-5*d-((v-min)/span)*(H-12*d);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+ ctx.strokeStyle="#34d399";ctx.lineWidth=2*d;ctx.shadowColor="rgba(52,211,153,.7)";ctx.shadowBlur=10*d;ctx.stroke();}
+function frame(now){displayed+=(total-displayed)*.07;if(Math.abs(total-displayed)<1)displayed=total;
+ $("sales").innerHTML=`<small>SAR</small> ${fmt(displayed)}`;drawGlobe(now);drawSpark();requestAnimationFrame(frame);}
+function clock(){$("clock").textContent=new Date().toLocaleTimeString("en-GB");}
+renderStores();for(let i=0;i<5;i++)addOrder();metrics();clock();
+setInterval(()=>{addOrder();metrics();},2600);setInterval(metrics,1000);setInterval(clock,1000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
