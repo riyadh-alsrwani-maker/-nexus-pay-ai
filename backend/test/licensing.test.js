@@ -64,3 +64,37 @@ test("signed offline token verifies and expires after grace", () => {
   now = new Date("2027-01-06T00:00:00Z");
   assert.strictEqual(a.system.verifyToken(act.token).reason, "offline_grace_expired_revalidate_online");
 });
+
+test("trial $20/24h from first activation with countdown; expiry stops new trades only", () => {
+  let now = new Date("2027-01-02T00:00:00Z");
+  const a = createLicenseSystem({ pepper: "p", signingKey: "s", now: () => now });
+  const t = a.agents.sales.deliverAfterPayment({ id: "T1", customerRef: "c", paymentStatus: "paid", plan: "trial", paymentAmountUsd: 20 });
+  assert.strictEqual(t.license.priceUsd, 20);
+  assert.strictEqual(t.license.expiresAt, null); // clock not started at purchase
+  now = new Date("2027-01-03T00:00:00Z"); // activate a day later
+  const act = a.system.activate({ code: t.codeOnce, mt5Account: "111", deviceFingerprint: "pc1" });
+  assert.strictEqual(act.countdown.display, "24:00:00");
+  now = new Date("2027-01-03T12:00:00Z");
+  const v = a.system.validate({ code: t.codeOnce, mt5Account: "111", deviceFingerprint: "pc1" });
+  assert.strictEqual(v.countdown.display, "12:00:00");
+  assert.strictEqual(v.countdown.allowNewTrades, true);
+  now = new Date("2027-01-04T00:00:01Z");
+  const expired = a.system.validate({ code: t.codeOnce, mt5Account: "111", deviceFingerprint: "pc1" });
+  assert.strictEqual(expired.reason, "trial_expired");
+  assert.strictEqual(expired.countdown.allowNewTrades, false);
+  assert.strictEqual(expired.countdown.closeOpenPositions, false); // open trades not auto-closed
+});
+
+test("no second trial same account/device without owner approval; subscription $500/3mo upgrade credit $20", () => {
+  const a = make();
+  const t1 = a.agents.sales.deliverAfterPayment({ id: "T1", customerRef: "c", paymentStatus: "paid", plan: "trial", paymentAmountUsd: 20 });
+  a.system.activate({ code: t1.codeOnce, mt5Account: "111", deviceFingerprint: "pc1" });
+  const t2 = a.agents.sales.deliverAfterPayment({ id: "T2", customerRef: "c2", paymentStatus: "paid", plan: "trial", paymentAmountUsd: 20 });
+  assert.match(a.system.activate({ code: t2.codeOnce, mt5Account: "111", deviceFingerprint: "other" }).reason, /trial_already_used/);
+  assert.match(a.system.activate({ code: t2.codeOnce, mt5Account: "222", deviceFingerprint: "pc1" }).reason, /trial_already_used/);
+  const up = a.system.upgradeFromTrial({ trialOrderId: "T1", orderId: "F1", paymentConfirmed: true, paymentAmountUsd: 480 });
+  assert.strictEqual(up.ok, true); assert.strictEqual(up.dueUsd, 480); assert.strictEqual(up.license.priceUsd, 500);
+  const days = (new Date(up.license.expiresAt) - Date.now()) / 864e5;
+  assert.ok(days > 85 && days < 95, `3 months ~91d got ${days}`);
+  assert.strictEqual(a.system.upgradeFromTrial({ trialOrderId: "T1", orderId: "F2", paymentConfirmed: false }).ok, false);
+});
