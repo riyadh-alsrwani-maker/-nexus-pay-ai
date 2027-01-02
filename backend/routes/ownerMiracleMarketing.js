@@ -14,6 +14,12 @@ module.exports = function ownerMiracleMarketing(ownerAuth) {
   router.post("/series", (req, res) => res.json(system.createSeries(req.body.premise || "قصة Miracle", req.body.episodes || 5)));
   router.post("/approve", (req, res) => res.json(system.approve(req.body.id)));
   router.post("/schedule", (req, res) => res.json(system.schedule(req.body.id, req.body.platform, req.body.day)));
+  router.get("/social/channels", (req, res) => res.json(system.social.channels()));
+  router.post("/social/draft", (req, res) => res.json(system.social.draft(req.body.product, req.body.platform, req.body.kind || "short")));
+  router.post("/social/repurpose", (req, res) => res.json(system.social.repurpose(req.body.product)));
+  router.get("/social/weekly-schedule", (req, res) => res.json(system.social.weeklySchedule(req.query.start || undefined)));
+  router.post("/social/reply-draft", (req, res) => res.json(system.social.replyDraft(req.body.question, req.body.product)));
+  router.post("/social/analyze", (req, res) => res.json(system.social.analyze(req.body.platform, req.body.posts || [])));
   router.get("/audit", (req, res) => res.json(system.auditLog()));
   return router;
 };
