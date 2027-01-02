@@ -40,4 +40,6 @@ function createMiracleCommerce({ accounting = null } = {}) {
       platforms: Object.values(adapters).map((a) => a.status()) }; },
   };
 }
-module.exports = { createMiracleCommerce, listProducts, getProduct, PlatformAdapter };
+const { createAutoCommerce } = require("./autoCommerce");
+const { createSalesAgent } = require("./salesCycle");
+module.exports = { createMiracleCommerce, createAutoCommerce, createSalesAgent, listProducts, getProduct, PlatformAdapter };
