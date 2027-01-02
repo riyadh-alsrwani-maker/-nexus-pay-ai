@@ -11,6 +11,7 @@ const agents = require("./agents");
 const skills = require("./skills");
 const { SkillAgent, createSkillAgents } = require("./skillAgents");
 const improvement = require("./improvement");
+const continuousImprovement = require("./continuousImprovement");
 
 function createTradingBrain(config = {}) {
   const orchestrator = new agents.TradingOrchestrator(config);
@@ -30,4 +31,4 @@ function createTradingBrain(config = {}) {
   };
 }
 
-module.exports = { createTradingBrain, ...agents, ...skills, SkillAgent, createSkillAgents, improvement };
+module.exports = { createTradingBrain, ...agents, ...skills, SkillAgent, createSkillAgents, improvement, continuousImprovement };
