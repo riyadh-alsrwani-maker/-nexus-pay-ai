@@ -60,8 +60,38 @@ class SupplierDiscoveryAgent {
 }
 
 class MarginAgent {
-  constructor({ minMarginPct = 15, targetMarginPct = 25 } = {}) {
-    this.name = "Margin"; this.minMarginPct = minMarginPct; this.targetMarginPct = targetMarginPct;
+  // Owner rule (2027-01-02): our share is chosen and auto-approved by the
+  // agent ONLY inside 10%-15% of the gross price, after every cost.
+  constructor({ minMarginPct = 10, maxMarginPct = 15, targetMarginPct = 12.5 } = {}) {
+    this.name = "Margin";
+    this.minMarginPct = Math.max(10, Math.min(15, minMarginPct));
+    this.maxMarginPct = Math.max(this.minMarginPct, Math.min(15, maxMarginPct));
+    this.targetMarginPct = Math.max(this.minMarginPct,
+      Math.min(this.maxMarginPct, targetMarginPct));
+    this.decisions = [];
+  }
+  inRange(pct) { return pct >= this.minMarginPct - 0.05 && pct <= this.maxMarginPct + 0.05; }
+  // Pick a share inside 10-15 from category/market/competition/demand and
+  // shipping/returns/ad pressure. High competition or heavy fulfilment
+  // pressure pushes toward 10 to stay price-competitive; strong demand and
+  // light pressure allow up to 15. Never outside the owner range.
+  chooseMarginPct({ competition = 3, demand = 3, category = "", market = "",
+    shippingCost = 0, productCost = 0, adCost = 0, returnRatePct = 0 } = {}) {
+    let pct = 12.5; const reasons = ["base_12.5"];
+    if (competition >= 4) { pct -= 1.5; reasons.push("high_competition_-1.5"); }
+    else if (competition <= 2) { pct += 1; reasons.push("low_competition_+1"); }
+    if (demand >= 5) { pct += 1; reasons.push("strong_demand_+1"); }
+    else if (demand <= 2) { pct -= 1; reasons.push("weak_demand_-1"); }
+    const shipRatio = productCost > 0 ? shippingCost / productCost : 0;
+    if (shipRatio >= 0.5) { pct -= 1; reasons.push("heavy_shipping_-1"); }
+    if (adCost >= 20) { pct -= 0.5; reasons.push("heavy_ads_-0.5"); }
+    if (returnRatePct >= 10) { pct -= 0.5; reasons.push("high_returns_-0.5"); }
+    if (["home_kitchen", "car_accessories", "health_fitness"].includes(category)) {
+      pct += 0.5; reasons.push("proven_category_+0.5"); }
+    if (["EU", "US"].includes(String(market).toUpperCase())) {
+      pct -= 0.5; reasons.push("competitive_export_market_-0.5"); }
+    pct = Math.max(this.minMarginPct, Math.min(this.maxMarginPct, Math.round(pct * 2) / 2));
+    return { marginPct: pct, reasons };
   }
   // All money in one currency (SAR default). Percentages are % of gross price,
   // except VAT which is extracted from the gross price (price incl. VAT).
@@ -85,15 +115,21 @@ class MarginAgent {
       supplierShare: round2(productCost + shippingCost),
       supplierSharePct: round2((productCost + shippingCost) / price * 100),
       ourMargin: round2(ourMargin), ourMarginPct: round2(ourMarginPct),
-      minMarginPct: this.minMarginPct,
-      viable: ourMarginPct >= this.minMarginPct,
-      verdict: ourMarginPct >= this.minMarginPct ? "viable" : "below_min_margin_do_not_list" };
+      minMarginPct: this.minMarginPct, maxMarginPct: this.maxMarginPct,
+      inApprovedRange: this.inRange(ourMarginPct),
+      viable: this.inRange(ourMarginPct),
+      verdict: this.inRange(ourMarginPct) ? "viable_10_15_auto_approvable"
+        : ourMarginPct < this.minMarginPct ? "below_10_do_not_list"
+        : "above_15_owner_review" };
   }
   // Solve the gross price that leaves exactly targetMarginPct for us.
   priceForTargetMargin({ productCost = 0, shippingCost = 0, customsCost = 0,
     platformFeePct = 0, paymentFeePct = 0, paymentFixed = 0, adCost = 0,
     returnRatePct = 0, returnCost = 0, vatPct = 15,
     targetMarginPct = this.targetMarginPct } = {}) {
+    if (!this.inRange(targetMarginPct))
+      return { ok: false, escalateToOwner: true,
+        reason: "margin_outside_owner_range_10_15", targetMarginPct };
     const fixed = productCost + shippingCost + customsCost + adCost + paymentFixed
       + (returnRatePct / 100) * returnCost;
     const vatShare = vatPct / (100 + vatPct);
@@ -103,6 +139,73 @@ class MarginAgent {
     return { ok: true, suggestedPrice: price, targetMarginPct,
       breakdown: this.breakdown({ price, productCost, shippingCost, customsCost,
         platformFeePct, paymentFeePct, paymentFixed, adCost, returnRatePct, returnCost, vatPct }) };
+  }
+  // Full auto-approval decision. Approves ONLY when: chosen share stays in
+  // 10-15 after all costs, every cost is known, price is competitive vs
+  // market (<= market + maxPremiumPct, lowering the share toward 10 first),
+  // supplier is verified with rights, and compliance is clean. Anything
+  // unknown, sensitive, out of range, or needing a supplier contract/payment
+  // escalates to the owner. Every decision is audit-logged in this.decisions.
+  decide({ product = {}, supplier = {}, costs = {}, marketPrice = null,
+    competition, demand, market = "", maxPremiumPct = 10,
+    requiresSupplierContract = false, requiresSupplierPayment = false } = {}) {
+    const required = ["productCost", "shippingCost", "customsCost", "platformFeePct",
+      "paymentFeePct", "paymentFixed", "adCost", "returnRatePct", "returnCost", "vatPct"];
+    const unknown = required.filter((k) => !Number.isFinite(costs[k]) || costs[k] < 0);
+    const compliance = complianceCheck(product, supplier);
+    const escalations = [];
+    if (unknown.length) escalations.push(`unknown_costs:${unknown.join(",")}`);
+    if (!Number.isFinite(marketPrice) || marketPrice <= 0) escalations.push("unknown_market_price");
+    if (!supplier || supplier.verified !== true) escalations.push("supplier_not_verified");
+    if (!supplier || supplier.rightsConfirmed !== true) escalations.push("supplier_rights_not_confirmed");
+    if (!compliance.ok) escalations.push(...compliance.issues);
+    if (requiresSupplierContract) escalations.push("supplier_contract_owner_gate");
+    if (requiresSupplierPayment) escalations.push("supplier_payment_owner_gate");
+    let chosen = null, priced = null;
+    if (!unknown.length) {
+      chosen = this.chooseMarginPct({ competition: competition ?? product.competition ?? 3,
+        demand: demand ?? product.demand ?? 3, category: product.category, market,
+        shippingCost: costs.shippingCost, productCost: costs.productCost,
+        adCost: costs.adCost, returnRatePct: costs.returnRatePct });
+      let pct = chosen.marginPct;
+      priced = this.priceForTargetMargin({ ...costs, targetMarginPct: pct });
+      // Lower our share toward 10 before giving up on competitiveness.
+      while (priced.ok && Number.isFinite(marketPrice) && marketPrice > 0
+          && priced.suggestedPrice > marketPrice * (1 + maxPremiumPct / 100)
+          && pct > this.minMarginPct) {
+        pct = Math.max(this.minMarginPct, pct - 0.5);
+        priced = this.priceForTargetMargin({ ...costs, targetMarginPct: pct });
+      }
+      chosen = { ...chosen, marginPct: pct,
+        adjustedForCompetitiveness: pct !== chosen.marginPct };
+      if (!priced.ok) escalations.push(priced.reason);
+      else if (Number.isFinite(marketPrice) && marketPrice > 0
+          && priced.suggestedPrice > marketPrice * (1 + maxPremiumPct / 100))
+        escalations.push("price_not_competitive_even_at_10pct");
+      else if (!this.inRange(priced.breakdown.ourMarginPct))
+        escalations.push("net_margin_outside_10_15");
+    }
+    const approved = escalations.length === 0 && !!priced && priced.ok;
+    const decision = { ok: approved, autoApproved: approved,
+      status: approved ? "auto_approved_margin_10_15" : "escalate_to_owner",
+      escalateToOwner: !approved, escalations: [...new Set(escalations)],
+      chosenMarginPct: chosen ? chosen.marginPct : null,
+      choiceReasons: chosen ? chosen.reasons : [],
+      adjustedForCompetitiveness: chosen ? !!chosen.adjustedForCompetitiveness : false,
+      suggestedPrice: priced && priced.ok ? priced.suggestedPrice : null,
+      marketPrice: Number.isFinite(marketPrice) ? marketPrice : null,
+      breakdown: priced && priced.ok ? priced.breakdown : null,
+      compliance, supplierPayment: "owner_gate", supplierContract: "owner_gate",
+      at: new Date().toISOString() };
+    this.decisions.push(decision);
+    return decision;
+  }
+  decisionReport() {
+    return { decisions: this.decisions.length,
+      autoApproved: this.decisions.filter((d) => d.autoApproved).length,
+      escalated: this.decisions.filter((d) => d.escalateToOwner).length,
+      range: [this.minMarginPct, this.maxMarginPct],
+      last: this.decisions[this.decisions.length - 1] || null };
   }
 }
 
@@ -134,7 +237,7 @@ class ListingAgent {
   draft(platform, product, margin, { ownerApprovedFirstPublish = false } = {}) {
     const adapter = this.adapters[platform];
     if (!adapter) return { ok: false, reason: "unknown_platform" };
-    if (!margin || !margin.viable) return { ok: false, reason: "margin_below_minimum", margin };
+    if (!margin || !margin.viable) return { ok: false, reason: "margin_outside_10_15", margin };
     const compliance = complianceCheck(product);
     if (!compliance.ok) return { ok: false, reason: "compliance_hold", compliance };
     const priced = { ...product, priceSar: margin.price,
@@ -161,7 +264,7 @@ class PricingAgent {
       return { ok: false, escalateToOwner: true, reason: "price_change_exceeds_bound",
         currentPrice, suggestedPrice: target.suggestedPrice, changePct: round2(changePct) };
     const check = this.margin.breakdown({ price: target.suggestedPrice, ...costs });
-    if (!check.viable) return { ok: false, escalateToOwner: true, reason: "below_min_margin", check };
+    if (!check.viable) return { ok: false, escalateToOwner: true, reason: "margin_outside_10_15", check };
     return { ok: true, applied: false, dryRun: true, currentPrice,
       newPrice: target.suggestedPrice, changePct: round2(changePct), breakdown: check };
   }
@@ -235,10 +338,10 @@ class AccountingSplitAgent {
   }
 }
 
-function createAutoCommerce({ minMarginPct = 15, targetMarginPct = 25 } = {}) {
+function createAutoCommerce({ minMarginPct = 10, maxMarginPct = 15, targetMarginPct = 12.5 } = {}) {
   const scout = createProductScout();
   const suppliers = new SupplierDiscoveryAgent();
-  const margin = new MarginAgent({ minMarginPct, targetMarginPct });
+  const margin = new MarginAgent({ minMarginPct, maxMarginPct, targetMarginPct });
   const negotiation = new NegotiationAgent();
   const listing = new ListingAgent();
   const pricing = new PricingAgent(margin);
@@ -258,7 +361,7 @@ function createAutoCommerce({ minMarginPct = 15, targetMarginPct = 25 } = {}) {
     // Full routine pipeline for one candidate + supplier offer. Every step
     // is automatic; sensitive gates surface as escalations, never bypassed.
     pipeline({ sku, supplier, offer, platform = "shopify", fees = {},
-      ownerApprovedFirstPublish = false } = {}) {
+      marketPrice = null, market = "", ownerApprovedFirstPublish = false } = {}) {
       const product = listCandidates().find((p) => p.sku === sku);
       if (!product) return { ok: false, reason: "unknown_sku" };
       const escalations = [];
@@ -275,19 +378,25 @@ function createAutoCommerce({ minMarginPct = 15, targetMarginPct = 25 } = {}) {
         paymentFixed: fees.paymentFixed ?? 1, adCost: fees.adCost ?? 15,
         returnRatePct: fees.returnRatePct ?? 5, returnCost: fees.returnCost ?? 30,
         vatPct: fees.vatPct ?? 15 };
-      const priced = margin.priceForTargetMargin(costs);
-      log("Margin", "price_for_target", priced.ok ? priced.suggestedPrice : priced.reason);
+      const decision = margin.decide({ product, supplier: sup || {}, costs,
+        marketPrice: marketPrice ?? product.priceSar ?? null, market });
+      const priced = decision.breakdown
+        ? { ok: true, suggestedPrice: decision.suggestedPrice, breakdown: decision.breakdown }
+        : { ok: false, reason: decision.escalations.join(",") };
+      if (!decision.autoApproved) escalations.push(...decision.escalations);
+      log("Margin", decision.status, decision.chosenMarginPct);
       const rfq = negotiation.draftRfq(product, sup, { targetUnitCost: costs.productCost });
       escalations.push("supplier_contract_and_payment_owner_gate");
       let draft = null;
-      if (priced.ok && compliance.ok) {
+      if (decision.autoApproved && priced.ok && compliance.ok) {
         draft = listing.draft(platform, product, priced.breakdown, { ownerApprovedFirstPublish });
         log("Listing", "draft", draft.ok ? platform : draft.reason);
       }
       if (!ownerApprovedFirstPublish) escalations.push("first_publish_owner_approval");
       return { ok: priced.ok, sku, product: product.name, supplier: sup,
         compliance, costs, suggestedPrice: priced.ok ? priced.suggestedPrice : null,
-        margin: priced.ok ? priced.breakdown : null, negotiationDraft: rfq,
+        margin: priced.ok ? priced.breakdown : null, marginDecision: decision,
+        negotiationDraft: rfq,
         listingDraft: draft, escalations: [...new Set(escalations)],
         automation: "routine_100pct_owner_gates_for_contract_payment_first_publish_sensitive" };
     },
@@ -295,6 +404,7 @@ function createAutoCommerce({ minMarginPct = 15, targetMarginPct = 25 } = {}) {
     splitOrder: (orderId, breakdown) => accounting.split(orderId, breakdown),
     status() { return { mode: this.mode, suppliers: suppliers.list().length,
       auditEntries: audit.length, accounting: accounting.report(),
+      marginDecisions: margin.decisionReport(),
       gates: ["supplier_contract", "supplier_payment", "first_publish", "sensitive_products"] }; },
   };
 }

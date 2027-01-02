@@ -15,6 +15,11 @@ module.exports = function ownerAutoCommerce(ownerAuth) {
   router.get("/status", (req, res) => res.json(auto.status()));
   router.post("/margin", (req, res) => res.json(
     auto.agents.margin.priceForTargetMargin(req.body || {})));
+  // Agent chooses + auto-approves our share only inside owner range 10-15%.
+  router.post("/margin-decision", (req, res) => res.json(
+    auto.agents.margin.decide(req.body || {})));
+  router.get("/margin-decisions", (req, res) => res.json(
+    auto.agents.margin.decisionReport()));
   router.post("/pipeline", (req, res) => res.json(auto.pipeline(req.body || {})));
   router.post("/route-order", (req, res) => res.json(
     auto.routePaidOrder(req.body.order, req.body.supplier, req.body.opts || {})));

@@ -139,8 +139,11 @@ class SalesAgent {
         returnRatePct: fees.returnRatePct ?? 5, returnCost: fees.returnCost ?? 30,
         vatPct: fees.vatPct ?? 15 });
       marginBreakdown = priced;
-      step("price_margin", priced.viable ? "done" : "blocked", priced.ourMarginPct);
-      if (!priced.viable) { escalations.push("margin_below_minimum"); return this.finish(order, steps, escalations, "held_margin"); }
+      // Own digital/bot products: the 10-15% rule governs supplier/dropship
+      // share; here only the 10% floor applies (margin may exceed 15%).
+      const floorOk = priced.ok && priced.ourMarginPct >= 10;
+      step("price_margin", floorOk ? "done" : "blocked", priced.ourMarginPct);
+      if (!floorOk) { escalations.push("margin_below_10_floor"); return this.finish(order, steps, escalations, "held_margin"); }
       if (!ownerApprovedFirstPublish) escalations.push("first_publish_owner_approval");
       step("list_draft", "done", platform);
     }
