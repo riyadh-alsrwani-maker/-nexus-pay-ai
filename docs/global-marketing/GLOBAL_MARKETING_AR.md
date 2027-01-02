@@ -27,3 +27,11 @@
 ## الكود والمسارات
 - `backend/services/miracleMarketing/globalMarketing.js`
 - مسارات مالك: `/api/owner/global-marketing` و`/markets` و`/calendar` و`POST /plan`
+
+## صفحة البوت لكل دولة/سوق
+كل سوق من الأسواق القانونية له صفحة NexusGridAI Pro كاملة بلغته المحلية ضمن
+اللغات الـ12: عنوان ووصف ومميزات وتحذير مخاطر ودليل تثبيت من 6 خطوات ودعم
+وأسئلة شائعة، وسعر محلي مكافئ **500 دولار** بعملة السوق (تحويل إرشادي يتحقق
+حياً مع VAT والرسوم قبل البيع). أمثلة: السعودية 1,875 ر.س، بريطانيا £395،
+اليابان ¥78,000. الكود: `backend/services/miracleMarketing/botLocalization.js`،
+والمسارات: `GET /bot-pages` و`POST /bot-page`، ببوابة مراجعة ناطق أصلي.
