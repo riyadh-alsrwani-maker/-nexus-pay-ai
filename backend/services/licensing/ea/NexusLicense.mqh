@@ -12,6 +12,23 @@ input int    InpLicenseCheckHours = 6;            // إعادة تحقق كل ك
 
 datetime g_license_last_ok = 0;
 bool     g_license_ok = false;
+long     g_license_remaining_sec = -1;   // countdown from server (trial/subscription)
+bool     g_license_close_open_on_expiry = false;
+
+string NexusLicenseCountdownText()
+{
+   if(g_license_remaining_sec < 0) return "--:--:--";
+   long r = g_license_remaining_sec;
+   return StringFormat("%02d:%02d:%02d", (int)(r/3600), (int)((r%3600)/60), (int)(r%60));
+}
+// Panel line, e.g. "Trial remaining: 23:59:41" / "Subscription remaining: ...".
+// Call once per second/tick; decrements locally between server checks.
+string NexusLicensePanelLine(bool is_trial)
+{
+   if(g_license_remaining_sec > 0) g_license_remaining_sec--;
+   return (is_trial ? "Trial remaining: " : "Subscription remaining: ") + NexusLicenseCountdownText();
+}
+bool NexusLicenseAllowNewTrades() { return g_license_ok && g_license_remaining_sec != 0; }
 
 string NexusDeviceFingerprint()
 {
@@ -37,6 +54,9 @@ bool NexusLicenseCheck()
       if(StringFind(resp, "\"ok\":true") >= 0)
       {
          g_license_ok = true; g_license_last_ok = TimeGMT();
+         int pos = StringFind(resp, "\"remainingSeconds\":");
+         if(pos >= 0) g_license_remaining_sec = StringToInteger(StringSubstr(resp, pos + 19, 12));
+         g_license_close_open_on_expiry = (StringFind(resp, "\"closeOpenPositions\":true") >= 0);
          GlobalVariableSet("NexusLicenseLastOk", (double)g_license_last_ok);
          return true;
       }
@@ -66,3 +86,7 @@ bool NexusLicenseDue()
 // Usage in EA: in OnInit, if(!NexusLicenseCheck()) return INIT_FAILED;
 // In OnTick, if(NexusLicenseDue() && !NexusLicenseCheck()) stop opening
 // new trades (existing positions keep their broker-side stops).
+// Trial $20 = 24h from first activation; subscription $500 = 3 months.
+// Show NexusLicensePanelLine(is_trial) in the panel countdown. On expiry
+// stop NEW trades; close open positions only if
+// g_license_close_open_on_expiry is true (owner setting, default false).

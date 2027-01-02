@@ -1,23 +1,24 @@
-# NexusGridAI Pro — منتج رقمي بسعر 500 USD
+# NexusGridAI Pro — تجربة 20 USD ليوم واحد / اشتراك 500 USD لثلاثة أشهر
 
 ## الاسم
 **NexusGridAI Pro — بوت تداول AI لـ MetaTrader 5**
 **NexusGridAI Pro — AI Trading Expert Advisor for MetaTrader 5**
 
 ## السعر
-- **500 USD** سعر الترخيص المعلن.
+- **تجربة مدفوعة: 20 USD لمدة 24 ساعة** من أول تفعيل، بعدّاد تنازلي داخل لوحة البوت.
+- **الاشتراك: 500 USD لمدة 3 أشهر** (ليس سنة). ترقية من التجربة بخصم 20 USD اختياري موثق في الطلب، فيكون المستحق 480 USD.
 - متجر MIRACLE يعمل بالريال السعودي؛ السعر المسودة في Shopify: **1,875 SAR** بما يعادل 500 USD عند ربط 3.75 SAR/USD، ويُراجع قبل النشر حسب رسوم/ضرائب/سعر الصرف الفعلي.
 - الحالة: **مسودة فقط، غير منشور للبيع** حتى يرفع المالك ملف التسليم النهائي ويوافق صراحة على النشر بهذا السعر.
 
 ## الوصف العربي
 NexusGridAI Pro خبير تداول آلي (Expert Advisor) لمنصة MetaTrader 5 يجمع مجلس وكلاء متخصصين: بروفيسور فيزياء يقرأ سرعة السعر وتسارعه وطاقته، وبروفيسور رياضيات يقرأ الاتجاه والانحراف والاستمرارية، وقارئ شارت يقرأ البنية والدعم والمقاومة، وخبير شموع يقرأ الأنماط في سياقها. يعمل بنظام شبكة ذكية ثنائية الاتجاه مع فلاتر جلسات لندن/نيويورك وسبريد وتقلب، ووقف خسارة متحرك لكل صفقة، وقفل ربح متحرك للسلة، ولوحة متابعة على الشارت، وإعدادات جاهزة للبيتكوين BTCUSD والذهب XAUUSD، وحراس مخاطر: حد خسارة يومي، حد تراجع، حد صفقات ولوت، وقفل أمان عند تجاوز الحدود.
 
-يشمل الترخيص: ملفات الخبير والإعدادات، دليل تثبيت عربي، تحديثات إصلاحية ضمن نفس الإصدار الرئيسي لمدة 12 شهراً، ودعم تثبيت أساسي عبر البريد خلال أيام العمل. لا يشمل إدارة حساب، ولا توصيات، ولا ضمان أداء.
+يشمل الترخيص: ملفات الخبير والإعدادات، دليل تثبيت عربي، تحديثات إصلاحية ضمن نفس الإصدار الرئيسي خلال مدة الاشتراك (3 أشهر)، ودعم تثبيت أساسي عبر البريد خلال أيام العمل. لا يشمل إدارة حساب، ولا توصيات، ولا ضمان أداء.
 
 ## English description
 NexusGridAI Pro is an Expert Advisor for MetaTrader 5 with a council of specialist agents: a physics professor reading price velocity, acceleration and energy; a mathematics professor reading trend, deviation and persistence; a chart reader for structure, support and resistance; and a candle expert reading patterns in context. It runs a two-sided smart grid with London/New York session, spread and volatility filters, a per-trade trailing stop, a basket trailing profit lock, an on-chart tracker panel, ready presets for BTCUSD and XAUUSD, and risk guards for daily loss, drawdown, trade/lot limits and a safety kill switch.
 
-License includes EA files and presets, an Arabic installation guide, patch updates within the same major version for 12 months, and basic installation support by email on business days. It does not include account management, signals, or any performance guarantee.
+License includes EA files and presets, an Arabic installation guide, patch updates within the same major version during the 3-month subscription, and basic installation support by email on business days. It does not include account management, signals, or any performance guarantee.
 
 ## المتطلبات
 - MetaTrader 5 على Windows أو VPS ويندوز يعمل باستمرار؛ حساب وسيط يدعم التداول الآلي والتحوط إن استخدمت شبكة ثنائية.
@@ -47,3 +48,6 @@ License includes EA files and presets, an Arabic installation guide, patch updat
 لقطة لوحة TRACKING ← شرح 4 وكلاء ← وقف متحرك وقفل أمان ← تنبيه: «جرّب ديمو أولاً، التداول عالي المخاطر ولا ربح مضمون».
 ### X
 «أطلقنا مسودة NexusGridAI Pro لـ MT5: فيزياء + رياضيات + شارت + شموع، شبكة ثنائية، وقف متحرك، وحراس مخاطر. 500 USD ترخيص شخصي. لا وعود ربح — التجريبي أولاً دائماً.»
+
+## نتائج اختبار موثقة (2027-01-02)
+اختبارات وحدة 26/26 ناجحة. محاكاة اصطناعية XAUUSD: عامل ربح 0.92 وربح محقق ‎-67.11 من 10,000 (153 صفقة مغلقة، تراجع 4.96%) — نتيجة سلبية تثبت الآليات فقط لا الربحية. ديمو BTC قصير عمل TRACKING. Strategy Tester ببيانات وسيط حقيقية وديمو أسبوعي واختبار ترخيص من الطرفين لم تكتمل بعد؛ التفاصيل في TEST_REPORT_AR.md. لا ادعاء أداء ولا وعود ربح.
