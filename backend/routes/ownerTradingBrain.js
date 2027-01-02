@@ -36,6 +36,12 @@ function createOwnerTradingBrainRouter({ auth, brain } = {}) {
     return res.json({ events: result.events, decision: result.decision, status: tradingBrain.status(price) });
   });
 
+  router.post("/pro-strategies", (req, res) => {
+    const { candles, professorScore, candleScore } = req.body || {};
+    if (!Array.isArray(candles)) return res.status(400).json({ error: "candles array required" });
+    return res.json(tradingBrain.proStrategies.analyze(candles, { professorScore, candleScore }));
+  });
+
   router.get("/improvement-proposals", (req, res) => {
     res.json({
       proposals: tradingBrain.improvementProposals(),
