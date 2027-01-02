@@ -3,12 +3,12 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { createMiracleSystem } = require("../services/miracleSystem");
 
-test("pyramid: head, management, six departments, arms; dry-run", () => {
+test("pyramid: head, management, nine departments, arms; dry-run", () => {
   const s = createMiracleSystem({});
   const org = s.orgChart();
   assert.ok(org.head.includes("CEO"));
-  assert.strictEqual(org.departments.length, 6);
-  assert.strictEqual(org.arms.length, 4);
+  assert.strictEqual(org.departments.length, 9);
+  assert.strictEqual(org.arms.length, 5);
   assert.strictEqual(s.liveTradingEnabled, false);
   assert.strictEqual(s.paymentsEnabled, false);
   assert.strictEqual(s.publishingEnabled, false);

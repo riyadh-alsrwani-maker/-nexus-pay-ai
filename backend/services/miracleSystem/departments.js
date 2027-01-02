@@ -5,6 +5,8 @@
 // and Support/CRM are light but real.
 const { createTradingBrain } = require("../tradingBrain");
 const { createMiracleMarketing } = require("../miracleMarketing");
+const { createMiracleOperations } = require("../miracleOperations");
+const ops = createMiracleOperations();
 
 class TradingDepartment {
   constructor() { this.id = "trading"; this.name = "قسم التداول"; this.brain = createTradingBrain({}); }
@@ -33,7 +35,7 @@ class AccountingDepartment {
       .map(([c, limit]) => ({ category: c, limit, alert: "budget_exceeded" }));
     return { income, expense, cashFlow: income - expense, byCategory, budgetAlerts, paymentsEnabled: false };
   }
-  status() { const r = this.report(); return { id: this.id, name: this.name, income: r.income, expense: r.expense, cashFlow: r.cashFlow }; }
+  status() { const r = this.report(); return { id: this.id, name: this.name, income: r.income, expense: r.expense, cashFlow: r.cashFlow, agents: ops.accounting.agents }; }
 }
 class MonitoringDepartment {
   constructor() { this.id = "monitoring"; this.name = "قسم المراقبة والتدقيق"; this.events = []; this.alerts = []; }
@@ -66,5 +68,18 @@ class SupportDepartment {
   }
   status() { return { id: this.id, name: this.name, openTickets: this.tickets.filter((t) => t.status === "open").length }; }
 }
+class CustomsDepartment {
+  constructor() { this.id = "customs"; this.name = "قسم الجمارك والسياسات"; this.agents = ops.customs; }
+  status() { return { id: this.id, name: this.name, ...this.agents.status() }; }
+}
+class ShippingDepartment {
+  constructor() { this.id = "shipping"; this.name = "قسم الشحن واللوجستيات"; this.agents = ops.shipping; }
+  status() { return { id: this.id, name: this.name, ...this.agents.status() }; }
+}
+class SuppliersDepartment {
+  constructor() { this.id = "suppliers"; this.name = "قسم الموردين والمشتريات"; this.agents = ops.suppliers; }
+  status() { return { id: this.id, name: this.name, ...this.agents.status() }; }
+}
 module.exports = { TradingDepartment, MarketingDepartment, AccountingDepartment,
-  MonitoringDepartment, RiskComplianceDepartment, SupportDepartment };
+  MonitoringDepartment, RiskComplianceDepartment, SupportDepartment,
+  CustomsDepartment, ShippingDepartment, SuppliersDepartment, operationsAgents: ops };

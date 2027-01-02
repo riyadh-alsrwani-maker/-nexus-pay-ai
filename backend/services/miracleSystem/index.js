@@ -19,6 +19,9 @@ function createMiracleSystem(config = {}) {
     monitoring: new depts.MonitoringDepartment(),
     risk: new depts.RiskComplianceDepartment(head),
     support: new depts.SupportDepartment(),
+    customs: new depts.CustomsDepartment(),
+    shipping: new depts.ShippingDepartment(),
+    suppliers: new depts.SuppliersDepartment(),
   };
   for (const d of Object.values(departments)) operations.register(d);
   const arms = {
@@ -26,11 +29,12 @@ function createMiracleSystem(config = {}) {
     contentArm: new ExecutiveArm("content-arm", ["draft", "schedule_dry_run"], 20),
     financeArm: new ExecutiveArm("finance-arm", ["record_entry", "report"], 50),
     monitoringArm: new ExecutiveArm("monitoring-arm", ["observe", "alert"], 200),
+    operationsArm: new ExecutiveArm("operations-arm", ["classify_customs", "quote_shipping", "compare_suppliers", "reconcile"], 100),
   };
   const automation = new AutomationOrchestrator({});
   return {
     mode: "dry_run", liveTradingEnabled: false, paymentsEnabled: false, publishingEnabled: false,
-    head, operations, projects, departments, arms, automation,
+    head, operations, projects, departments, arms, automation, operationsAgents: depts.operationsAgents,
     orgChart() {
       return { head: head.name, management: [operations.name, projects.name],
         departments: Object.values(departments).map((d) => d.name),
