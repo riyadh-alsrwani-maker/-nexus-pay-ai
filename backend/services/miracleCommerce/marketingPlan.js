@@ -10,7 +10,7 @@ const CHANNELS = ["tiktok", "instagram", "youtube", "x"];
 const AGENTS = [
   { id: "product", ar: "وكيل المنتج", role: "اختيار المنتج والجمهور والقيمة" },
   { id: "supplier", ar: "وكيل المورد", role: "اكتشاف مورد موثوق وعينة وجودة وحقوق" },
-  { id: "pricing", ar: "وكيل التسعير", role: "سعر وهامش بعد كل التكاليف، حد أدنى 15% وهدف 25%" },
+  { id: "pricing", ar: "وكيل التسعير", role: "يختار نسبتنا ويوافق آلياً ضمن 10-15% بعد كل التكاليف إن كان السعر تنافسياً والمورد موثقاً" },
   { id: "page", ar: "وكيل الصفحة", role: "صفحة منتج صادقة وSEO وأسئلة شائعة" },
   { id: "content", ar: "وكيل المحتوى", role: "نصوص بأربع لغات وإفصاح إعلاني" },
   { id: "video", ar: "وكيل الفيديو", role: "سكربت ومونتاج وترجمة وموسيقى مرخصة" },
@@ -55,10 +55,10 @@ const PRODUCTS = [
   { sku: "MIR-RISK-001", type: "digital_guide", nameAr: "دليل إدارة مخاطر التداول الآلي", nameEn: "Automated Trading Risk Guide", audience: "متداولون مبتدئون", markets: ["SA", "EU", "US"], priceSar: 179, marginTargetPct: 85, page: "Shopify draft", adTestBudgetSar: 40, riskWarning: "التداول ينطوي على مخاطر وقد تخسر رأس مالك" },
   { sku: "NGAI-PRO-500", type: "trading_bot", nameAr: "NexusGridAI Pro بوت تداول AI", nameEn: "NexusGridAI Pro AI Trading Bot", audience: "مستخدمو MT5 ذوو خبرة وهامش آمن", markets: ["EU", "US", "GCC"], priceUsd: 500, priceSar: 1875, marginTargetPct: 85, page: "Shopify draft", adTestBudgetSar: 100, riskWarning: "التداول ينطوي على مخاطر، لا وعود ربح، الأداء السابق لا يضمن المستقبل" },
   { sku: "MIR-SUB-001", type: "subscription", nameAr: "اشتراك أدوات Miracle الشهري", nameEn: "Miracle Tools Monthly", audience: "متاجر وصناع محتوى", markets: ["SA", "GCC", "EU"], priceSar: 99, recurring: "monthly", marginTargetPct: 70, page: "Shopify draft after service ready", adTestBudgetSar: 50 },
-  { sku: "DS-KITCHEN-001", type: "dropshipping", nameAr: "منظمات مطبخ وخزين", nameEn: "Kitchen Organizers", audience: "أسر ومنازل", markets: ["SA", "GCC"], priceSar: 119, marginTargetPct: 25, page: "draft until verified supplier", adTestBudgetSar: 40 },
-  { sku: "DS-CUP-001", type: "dropshipping", nameAr: "كوب عازل عام", nameEn: "Insulated Cup", audience: "موظفون ومسافرون", markets: ["SA", "GCC", "EU"], priceSar: 99, marginTargetPct: 25, page: "draft until verified supplier", adTestBudgetSar: 40 },
-  { sku: "DS-CAR-001", type: "dropshipping", nameAr: "منظم سيارة", nameEn: "Car Organizer", audience: "أصحاب سيارات", markets: ["SA", "GCC"], priceSar: 89, marginTargetPct: 25, page: "draft until verified supplier", adTestBudgetSar: 35 },
-  { sku: "DS-FIT-001", type: "dropshipping", nameAr: "أحزمة مقاومة", nameEn: "Resistance Bands", audience: "لياقة منزلية", markets: ["SA", "EU"], priceSar: 79, marginTargetPct: 25, page: "draft until verified supplier", adTestBudgetSar: 35 },
+  { sku: "DS-KITCHEN-001", type: "dropshipping", nameAr: "منظمات مطبخ وخزين", nameEn: "Kitchen Organizers", audience: "أسر ومنازل", markets: ["SA", "GCC"], priceSar: 119, marginTargetPct: 12.5, page: "draft until verified supplier", adTestBudgetSar: 40 },
+  { sku: "DS-CUP-001", type: "dropshipping", nameAr: "كوب عازل عام", nameEn: "Insulated Cup", audience: "موظفون ومسافرون", markets: ["SA", "GCC", "EU"], priceSar: 99, marginTargetPct: 12.5, page: "draft until verified supplier", adTestBudgetSar: 40 },
+  { sku: "DS-CAR-001", type: "dropshipping", nameAr: "منظم سيارة", nameEn: "Car Organizer", audience: "أصحاب سيارات", markets: ["SA", "GCC"], priceSar: 89, marginTargetPct: 12.5, page: "draft until verified supplier", adTestBudgetSar: 35 },
+  { sku: "DS-FIT-001", type: "dropshipping", nameAr: "أحزمة مقاومة", nameEn: "Resistance Bands", audience: "لياقة منزلية", markets: ["SA", "EU"], priceSar: 79, marginTargetPct: 12.5, page: "draft until verified supplier", adTestBudgetSar: 35 },
   { sku: "MIR-SERVICE-001", type: "agent_service", nameAr: "خدمة إعداد وكلاء لمتجر", nameEn: "Store Agents Setup Service", audience: "متاجر سلة وزد وShopify", markets: ["SA", "GCC", "EU"], priceSar: 999, marginTargetPct: 70, page: "service draft, contract gate", adTestBudgetSar: 75 },
   { sku: "MIR-AFF-001", type: "affiliate", nameAr: "عمولات شراكات بإفصاح", nameEn: "Disclosed Affiliate Partnerships", audience: "جمهور المحتوى", markets: ["SA", "EU", "US"], priceSar: 0, marginTargetPct: 100, page: "content with disclosure only", adTestBudgetSar: 0 },
 ];
