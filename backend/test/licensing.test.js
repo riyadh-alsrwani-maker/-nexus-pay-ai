@@ -1,0 +1,66 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const { createLicenseSystem } = require("../services/licensing/licenseSystem");
+
+const make = () => createLicenseSystem({ pepper: "test-pepper", signingKey: "test-signing" });
+const issue = (a, orderId = "ORD-1") =>
+  a.agents.sales.deliverAfterPayment({ id: orderId, customerRef: "cust-1", paymentStatus: "paid" });
+
+test("no code before payment; unique code after payment, hash only stored", () => {
+  const a = make();
+  assert.strictEqual(a.agents.sales.deliverAfterPayment({ id: "O0", customerRef: "c", paymentStatus: "pending" }).ok, false);
+  const r1 = issue(a); const r2 = issue(a, "ORD-2");
+  assert.ok(r1.codeOnce.startsWith("NGAI-"));
+  assert.notStrictEqual(r1.codeOnce, r2.codeOnce);
+  assert.strictEqual(r1.license.codeHash, undefined);
+  assert.strictEqual(issue(a).duplicate, true); // same order: no second code
+});
+
+test("first activation binds one MT5 account + one device; reuse elsewhere rejected", () => {
+  const a = make(); const { codeOnce } = issue(a);
+  assert.strictEqual(a.system.activate({ code: codeOnce, mt5Account: "55816190", deviceFingerprint: "pc-A" }).ok, true);
+  assert.strictEqual(a.system.activate({ code: codeOnce, mt5Account: "999999", deviceFingerprint: "pc-A" }).reason,
+    "code_bound_to_another_mt5_account");
+  assert.strictEqual(a.system.activate({ code: codeOnce, mt5Account: "55816190", deviceFingerprint: "pc-B" }).reason,
+    "code_bound_to_another_device");
+  assert.strictEqual(a.system.validate({ code: codeOnce, mt5Account: "55816190", deviceFingerprint: "pc-A" }).ok, true);
+  assert.strictEqual(a.system.validate({ code: "NGAI-XXXXX-XXXXX-XXXXX-XXXXX", mt5Account: "1", deviceFingerprint: "x" }).ok, false);
+});
+
+test("expired and revoked licenses are rejected; renewal needs payment", () => {
+  let now = new Date("2027-01-02T00:00:00Z");
+  const a = createLicenseSystem({ pepper: "p", signingKey: "s", now: () => now });
+  const { codeOnce } = issue(a);
+  a.system.activate({ code: codeOnce, mt5Account: "1", deviceFingerprint: "d" });
+  now = new Date("2028-03-01T00:00:00Z");
+  assert.strictEqual(a.system.validate({ code: codeOnce, mt5Account: "1", deviceFingerprint: "d" }).reason, "license_expired");
+  assert.strictEqual(a.system.renew({ orderId: "ORD-1", paymentConfirmed: false }).ok, false);
+  assert.strictEqual(a.system.renew({ orderId: "ORD-1", paymentConfirmed: true }).ok, true);
+  assert.strictEqual(a.system.validate({ code: codeOnce, mt5Account: "1", deviceFingerprint: "d" }).ok, true);
+  a.system.revoke({ orderId: "ORD-1", reason: "refund" });
+  assert.strictEqual(a.system.validate({ code: codeOnce, mt5Account: "1", deviceFingerprint: "d" }).reason, "license_revoked");
+});
+
+test("authorized transfer: support-approved seat reset with limit and audit", () => {
+  const a = make(); const { codeOnce } = issue(a);
+  a.system.activate({ code: codeOnce, mt5Account: "111", deviceFingerprint: "old-pc" });
+  assert.strictEqual(a.agents.support.resetSeat({ orderId: "ORD-1", supportApproved: false }).ok, false);
+  assert.strictEqual(a.agents.support.resetSeat({ orderId: "ORD-1", supportApproved: true, reason: "new_pc" }).ok, true);
+  assert.strictEqual(a.system.activate({ code: codeOnce, mt5Account: "222", deviceFingerprint: "new-pc" }).ok, true);
+  a.agents.support.resetSeat({ orderId: "ORD-1", supportApproved: true });
+  assert.strictEqual(a.agents.support.resetSeat({ orderId: "ORD-1", supportApproved: true }).reason,
+    "reset_limit_reached_owner_review");
+  assert.ok(a.agents.support.auditTrail().some((e) => e.event === "seat_reset"));
+});
+
+test("signed offline token verifies and expires after grace", () => {
+  let now = new Date("2027-01-02T00:00:00Z");
+  const a = createLicenseSystem({ pepper: "p", signingKey: "s", offlineGraceHours: 72, now: () => now });
+  const { codeOnce } = issue(a);
+  const act = a.system.activate({ code: codeOnce, mt5Account: "1", deviceFingerprint: "d" });
+  assert.strictEqual(a.system.verifyToken(act.token).ok, true);
+  assert.strictEqual(a.system.verifyToken(act.token + "x").ok, false);
+  now = new Date("2027-01-06T00:00:00Z");
+  assert.strictEqual(a.system.verifyToken(act.token).reason, "offline_grace_expired_revalidate_online");
+});
