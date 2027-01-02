@@ -1,5 +1,6 @@
 "use strict";
 const agents = require("./agents");
+const channels = require("./channels");
 const { checkContent } = require("./compliance");
 
 function createMiracleMarketing(config = {}) {
@@ -47,6 +48,7 @@ function createMiracleMarketing(config = {}) {
       if (slot.ok) { d.status = "scheduled_dry_run"; log("scheduled_dry_run", { id, platform, day }); }
       return slot;
     },
+    social: channels.createSocialChannels(),
     prepareEmail: (subscribers, draft) => email.prepare(subscribers, draft),
     analyze: (posts) => analytics.summarize(posts),
     proposeImprovements: (metrics) => improvement.propose(metrics),
@@ -54,4 +56,4 @@ function createMiracleMarketing(config = {}) {
     auditLog: () => [...auditLog],
   };
 }
-module.exports = { createMiracleMarketing, ...agents, checkContent };
+module.exports = { createMiracleMarketing, ...agents, ...channels, checkContent };
